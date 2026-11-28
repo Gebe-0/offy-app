@@ -30,6 +30,7 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET must be set in .env (min 32 chars)}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://api.cloudfy.shop,https://cloudfy.shop,https://offy.app}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MIN_CLIENT_VERSION: ${MIN_CLIENT_VERSION:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     expose:
       - "8080"

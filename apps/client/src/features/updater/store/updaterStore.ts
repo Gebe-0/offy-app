@@ -4,9 +4,15 @@ import type { UpdateInfo, UpdateDownloadProgress } from "@/../electron/preload";
 export type UpdaterStatus =
   "idle" | "checking" | "available" | "downloading" | "downloaded" | "error";
 
+export interface ForceUpdateInfo {
+  minVersion: string;
+  downloadUrl: string;
+}
+
 export interface UpdaterState {
   status: UpdaterStatus;
   updateInfo: UpdateInfo | null;
+  forceUpdate: ForceUpdateInfo | null;
   isDialogOpen: boolean;
   downloadProgress: UpdateDownloadProgress | null;
   error: string | null;
@@ -14,6 +20,7 @@ export interface UpdaterState {
   isTestMode: boolean;
 
   // actions
+  setForceUpdate: (info: ForceUpdateInfo) => void;
   checkForUpdates: () => Promise<void>;
   skipUpdate: () => void;
   openDialog: () => void;
@@ -29,11 +36,14 @@ let testTimer: NodeJS.Timeout | null = null;
 export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   status: "idle",
   updateInfo: null,
+  forceUpdate: null,
   isDialogOpen: false,
   downloadProgress: null,
   error: null,
   dismissedVersion: null,
   isTestMode: false,
+
+  setForceUpdate: (info) => set({ forceUpdate: info }),
 
   checkForUpdates: async () => {
     const electron = window.offyElectron;

@@ -766,6 +766,16 @@ function NotificationCard({
     }
   };
 
+  const handleCopyFullError = () => {
+    if (item.variant !== "error") return;
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    const parts = [item.message, item.description].filter(Boolean);
+    if (item.requestId) parts.push(`ID: ${item.requestId}`);
+    navigator.clipboard.writeText(parts.join(" — ")).catch(() => {});
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 2200);
+  };
+
   const shiftY = item.inSettings ? -19 : 0;
   const yOffset = (index === 0 ? 0 : index === 1 ? 8 : 15) + shiftY;
   const scale = index === 0 ? 1 : index === 1 ? 0.96 : 0.92;
@@ -816,6 +826,7 @@ function NotificationCard({
       }}
       onMouseEnter={() => onDeckHover?.(true)}
       onMouseLeave={() => onDeckHover?.(false)}
+      onDoubleClick={item.variant === "error" ? handleCopyFullError : undefined}
       data-no-window-drag
       className={`relative flex items-center gap-[8px] rounded-item bg-bg-elevated pl-[12px] ${
         resolvedAction ? "pr-[5px]" : "pr-[12px]"
@@ -845,7 +856,9 @@ function NotificationCard({
       <div className="flex min-w-0 flex-1 flex-col justify-center overflow-hidden">
         <div className="flex min-w-0 items-center gap-[6px]">
           <span className="block min-w-0 max-w-[220px] shrink-0 truncate text-text-primary text-body font-[600] leading-tight">
-            {item.message}
+            {copiedId && item.variant === "error" && !item.requestId
+              ? t("settings.notifications.copied") || "Copiado"
+              : item.message}
           </span>
           {item.description && (
             <>

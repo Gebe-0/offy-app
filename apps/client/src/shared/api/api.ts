@@ -71,9 +71,12 @@ import {
   type HumanCheckAction,
 } from "./humanCheck";
 
+import { useUpdaterStore } from "@/features/updater/store/updaterStore";
+
 const CLIENT_VERSION =
+  (typeof __APP_VERSION__ === "string" && __APP_VERSION__) ||
   (import.meta.env.VITE_CLIENT_VERSION as string | undefined) ||
-  "1.1.5-desktop";
+  "3.2.1";
 
 const DEFAULT_TIMEOUT_MS = 15000;
 const LYRICS_CONNECT_TIMEOUT_MS = 12000;
@@ -319,6 +322,18 @@ async function executeRequest<T>(
   const dateHeader = res.headers?.get?.("date");
   if (dateHeader) {
     syncServerTime(dateHeader);
+  }
+
+  if (res.status === 426) {
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    useUpdaterStore.getState().setForceUpdate({
+      minVersion: typeof body.minVersion === "string" ? body.minVersion : "",
+      downloadUrl:
+        typeof body.downloadUrl === "string"
+          ? body.downloadUrl
+          : "https://github.com/Gebe-0/offy-app/releases/latest",
+    });
+    throw new ApiError(426, "UPDATE_REQUIRED", "UPDATE_REQUIRED", requestId);
   }
 
   if (res.status === 401 && allowRefresh && !path.startsWith("/v1/auth/")) {

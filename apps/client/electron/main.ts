@@ -12,6 +12,7 @@ import {
 } from "electron";
 import type { Display, Rectangle } from "electron";
 import { autoUpdater } from "electron-updater";
+import { verifyReleaseInstaller } from "./release-verify.js";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
@@ -1979,7 +1980,15 @@ if (!gotTheLock) {
       });
     });
 
+    let downloadedUpdateInfo: { version: string; filePath: string } | null = null;
+
     autoUpdater.on("update-downloaded", (info) => {
+      if (info?.version && (info as any)?.downloadedFile) {
+        downloadedUpdateInfo = {
+          version: info.version,
+          filePath: String((info as any).downloadedFile),
+        };
+      }
       mainWindow?.webContents.send("updater:update-downloaded", {
         version: info.version,
       });
@@ -2114,8 +2123,24 @@ if (!gotTheLock) {
       }
     });
 
-    ipcMain.handle("updater:quit-and-install", (event) => {
+    ipcMain.handle("updater:quit-and-install", async (event) => {
       if (!isFromTrustedApp(event)) return false;
+      if (downloadedUpdateInfo) {
+        const verification = await verifyReleaseInstaller(
+          downloadedUpdateInfo.version,
+          downloadedUpdateInfo.filePath,
+        );
+        if (!verification.ok) {
+          console.error(
+            "\x1b[31m updater \x1b[0m Ed25519 verification failed:",
+            verification.error,
+          );
+          mainWindow?.webContents.send("updater:error", {
+            message: verification.error,
+          });
+          return false;
+        }
+      }
       setImmediate(() => {
         autoUpdater.quitAndInstall(false, true);
       });

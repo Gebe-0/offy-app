@@ -84,6 +84,39 @@ await app.register(cors, {
   exposedHeaders: ["etag", "x-request-id"],
 });
 
+const MIN_CLIENT_VERSION = (process.env.MIN_CLIENT_VERSION ?? "").trim();
+
+function isVersionOlder(current: string, min: string): boolean {
+  const clean = (v: string) =>
+    v
+      .replace(/^v/i, "")
+      .split("-")[0]
+      .split(".")
+      .map((n) => Number.parseInt(n, 10) || 0);
+  const a = clean(current);
+  const b = clean(min);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const av = a[i] ?? 0;
+    const bv = b[i] ?? 0;
+    if (av < bv) return true;
+    if (av > bv) return false;
+  }
+  return false;
+}
+
+app.addHook("onRequest", async (request, reply) => {
+  if (!MIN_CLIENT_VERSION || !request.url.startsWith("/v1/")) return;
+  const clientVer = String(request.headers["x-client-version"] ?? "").trim();
+  if (!clientVer || isVersionOlder(clientVer, MIN_CLIENT_VERSION)) {
+    return reply.status(426).send({
+      code: "UPDATE_REQUIRED",
+      minVersion: MIN_CLIENT_VERSION,
+      downloadUrl: "https://github.com/Gebe-0/offy-app/releases/latest",
+      message: "Atualize o OFFY para a versão mais recente no GitHub.",
+    });
+  }
+});
+
 app.addHook("onSend", async (_request, reply, payload) => {
   reply.header("X-Content-Type-Options", "nosniff");
   reply.header("X-Frame-Options", "DENY");
