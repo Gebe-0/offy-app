@@ -54,18 +54,7 @@ jobs:
       - name: Sign SHA256SUMS (Ed25519)
         env:
           OFFY_RELEASE_PRIVATE_KEY: ${{ secrets.OFFY_RELEASE_PRIVATE_KEY }}
-        run: |
-          node -e '
-            const fs = require("node:fs");
-            const crypto = require("node:crypto");
-            const keyB64 = (process.env.OFFY_RELEASE_PRIVATE_KEY || "").trim();
-            if (!keyB64) { console.error("Missing OFFY_RELEASE_PRIVATE_KEY secret"); process.exit(1); }
-            const privateKey = crypto.createPrivateKey(Buffer.from(keyB64, "base64"));
-            const payload = fs.readFileSync("release/SHA256SUMS.txt");
-            const sig = crypto.sign(null, payload, privateKey).toString("base64");
-            fs.writeFileSync("release/SHA256SUMS.txt.sig", sig + "\n", "ascii");
-            console.log("Signed release/SHA256SUMS.txt.sig");
-          '
+        run: node scripts/sign-release.mjs
 
       - name: Upload Release Artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
