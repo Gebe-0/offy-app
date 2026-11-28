@@ -29,9 +29,9 @@ import {
   saveTrackToDevice,
 } from "../engine/savedTrackFetcher";
 
-export const SAVE_LIKED_ENABLED_KEY = "liner_save_liked_enabled";
-export const SAVED_LIMIT_KEY = "liner_saved_limit_bytes";
-export const SAVED_SYNC_MEMORY_KEY = "liner_saved_sync_v1";
+export const SAVE_LIKED_ENABLED_KEY = "offy_save_liked_enabled";
+export const SAVED_LIMIT_KEY = "offy_saved_limit_bytes";
+export const SAVED_SYNC_MEMORY_KEY = "offy_saved_sync_v1";
 export const DEFAULT_SAVED_LIMIT_BYTES = 5 * 1024 * 1024 * 1024;
 const RECONCILE_DEBOUNCE_MS = 4_000;
 
@@ -124,14 +124,14 @@ const sync = createSavedTrackSync({
   isEnabled: () => useSavedTracksStore.getState().enabled,
   limitBytes: () => useSavedTracksStore.getState().limitBytes,
   usage: async () => {
-    const usage = await window.linerElectron?.savedTracksUsage();
+    const usage = await window.offyElectron?.savedTracksUsage();
     return usage ?? { bytes: 0, freeBytes: null };
   },
   saveTrack: (track) =>
     saveTrackToDevice(track, AbortSignal.timeout(5 * 60_000)),
   saveLyrics: saveLyricsToDevice,
   remove: async (trackIds) => {
-    await window.linerElectron?.savedTracksRemove(trackIds);
+    await window.offyElectron?.savedTracksRemove(trackIds);
   },
   classify: classifySaveFailure,
   readMemory,
@@ -151,7 +151,7 @@ export const useSavedTracksStore = create<SavedTracksState>((set, get) => ({
   status: { phase: "starting", pending: 0 },
 
   load: async () => {
-    const bridge = window.linerElectron;
+    const bridge = window.offyElectron;
     if (!bridge?.savedTracksList) {
       set({ loadState: "unavailable" });
       return;
@@ -181,7 +181,7 @@ export const useSavedTracksStore = create<SavedTracksState>((set, get) => ({
   },
 
   removeAll: async () => {
-    const bridge = window.linerElectron;
+    const bridge = window.offyElectron;
     if (!bridge) return 0;
     const current = usePlayerStore.getState().currentTrack?.id;
     const removing = get().records.map((record) => record.trackId);
@@ -216,7 +216,7 @@ let started = false;
 
 export function initSavedTracks() {
   if (started || typeof window === "undefined") return;
-  if (!window.linerElectron?.savedTracksList) return;
+  if (!window.offyElectron?.savedTracksList) return;
   started = true;
   void useSavedTracksStore
     .getState()

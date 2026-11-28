@@ -26,7 +26,7 @@ const YOUTUBE_DOMAINS = [
   "ggpht.com",
 ];
 
-const LINER_DOMAINS = ["offy.app", "cloudfy.shop", "127.0.0.1"];
+const OFFY_DOMAINS = ["offy.app", "cloudfy.shop", "127.0.0.1"];
 
 const COUNTRY_RE = /^[A-Z]{2}$/;
 
@@ -41,19 +41,17 @@ function originOf(url: string | undefined): string | null {
 
 export function parseNetSimulation(env: {
   OFFY_SIMULATE?: string;
-  LINER_SIMULATE?: string;
   OFFY_SIMULATE_COUNTRY?: string;
-  LINER_SIMULATE_COUNTRY?: string;
   VITE_API_URL?: string;
 }): NetSimulation | null {
-  const names = (env.OFFY_SIMULATE ?? env.LINER_SIMULATE ?? "")
+  const names = (env.OFFY_SIMULATE ?? "")
     .split(",")
     .map((name) => name.trim().toLowerCase())
     .filter(Boolean);
   const unknown = names.filter((name) => !(name in SCENARIOS));
   if (unknown.length > 0)
     throw new Error(
-      `unknown LINER_SIMULATE scenario: ${unknown.join(", ")} (use ${SIMULATION_SCENARIOS.join(", ")})`,
+      `unknown OFFY_SIMULATE scenario: ${unknown.join(", ")} (use ${SIMULATION_SCENARIOS.join(", ")})`,
     );
   if (names.length === 0) return null;
   const sim: NetSimulation = {
@@ -64,9 +62,7 @@ export function parseNetSimulation(env: {
     linerOrigins: [],
   };
   for (const name of names) Object.assign(sim, SCENARIOS[name]);
-  const country = (env.OFFY_SIMULATE_COUNTRY ?? env.LINER_SIMULATE_COUNTRY)
-    ?.trim()
-    .toUpperCase();
+  const country = env.OFFY_SIMULATE_COUNTRY?.trim().toUpperCase();
   if (country && COUNTRY_RE.test(country)) sim.country = country;
   const apiOrigin = originOf(env.VITE_API_URL);
   if (apiOrigin) sim.linerOrigins.push(apiOrigin);
@@ -94,7 +90,7 @@ export function simulatedFailureFor(
     return sim.youtube;
   if (
     sim.liner &&
-    (onDomain(parsed.hostname, LINER_DOMAINS) ||
+    (onDomain(parsed.hostname, OFFY_DOMAINS) ||
       sim.linerOrigins.includes(parsed.origin))
   )
     return sim.liner;

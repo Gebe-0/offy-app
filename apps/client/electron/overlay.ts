@@ -15,7 +15,7 @@ import {
 
 export type OverlayPosition = "top-left" | "top-center" | "top-right";
 
-const OVERLAY_TITLE = "Liner Overlay";
+const OVERLAY_TITLE = "OFFY Overlay";
 const OVERLAY_MARGIN = 20;
 const TOGGLE_ACTION = "toggle-overlay";
 const LIKE_ACTION = "like-track";
@@ -1150,6 +1150,16 @@ export class OverlayManager {
       });
     }
     this.resetContentReady();
+    win.webContents.setWindowOpenHandler?.(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (event, url) => {
+      if (
+        !url.startsWith("file://") &&
+        !url.startsWith("http://localhost:") &&
+        !url.startsWith("http://127.0.0.1:")
+      ) {
+        event.preventDefault();
+      }
+    });
     win.webContents.on("render-process-gone", (_event, details) =>
       this.handleRendererGone(win, details.reason),
     );

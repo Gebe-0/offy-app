@@ -803,8 +803,7 @@
       "report_issue_desc": "Wysyłaj zgłoszenia błędów, propozycje i opinie na GitHubie.",
       "special_thanks": "Podziękowania",
       "special_thanks_desc": "@braccato/core, @kawarp/react, Solar Icons i MingCute Icons.",
-      "license_notice": "Rozpowszechniany na licencji OFFY Source-Available & Non-Commercial.",
-      "liner": "OFFY"
+      "license_notice": "Rozpowszechniany na licencji OFFY Source-Available & Non-Commercial."
     },
     "connection": {
       "open_folder": "Otwórz lokalizację zapisu"

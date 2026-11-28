@@ -11,6 +11,9 @@ const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MAX_ROOMS = 2000;
 const MAX_PARTICIPANTS = 50;
 const MAX_SUBSCRIBERS = 100;
+const MAX_SUBSCRIBERS_PER_USER = 4;
+const MAX_SSE_TICKETS = 10_000;
+const MAX_SSE_BUFFER_BYTES = 256 * 1024;
 const MAX_TRACK_JSON_BYTES = 8 * 1024;
 const TICKET_TTL_MS = 30_000;
 
@@ -24,9 +27,12 @@ const sseTickets = new Map<string, JamTicket>();
 
 function issueSseTicket(userId: string, code: string): string {
   const now = Date.now();
-  if (sseTickets.size > 10_000) {
+  if (sseTickets.size >= MAX_SSE_TICKETS) {
     for (const [k, v] of sseTickets.entries()) {
       if (now > v.expiresAt) sseTickets.delete(k);
+    }
+    if (sseTickets.size >= MAX_SSE_TICKETS) {
+      throw new ApiError(429, "TOO_MANY_TICKETS", "TOO_MANY_TICKETS");
     }
   }
   const ticket = randomBytes(24).toString("base64url");
@@ -145,6 +151,14 @@ function sanitizeRoom(room: JamRoom) {
   };
 }
 
+function disconnectUserStreams(room: JamRoom, userId: string) {
+  for (const sub of Array.from(room.subscribers)) {
+    if (sub.userId === userId) {
+      sub.close();
+    }
+  }
+}
+
 function broadcast(room: JamRoom, event: string, data: unknown) {
   for (const sub of room.subscribers) {
     try {
@@ -260,6 +274,7 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
   // Entrar em uma sala existente
   app.post("/v1/jam/:code/join", async (request, reply) => {
     try {
+      checkRateLimit(`jam:join:${request.ip}`, 30);
       const userId = requireUserId(request);
       const params = request.params as { code?: string };
       const code = (params.code ?? "").toUpperCase().trim();
@@ -282,6 +297,7 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
             closeRoom(existingCode, existingRoom, "host_recreated");
           } else {
             existingRoom.participants.delete(userId);
+            disconnectUserStreams(existingRoom, userId);
             broadcast(existingRoom, "participant_left", {
               userId,
               participants: Array.from(existingRoom.participants.values()),
@@ -340,6 +356,7 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/jam/:code/ticket", async (request, reply) => {
     try {
       const userId = requireUserId(request);
+      checkRateLimit(`jam:ticket:${userId}`, 30);
       const params = request.params as { code?: string };
       const code = (params.code ?? "").toUpperCase().trim();
 
@@ -397,6 +414,7 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
         closeRoom(code, room, "host_left");
       } else {
         room.participants.delete(userId);
+        disconnectUserStreams(room, userId);
         broadcast(room, "participant_left", {
           userId,
           participants: Array.from(room.participants.values()),
@@ -549,6 +567,13 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
       if (room.subscribers.size >= MAX_SUBSCRIBERS) {
         return reply.status(429).send({ code: "TOO_MANY_CONNECTIONS", message: "Too many active stream connections." });
       }
+      let userSubs = 0;
+      for (const s of room.subscribers) {
+        if (s.userId === userId) userSubs++;
+      }
+      if (userSubs >= MAX_SUBSCRIBERS_PER_USER) {
+        return reply.status(429).send({ code: "TOO_MANY_USER_CONNECTIONS", message: "Too many active stream connections for this user." });
+      }
 
       // Desacopla do Fastify lifecycle para manter conexão viva sem timeout
       reply.hijack();
@@ -576,9 +601,13 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
         userId,
         send: (event: string, data: unknown) => {
           try {
+            if (res.writableEnded || res.destroyed || res.writableLength > MAX_SSE_BUFFER_BYTES) {
+              subscriber.close();
+              return;
+            }
             res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
           } catch {
-            // dead socket
+            subscriber.close();
           }
         },
         close: () => {
@@ -625,18 +654,22 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
 
   // Página web pública de convite (Design premium Glassmorphism com o visual do OFFY)
   app.get("/jam/:code", async (request, reply) => {
+    try {
+      checkRateLimit(`jam:invite:${request.ip}`, 30);
+    } catch (error) {
+      return sendError(reply, error);
+    }
     const params = request.params as { code?: string };
     const rawCode = (params.code ?? "").toUpperCase().trim();
     const code = /^[A-Z0-9]{6}$/.test(rawCode) ? rawCode : "";
     if (!code) {
       return reply.status(404).type("text/plain").send("Código de Jam inválido.");
     }
-    const room = rooms.get(code);
 
     const appDeepLink = `offy://jam?id=${encodeURIComponent(code)}`;
-    const hostDisplayName = escapeHtml(room?.hostName ?? "Seu amigo");
-    const currentTrackTitle = (room?.currentTrack as any)?.title ? escapeHtml((room?.currentTrack as any).title) : null;
-    const currentTrackArtist = (room?.currentTrack as any)?.artists ? escapeHtml((room?.currentTrack as any).artists) : null;
+    const hostDisplayName = "Um amigo";
+    const currentTrackTitle: string | null = null;
+    const currentTrackArtist: string | null = null;
     const safeCode = escapeHtml(code);
 
     const chars = Array.from({ length: 6 }, (_, i) => escapeHtml(code[i] || ""));

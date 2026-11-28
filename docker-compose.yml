@@ -29,6 +29,7 @@ services:
       DATABASE_URL_DIRECT: ${DATABASE_URL_DIRECT:-${DATABASE_URL:?DATABASE_URL must be set in .env}}
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET must be set in .env (min 32 chars)}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://api.cloudfy.shop,https://cloudfy.shop,https://offy.app}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     expose:
       - "8080"

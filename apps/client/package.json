@@ -1,6 +1,6 @@
 {
   "name": "@offy/client",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "type": "module",
   "private": true,
   "description": "OFFY Music Player",
@@ -18,8 +18,6 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "pnpm lint && pnpm format:check && pnpm build && pnpm test",
-    "bundle:publish": "pnpm --dir ../updater bundle:publish",
-    "signer:build": "node ../signer/scripts/build-wasm.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

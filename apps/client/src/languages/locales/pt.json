@@ -998,8 +998,7 @@
       "report_issue_desc": "Envie relatórios de bugs, sugestões de recursos ou feedback no GitHub.",
       "special_thanks": "Agradecimentos especiais",
       "special_thanks_desc": "@braccato/core, @kawarp/react, Solar Icons e MingCute Icons.",
-      "license_notice": "OFFY Music Player",
-      "liner": "OFFY"
+      "license_notice": "OFFY Music Player"
     },
     "connection": {
       "open_folder": "Abrir local salvo"

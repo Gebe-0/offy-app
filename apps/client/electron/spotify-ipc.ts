@@ -221,11 +221,25 @@ export function registerSpotifyIpc(): {
     },
   );
 
-  // Persist sp_dc cookie into Chromium cookie store with 10-year expiration
+  function toPublicSpotifySession(
+    session: StoredSpotifySession | null,
+  ): Record<string, unknown> | null {
+    if (!session) return null;
+    return {
+      expiresAt: session.expiresAt,
+      account: session.account,
+    };
+  }
+
+  // Persist sp_dc cookie into Chromium cookie store without extending to 10 years
   async function persistSpDcCookie(spDc: string): Promise<void> {
     if (!spDc) return;
-    const farFuture = Math.floor(Date.now() / 1000) + 3600 * 24 * 365 * 10;
     try {
+      const existing = await spSession.cookies.get({
+        url: "https://open.spotify.com",
+        name: "sp_dc",
+      });
+      if (existing[0]?.value === spDc) return;
       await spSession.cookies.set({
         url: "https://open.spotify.com",
         name: "sp_dc",
@@ -234,7 +248,6 @@ export function registerSpotifyIpc(): {
         path: "/",
         secure: true,
         httpOnly: true,
-        expirationDate: farFuture,
         sameSite: "no_restriction",
       });
     } catch (err) {
@@ -315,7 +328,10 @@ export function registerSpotifyIpc(): {
 
   async function resurrectSessionFromCookies(): Promise<StoredSpotifySession | null> {
     try {
-      const cookies = await spSession.cookies.get({ name: "sp_dc" });
+      const cookies = await spSession.cookies.get({
+        url: "https://open.spotify.com",
+        name: "sp_dc",
+      });
       const cookieSpDc = cookies[0]?.value;
       if (!cookieSpDc) return null;
 
@@ -725,7 +741,7 @@ export function registerSpotifyIpc(): {
               },
             };
             commitSpotifySession(healed);
-            return healed;
+            return toPublicSpotifySession(healed);
           }
         }
       } catch (err) {
@@ -733,7 +749,7 @@ export function registerSpotifyIpc(): {
       }
     }
 
-    return current;
+    return toPublicSpotifySession(current);
   });
 
   ipcMain.handle("spotify-auth:logout", async (event) => {
@@ -805,10 +821,19 @@ export function registerSpotifyIpc(): {
       const checkAndExtract = async () => {
         if (resolved || isExtracting || authWindow.isDestroyed()) return;
         const currentUrl = authWindow.webContents.getURL();
-        if (!currentUrl.includes("open.spotify.com")) return;
+        let isSpotifyOrigin = false;
+        try {
+          isSpotifyOrigin = new URL(currentUrl).origin === "https://open.spotify.com";
+        } catch {
+          isSpotifyOrigin = false;
+        }
+        if (!isSpotifyOrigin) return;
 
-        const cookies = await spSession.cookies.get({});
-        const spDc = cookies.find((c) => c.name === "sp_dc")?.value;
+        const cookies = await spSession.cookies.get({
+          url: "https://open.spotify.com",
+          name: "sp_dc",
+        });
+        const spDc = cookies[0]?.value;
         if (!spDc) return;
 
         isExtracting = true;
@@ -907,7 +932,10 @@ export function registerSpotifyIpc(): {
           };
 
           commitSpotifySession(finalSession);
-          finish({ success: true, session: finalSession });
+          finish({
+            success: true,
+            session: toPublicSpotifySession(finalSession) as unknown as StoredSpotifySession,
+          });
         } catch (err) {
           console.error("[spotify] session extraction failed:", err);
           isExtracting = false;

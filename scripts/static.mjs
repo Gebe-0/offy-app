@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, "..", "apps", "liner", "dist");
+const root = path.resolve(here, "..", "apps", "client", "dist");
 const port = Number(process.env.PORT ?? 4173);
 
 const types = new Map([

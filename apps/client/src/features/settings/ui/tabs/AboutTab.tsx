@@ -21,7 +21,6 @@ export function AboutTab({ searchQuery }: { searchQuery?: string }) {
     const q = searchQuery.toLowerCase().trim();
     const searchableKeys = [
       "settings.about.offy",
-      "settings.about.liner",
       "settings.about.tagline",
       "settings.about.updates_title",
       "settings.about.build_info",

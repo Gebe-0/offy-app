@@ -21,15 +21,15 @@ const record = {
 };
 
 describe("local tracks", () => {
-  it("map to tracks with stable liner-local urls", () => {
+  it("map to tracks with stable offy-local urls", () => {
     const track = localRecordToTrack(record);
     expect(track).toMatchObject({
       id: "local:0123456789abcdef0123",
       artists: "Boards of Canada",
-      coverUrl: "liner-local://cover/0123456789abcdef0123",
+      coverUrl: "offy-local://cover/0123456789abcdef0123",
     });
     expect(localTrackAudioUrl(track.id)).toBe(
-      "liner-local://audio/0123456789abcdef0123",
+      "offy-local://audio/0123456789abcdef0123",
     );
   });
 

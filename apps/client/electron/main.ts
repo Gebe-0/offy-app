@@ -570,8 +570,8 @@ if (!gotTheLock) {
   });
 
   app.whenReady().then(() => {
-    if (!app.isPackaged && process.env.LINER_DEV_SIGNING_SECRET) {
-      setDevSigningSecret(process.env.LINER_DEV_SIGNING_SECRET);
+    if (!app.isPackaged && process.env.OFFY_DEV_SIGNING_SECRET) {
+      setDevSigningSecret(process.env.OFFY_DEV_SIGNING_SECRET);
       console.log(
         "\x1b[43;30m signer \x1b[0m dev signing secret active (unpackaged build only)",
       );
@@ -896,7 +896,7 @@ if (!gotTheLock) {
         let userAgentOverride: string | undefined;
         for (const [name, value] of Object.entries(details.requestHeaders)) {
           const lower = name.toLowerCase();
-          if (lower === "x-offy-user-agent" || lower === "x-liner-user-agent") {
+          if (lower === "x-offy-user-agent" || lower === "x-offy-user-agent") {
             userAgentOverride = value;
           } else if (lower !== "origin" && lower !== "referer") {
             requestHeaders[name] = value;

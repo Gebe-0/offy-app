@@ -119,7 +119,7 @@ export interface WindowState {
   isVisible?: boolean;
 }
 
-export interface LinerElectronApi {
+export interface OffyElectronApi {
   platform: string;
   isHyprland: boolean;
   minimize: () => Promise<void>;
@@ -291,7 +291,7 @@ const isHyprland = Boolean(
   process.env.XDG_SESSION_DESKTOP?.toLowerCase().includes("hyprland"),
 );
 
-const api: LinerElectronApi = {
+const api: OffyElectronApi = {
   platform: process.platform,
   isHyprland,
   minimize: () => ipcRenderer.invoke("window:minimize"),
@@ -574,5 +574,5 @@ if (location.hostname === "www.youtube.com") {
   location.hostname === "localhost" ||
   location.hostname === "127.0.0.1"
 ) {
-  contextBridge.exposeInMainWorld("linerElectron", api);
+  contextBridge.exposeInMainWorld("offyElectron", api);
 }

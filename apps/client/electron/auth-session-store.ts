@@ -245,6 +245,7 @@ export class AuthSessionStore {
         ...this.deps.signHeaders?.("POST", REFRESH_PATH, body),
       },
       body,
+      redirect: "error",
       signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
     });
   }

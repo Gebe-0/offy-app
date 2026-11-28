@@ -83,10 +83,10 @@ const SIDEBAR_WIDTH = 58;
 const SHELL_EDGE_GAP = 6;
 const SEARCH_QUERY_CACHE_TTL_MS = 60_000;
 const LEGACY_LAYOUT_STORAGE_KEYS = [
-  "liner_right_sidebar",
-  "liner_sidebar_position",
-  "liner_sidebar_width",
-  "liner_queue_popup_open",
+  "offy_right_sidebar",
+  "offy_sidebar_position",
+  "offy_sidebar_width",
+  "offy_queue_popup_open",
 ] as const;
 
 const AppOverlays = memo(function AppOverlays() {
@@ -271,10 +271,10 @@ export default function AppFrame({ children }: AppFrameProps) {
     // If the app is in window mode, keep it within its window without touching OS state.
     if (isMaximizedRef.current && !isFullScreenRef.current) {
       autoElevatedToOsFullscreenRef.current = true;
-      if (window.linerElectron?.setFullScreen) {
-        void window.linerElectron.setFullScreen(true);
-      } else if (window.linerElectron?.toggleFullScreen) {
-        void window.linerElectron.toggleFullScreen();
+      if (window.offyElectron?.setFullScreen) {
+        void window.offyElectron.setFullScreen(true);
+      } else if (window.offyElectron?.toggleFullScreen) {
+        void window.offyElectron.toggleFullScreen();
       }
     }
   }, [setFullscreenPlayerOpen]);
@@ -283,10 +283,10 @@ export default function AppFrame({ children }: AppFrameProps) {
     setFullscreenPlayerOpen(false);
     if (autoElevatedToOsFullscreenRef.current) {
       autoElevatedToOsFullscreenRef.current = false;
-      if (window.linerElectron?.setFullScreen) {
-        void window.linerElectron.setFullScreen(false);
-      } else if (window.linerElectron?.toggleFullScreen) {
-        void window.linerElectron.toggleFullScreen();
+      if (window.offyElectron?.setFullScreen) {
+        void window.offyElectron.setFullScreen(false);
+      } else if (window.offyElectron?.toggleFullScreen) {
+        void window.offyElectron.toggleFullScreen();
       }
     }
   }, [setFullscreenPlayerOpen]);
@@ -297,10 +297,10 @@ export default function AppFrame({ children }: AppFrameProps) {
     } else if (isFullscreenRoute) {
       if (autoElevatedToOsFullscreenRef.current) {
         autoElevatedToOsFullscreenRef.current = false;
-        if (window.linerElectron?.setFullScreen) {
-          void window.linerElectron.setFullScreen(false);
-        } else if (window.linerElectron?.toggleFullScreen) {
-          void window.linerElectron.toggleFullScreen();
+        if (window.offyElectron?.setFullScreen) {
+          void window.offyElectron.setFullScreen(false);
+        } else if (window.offyElectron?.toggleFullScreen) {
+          void window.offyElectron.toggleFullScreen();
         }
       }
       navigate("/", { replace: true });
@@ -320,10 +320,10 @@ export default function AppFrame({ children }: AppFrameProps) {
       !autoElevatedToOsFullscreenRef.current
     ) {
       autoElevatedToOsFullscreenRef.current = true;
-      if (window.linerElectron?.setFullScreen) {
-        void window.linerElectron.setFullScreen(true);
-      } else if (window.linerElectron?.toggleFullScreen) {
-        void window.linerElectron.toggleFullScreen();
+      if (window.offyElectron?.setFullScreen) {
+        void window.offyElectron.setFullScreen(true);
+      } else if (window.offyElectron?.toggleFullScreen) {
+        void window.offyElectron.toggleFullScreen();
       }
     }
   }, [isFullscreenRoute]);
@@ -331,10 +331,10 @@ export default function AppFrame({ children }: AppFrameProps) {
   useEffect(() => {
     if (!isFullscreenPlayer && autoElevatedToOsFullscreenRef.current) {
       autoElevatedToOsFullscreenRef.current = false;
-      if (window.linerElectron?.setFullScreen) {
-        void window.linerElectron.setFullScreen(false);
-      } else if (window.linerElectron?.toggleFullScreen) {
-        void window.linerElectron.toggleFullScreen();
+      if (window.offyElectron?.setFullScreen) {
+        void window.offyElectron.setFullScreen(false);
+      } else if (window.offyElectron?.toggleFullScreen) {
+        void window.offyElectron.toggleFullScreen();
       }
     }
   }, [isFullscreenPlayer]);
@@ -351,7 +351,7 @@ export default function AppFrame({ children }: AppFrameProps) {
     return () => {
       if (autoElevatedToOsFullscreenRef.current) {
         autoElevatedToOsFullscreenRef.current = false;
-        void window.linerElectron?.setFullScreen?.(false);
+        void window.offyElectron?.setFullScreen?.(false);
       }
     };
   }, []);

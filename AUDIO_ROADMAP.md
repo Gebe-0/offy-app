@@ -47,4 +47,4 @@ Este documento reúne o planejamento técnico e especificações das melhorias p
 - **Pre-buffering da Próxima Música:**
   - Quando a música atual atinge 80% da duração, o InnerTube resolver já busca a URL da próxima faixa da fila em background e inicializa o preload.
 - **Otimização de Cache Local:**
-  - Validação de integridade e descarte automático de blocos corrompidos no IndexedDB (`linerDb` / `offyDb`) com limite configurável de armazenamento (ex: 1 GB a 5 GB) e política de expiração LRU (*Least Recently Used*).
+  - Validação de integridade e descarte automático de blocos corrompidos no IndexedDB (`offyDb`) com limite configurável de armazenamento (ex: 1 GB a 5 GB) e política de expiração LRU (*Least Recently Used*).

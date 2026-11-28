@@ -799,8 +799,7 @@
       "report_issue_desc": "GitHub'da hata raporu, özellik önerisi veya geri bildirim gönder.",
       "special_thanks": "Özel Teşekkürler",
       "special_thanks_desc": "@braccato/core, @kawarp/react, Solar Icons ve MingCute Icons.",
-      "license_notice": "OFFY Source-Available & Non-Commercial Lisansı altında dağıtılır.",
-      "liner": "OFFY"
+      "license_notice": "OFFY Source-Available & Non-Commercial Lisansı altında dağıtılır."
     },
     "connection": {
       "open_folder": "Kaydedilen konumu aç"

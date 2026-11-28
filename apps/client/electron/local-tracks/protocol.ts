@@ -6,7 +6,7 @@ import { protocol } from "electron";
 import type { LocalTrackLibrary } from "./library.js";
 import type { SavedTrackLibrary } from "../saved-tracks/library.js";
 
-export const LOCAL_TRACK_SCHEME = "liner-local";
+export const LOCAL_TRACK_SCHEME = "offy-local";
 
 const IMAGE_MIME: Record<string, string> = {
   ".jpg": "image/jpeg",
@@ -53,7 +53,11 @@ async function fileResponse(
   mimeType: string,
   request: Request,
 ) {
-  const { size } = await fsp.stat(filePath);
+  const info = await fsp.lstat(filePath);
+  if (info.isSymbolicLink() || !info.isFile()) {
+    return new Response("Forbidden", { status: 403 });
+  }
+  const { size } = info;
   const range = parseRange(request.headers.get("range"), size);
   if (!range) {
     const body = Readable.toWeb(

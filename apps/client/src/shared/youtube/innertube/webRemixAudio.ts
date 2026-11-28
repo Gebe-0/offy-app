@@ -71,7 +71,7 @@ async function mintContentPoToken(videoId: string): Promise<string> {
   const mint =
     typeof window === "undefined"
       ? undefined
-      : window.linerElectron?.mintPoToken;
+      : window.offyElectron?.mintPoToken;
   if (!mint)
     throw new InnertubeError("PO tokens need a newer OFFY app version.", 501);
   return mint(videoId);

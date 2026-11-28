@@ -25,8 +25,8 @@ function reaches(url: string, sim: NetSimulation | null): boolean {
 
 function installNetwork(scenario: string, country = "DE") {
   const sim = parseNetSimulation({
-    LINER_SIMULATE: scenario,
-    LINER_SIMULATE_COUNTRY: country,
+    OFFY_SIMULATE: scenario,
+    OFFY_SIMULATE_COUNTRY: country,
   });
   vi.stubGlobal(
     "fetch",
@@ -52,7 +52,7 @@ function installNetwork(scenario: string, country = "DE") {
       country: sim?.country ?? (internet ? country : null),
     };
   });
-  Object.assign(window, { linerElectron: { probeNetwork } });
+  Object.assign(window, { offyElectron: { probeNetwork } });
   return probeNetwork;
 }
 
@@ -92,7 +92,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  Reflect.deleteProperty(window, "linerElectron");
+  Reflect.deleteProperty(window, "offyElectron");
 });
 
 describe("youtube not responding", () => {

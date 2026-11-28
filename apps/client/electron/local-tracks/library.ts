@@ -40,6 +40,10 @@ export class LocalTrackLibrary {
     return path.join(this.root, ...parts);
   }
 
+  private isSafeFilename(name: string | undefined): name is string {
+    return typeof name === "string" && /^[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,8}$/.test(name);
+  }
+
   private serialized<T>(task: () => Promise<T>): Promise<T> {
     const next = this.queue.then(task, task);
     this.queue = next.catch(() => undefined);
@@ -110,8 +114,10 @@ export class LocalTrackLibrary {
       if (gone.length === 0) return;
       await this.save(records.filter((record) => !removing.has(record.id)));
       for (const record of gone) {
-        await fsp.rm(this.filePath("audio", record.audioFile), { force: true });
-        if (record.coverFile) {
+        if (this.isSafeFilename(record.audioFile)) {
+          await fsp.rm(this.filePath("audio", record.audioFile), { force: true });
+        }
+        if (this.isSafeFilename(record.coverFile)) {
           await fsp.rm(this.filePath("covers", record.coverFile), {
             force: true,
           });
@@ -151,7 +157,7 @@ export class LocalTrackLibrary {
     if (!ID_PATTERN.test(id)) return null;
     const record = (await this.list()).find((entry) => entry.id === id);
     const file = kind === "audio" ? record?.audioFile : record?.coverFile;
-    if (!record || !file) return null;
+    if (!record || !this.isSafeFilename(file)) return null;
     return {
       path: this.filePath(kind === "audio" ? "audio" : "covers", file),
       record,

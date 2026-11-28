@@ -52,7 +52,7 @@ describe("auth-session token system", () => {
       accessToken: "a1",
       refreshToken: "r1",
       accessTokenExpiresAt: "2026-09-02T19:00:00.000Z",
-      user: { id: "u1", email: "test@liner.app" },
+      user: { id: "u1", email: "test@offy.app" },
     };
     expect(getSessionExpiryMs(session1)).toBe(
       new Date("2026-09-02T19:00:00.000Z").getTime(),
@@ -63,7 +63,7 @@ describe("auth-session token system", () => {
       refreshToken: "r2",
       accessTokenExpiresAt: "",
       expiresAt: 1788370000,
-      user: { id: "u2", email: "test2@liner.app" },
+      user: { id: "u2", email: "test2@offy.app" },
     };
     expect(getSessionExpiryMs(session2)).toBe(1788370000 * 1000);
   });

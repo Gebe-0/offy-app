@@ -143,11 +143,6 @@ export async function ensureTrack(sql: Sql, id: string, snapshot?: Track | null)
   const exists = await sql`select 1 from tracks where id = ${id} limit 1`;
   if (exists[0]) return;
 
-  if (snapshot && snapshot.id && snapshot.title) {
-    await upsertTrack(sql, { ...snapshot, id }, false);
-    return;
-  }
-
   try {
     const meta = await fetchVideoMeta(id);
     if (meta && meta.title) {
@@ -166,6 +161,11 @@ export async function ensureTrack(sql: Sql, id: string, snapshot?: Track | null)
     }
   } catch {
     // ignore
+  }
+
+  if (snapshot && snapshot.id && snapshot.title) {
+    await upsertTrack(sql, { ...snapshot, id }, false);
+    return;
   }
 
   // Fallback: stub track row so foreign keys (likes, playback_events, playlist_items) never fail

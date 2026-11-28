@@ -1074,8 +1074,7 @@
       "report_issue_desc": "Надіслати багрепорт або запропонувати покращення на GitHub.",
       "special_thanks": "Подяки",
       "special_thanks_desc": "@braccato/core, @kawarp/react, Solar Icons та MingCute Icons.",
-      "license_notice": "Розповсюджується за ліцензією OFFY Source-Available & Non-Commercial.",
-      "liner": "OFFY"
+      "license_notice": "Розповсюджується за ліцензією OFFY Source-Available & Non-Commercial."
     },
     "connection": {
       "open_folder": "Відкрити папку з звітом"

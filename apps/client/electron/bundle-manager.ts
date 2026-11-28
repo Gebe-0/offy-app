@@ -60,13 +60,11 @@ export class BundleManager {
     this.updaterUrl =
       options.updaterUrl ||
       process.env.OFFY_UPDATER_URL ||
-      process.env.LINER_UPDATER_URL ||
       "";
 
     this.publicKeyHex =
       options.publicKeyHex ||
       process.env.OFFY_UPDATER_PUBLIC_KEY ||
-      process.env.LINER_UPDATER_PUBLIC_KEY ||
       "";
 
     // userData/bundles

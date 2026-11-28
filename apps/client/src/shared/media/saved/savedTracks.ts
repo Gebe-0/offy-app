@@ -29,11 +29,11 @@ export function isSavedTrack(trackId: string | null | undefined): boolean {
 }
 
 export function savedAudioUrl(record: SavedTrackRecord): string {
-  return `liner-local://saved-audio/${record.key}`;
+  return `offy-local://saved-audio/${record.key}`;
 }
 
 export function savedCoverUrl(record: SavedTrackRecord): string {
-  return `liner-local://saved-cover/${record.key}`;
+  return `offy-local://saved-cover/${record.key}`;
 }
 
 export function trackToSavedMeta(track: Track): SavedTrackMeta {
@@ -73,7 +73,7 @@ export async function readSavedLyrics<T>(
   isValid: (value: unknown) => value is T,
 ): Promise<T | null> {
   if (!isSavedTrack(trackId)) return null;
-  const stored = await window.linerElectron
+  const stored = await window.offyElectron
     ?.savedTracksGetLyrics(trackId)
     .catch(() => null);
   return isValid(stored) ? stored : null;

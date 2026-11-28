@@ -1,4 +1,4 @@
-import { linerDb } from "@/shared/storage/linerDb";
+import { offyDb } from "@/shared/storage/offyDb";
 import { useLocalLibraryStore } from "@/features/library/local/store/localLibraryStore";
 import {
   audioCache,
@@ -30,10 +30,10 @@ const PRESERVED_STORAGE_KEYS = new Set([
   "offy_refresh_token",
   "offy_auth_session",
   "offy_locale",
-  "liner_access_token",
-  "liner_refresh_token",
-  "liner_auth_session",
-  "liner_locale",
+  "offy_access_token",
+  "offy_refresh_token",
+  "offy_auth_session",
+  "offy_locale",
   "theme",
 ]);
 
@@ -92,9 +92,9 @@ async function clearStoredCovers(): Promise<void> {
       const key = localStorage.key(i);
       if (
         key &&
-        (key.startsWith("liner:playlist-covers") ||
-          key.startsWith("liner:cover:") ||
-          key.startsWith("liner:cache:"))
+        (key.startsWith("offy:playlist-covers") ||
+          key.startsWith("offy:cover:") ||
+          key.startsWith("offy:cache:"))
       ) {
         keysToRemove.push(key);
       }
@@ -113,7 +113,7 @@ export async function clearSearchAndQueryCache(): Promise<void> {
   clearScreenCache();
   try {
     useSearchHistoryStore.getState().clearHistory();
-    debouncedStorage.removeItem("liner_search_history");
+    debouncedStorage.removeItem("offy_search_history");
     debouncedStorage.flush();
   } catch {
     // Best-effort in non-store environments
@@ -125,11 +125,11 @@ export async function clearSearchAndQueryCache(): Promise<void> {
       const key = localStorage.key(i);
       if (
         key &&
-        (key.startsWith("liner:search:") ||
-          key.startsWith("liner:query:") ||
-          key.startsWith("liner_search_") ||
+        (key.startsWith("offy:search:") ||
+          key.startsWith("offy:query:") ||
+          key.startsWith("offy_search_") ||
           key.startsWith("search-cache") ||
-          key === "liner_search_history")
+          key === "offy_search_history")
       ) {
         keysToRemove.push(key);
       }
@@ -147,7 +147,7 @@ export async function clearApplicationCacheSafely(): Promise<void> {
   clearCoverRegistry();
   try {
     useSearchHistoryStore.getState().clearHistory();
-    debouncedStorage.removeItem("liner_search_history");
+    debouncedStorage.removeItem("offy_search_history");
     debouncedStorage.flush();
   } catch {}
 
@@ -159,7 +159,7 @@ export async function clearApplicationCacheSafely(): Promise<void> {
       const key = localStorage.key(i);
       if (key && !PRESERVED_STORAGE_KEYS.has(key)) {
         if (
-          key.startsWith("liner:") ||
+          key.startsWith("offy:") ||
           key.startsWith("lyrics-storage") ||
           key === "player-temp"
         ) {
@@ -181,8 +181,8 @@ async function getCoverCacheBytes(): Promise<{ bytes: number; count: number }> {
   try {
     const cacheName = (await window.caches.has("offy-covers-v2"))
       ? "offy-covers-v2"
-      : (await window.caches.has("liner-covers-v2"))
-        ? "liner-covers-v2"
+      : (await window.caches.has("offy-covers-v2"))
+        ? "offy-covers-v2"
         : null;
     if (!cacheName) return { bytes: 0, count: 0 };
     const cache = await window.caches.open(cacheName);
@@ -234,19 +234,19 @@ export async function getStorageAnalytics(): Promise<StorageAnalytics> {
     cachePath: string;
   } | null = null;
 
-  if (typeof window !== "undefined" && window.linerElectron?.getCacheStats) {
+  if (typeof window !== "undefined" && window.offyElectron?.getCacheStats) {
     try {
-      electronStats = await window.linerElectron.getCacheStats();
+      electronStats = await window.offyElectron.getCacheStats();
       if (electronStats.cachePath) {
         cachePath = electronStats.cachePath;
       }
     } catch {}
   }
 
-  // 2. indexeddb audio tracks & metadata added in linerDb
+  // 2. indexeddb audio tracks & metadata added in offyDb
   try {
-    const audioTrackBytes = await linerDb.getTotalTrackBytes();
-    const audioBlobBytes = await linerDb.getTotalAudioBytes();
+    const audioTrackBytes = await offyDb.getTotalTrackBytes();
+    const audioBlobBytes = await offyDb.getTotalAudioBytes();
     audioBytes = audioTrackBytes + audioBlobBytes;
   } catch {}
 
@@ -282,16 +282,16 @@ export async function getStorageAnalytics(): Promise<StorageAnalytics> {
     }
   }
 
-  // 4. lyrics cache added in lyricsCache.ts + linerDb lyrics
+  // 4. lyrics cache added in lyricsCache.ts + offyDb lyrics
   try {
-    const lBytes = await linerDb.getTotalLyricsBytes();
+    const lBytes = await offyDb.getTotalLyricsBytes();
     const lStats = lyricsCache.getStats();
     lyricsBytes = lBytes + lStats.bytes;
   } catch {}
 
-  // 5. in-memory catalog cache added in queryCache.ts + linerDb artists
+  // 5. in-memory catalog cache added in queryCache.ts + offyDb artists
   try {
-    metadataBytes += await linerDb.getTotalArtistBytes();
+    metadataBytes += await offyDb.getTotalArtistBytes();
   } catch {}
 
   // 6. localstorage inspection for covers, search and metadata
@@ -302,29 +302,29 @@ export async function getStorageAnalytics(): Promise<StorageAnalytics> {
       const v = localStorage.getItem(k) || "";
       const size = (k.length + v.length) * 2;
       if (
-        k.startsWith("liner:playlist-covers") ||
-        k.startsWith("liner:cover:")
+        k.startsWith("offy:playlist-covers") ||
+        k.startsWith("offy:cover:")
       ) {
         coversBytes += size;
       } else if (
-        k.startsWith("liner:search:") ||
-        k.startsWith("liner:query:") ||
-        k.startsWith("liner_search_") ||
+        k.startsWith("offy:search:") ||
+        k.startsWith("offy:query:") ||
+        k.startsWith("offy_search_") ||
         k.startsWith("search-cache") ||
-        k === "liner_search_history"
+        k === "offy_search_history"
       ) {
         metadataBytes += size;
-      } else if (k.startsWith("liner:artist:")) {
+      } else if (k.startsWith("offy:artist:")) {
         metadataBytes += size;
       } else if (
-        k.startsWith("liner_lyrics_") ||
+        k.startsWith("offy_lyrics_") ||
         k.startsWith("lyrics-storage")
       ) {
         if (
-          !k.startsWith("liner_lyrics_v2_item_") &&
-          k !== "liner_lyrics_v2_index" &&
-          !k.startsWith("liner_lyrics_item_") &&
-          k !== "liner_lyrics_lru_index"
+          !k.startsWith("offy_lyrics_v2_item_") &&
+          k !== "offy_lyrics_v2_index" &&
+          !k.startsWith("offy_lyrics_item_") &&
+          k !== "offy_lyrics_lru_index"
         ) {
           lyricsBytes += size;
         }
@@ -334,9 +334,9 @@ export async function getStorageAnalytics(): Promise<StorageAnalytics> {
 
   let localBytes = 0;
   let localCount = 0;
-  if (typeof window !== "undefined" && window.linerElectron?.localTracksUsage) {
+  if (typeof window !== "undefined" && window.offyElectron?.localTracksUsage) {
     try {
-      const usage = await window.linerElectron.localTracksUsage();
+      const usage = await window.offyElectron.localTracksUsage();
       localBytes = usage.bytes;
       localCount = usage.count;
     } catch {}
@@ -345,9 +345,9 @@ export async function getStorageAnalytics(): Promise<StorageAnalytics> {
   let likedBytes = 0;
   let likedCount = 0;
   let freeBytes: number | undefined;
-  if (typeof window !== "undefined" && window.linerElectron?.savedTracksUsage) {
+  if (typeof window !== "undefined" && window.offyElectron?.savedTracksUsage) {
     try {
-      const usage = await window.linerElectron.savedTracksUsage();
+      const usage = await window.offyElectron.savedTracksUsage();
       likedBytes = usage.bytes;
       likedCount = usage.count;
       if (usage.freeBytes !== null) freeBytes = usage.freeBytes;
@@ -462,16 +462,16 @@ export async function clearStorageCategories(
 
   if (set.has("audio")) {
     audioCache.invalidate();
-    await linerDb.clearStore("audio");
-    await linerDb.clearStore("tracks");
+    await offyDb.clearStore("audio");
+    await offyDb.clearStore("tracks");
     if (isAllCategories) {
-      await linerDb.close();
+      await offyDb.close();
     }
     if (
       typeof window !== "undefined" &&
-      window.linerElectron?.clearAudioCache
+      window.offyElectron?.clearAudioCache
     ) {
-      await window.linerElectron.clearAudioCache(isAllCategories);
+      await window.offyElectron.clearAudioCache(isAllCategories);
     }
   }
 
@@ -479,32 +479,32 @@ export async function clearStorageCategories(
     await clearStoredCovers();
     if (
       typeof window !== "undefined" &&
-      window.linerElectron?.clearCoversCache
+      window.offyElectron?.clearCoversCache
     ) {
-      await window.linerElectron.clearCoversCache();
+      await window.offyElectron.clearCoversCache();
     }
   }
 
   if (set.has("lyrics")) {
     lyricsCache.clear();
-    await linerDb.clearStore("lyrics");
+    await offyDb.clearStore("lyrics");
     if (typeof window !== "undefined" && window.localStorage) {
       localStorage.removeItem("lyrics-storage");
       const toRemove: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.startsWith("liner_lyrics_")) toRemove.push(k);
+        if (k && k.startsWith("offy_lyrics_")) toRemove.push(k);
       }
       toRemove.forEach((k) => localStorage.removeItem(k));
     }
   }
 
   if (set.has("metadata")) {
-    await linerDb.clearStore("artists");
+    await offyDb.clearStore("artists");
     clearPersistedScreenCache();
     try {
       useSearchHistoryStore.getState().clearHistory();
-      debouncedStorage.removeItem("liner_search_history");
+      debouncedStorage.removeItem("offy_search_history");
       debouncedStorage.flush();
     } catch {}
     if (typeof window !== "undefined" && window.localStorage) {
@@ -513,12 +513,12 @@ export async function clearStorageCategories(
         const k = localStorage.key(i);
         if (
           k &&
-          (k.startsWith("liner:artist:") ||
-            k.startsWith("liner:search:") ||
-            k.startsWith("liner:query:") ||
-            k.startsWith("liner_search_") ||
+          (k.startsWith("offy:artist:") ||
+            k.startsWith("offy:search:") ||
+            k.startsWith("offy:query:") ||
+            k.startsWith("offy_search_") ||
             k.startsWith("search-cache") ||
-            k === "liner_search_history")
+            k === "offy_search_history")
         ) {
           toRemove.push(k);
         }
@@ -527,14 +527,14 @@ export async function clearStorageCategories(
     }
   }
 
-  if (typeof window !== "undefined" && window.linerElectron?.clearHttpCache) {
-    await window.linerElectron.clearHttpCache();
+  if (typeof window !== "undefined" && window.offyElectron?.clearHttpCache) {
+    await window.offyElectron.clearHttpCache();
   }
 }
 
 export async function openCacheFolder(): Promise<boolean> {
-  if (typeof window !== "undefined" && window.linerElectron?.openCacheFolder) {
-    return window.linerElectron.openCacheFolder();
+  if (typeof window !== "undefined" && window.offyElectron?.openCacheFolder) {
+    return window.offyElectron.openCacheFolder();
   }
   return false;
 }
@@ -542,9 +542,9 @@ export async function openCacheFolder(): Promise<boolean> {
 export async function openDownloadsFolder(): Promise<boolean> {
   if (
     typeof window !== "undefined" &&
-    window.linerElectron?.savedTracksOpenFolder
+    window.offyElectron?.savedTracksOpenFolder
   ) {
-    return window.linerElectron.savedTracksOpenFolder();
+    return window.offyElectron.savedTracksOpenFolder();
   }
   return false;
 }
@@ -561,7 +561,7 @@ export function formatStorageBytes(bytes: number): string {
   return `${gb.toFixed(2)} GB`;
 }
 
-const CACHE_ANALYTICS_STORAGE_KEY = "liner_cached_storage_analytics";
+const CACHE_ANALYTICS_STORAGE_KEY = "offy_cached_storage_analytics";
 
 function readPersistedAnalytics(): StorageAnalytics | null {
   if (typeof window === "undefined" || !window.sessionStorage) return null;

@@ -40,13 +40,12 @@ export interface DiscordRpcStatePayload {
 export const OFFY_LOGO_DISCORD_URL =
   "https://raw.githubusercontent.com/Gebe-0/offy-app/main/apps/client/public/icon.png";
 
-export const LINER_DISCORD_APPLICATION_ID = "1561339119617974362";
+export const OFFY_DISCORD_APPLICATION_ID = "1576333024390422578";
 
 function builtInApplicationId(): string {
   return (
     process.env.OFFY_DISCORD_CLIENT_ID?.trim() ||
-    process.env.LINER_DISCORD_CLIENT_ID?.trim() ||
-    LINER_DISCORD_APPLICATION_ID
+    OFFY_DISCORD_APPLICATION_ID
   );
 }
 

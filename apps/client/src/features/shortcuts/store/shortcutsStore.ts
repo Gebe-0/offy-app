@@ -44,14 +44,14 @@ function pickKnownShortcuts<T extends object>(
   return result;
 }
 
-const SHORTCUTS_STORAGE_KEY = "liner_shortcuts_settings_v1";
+const SHORTCUTS_STORAGE_KEY = "offy_shortcuts_settings_v1";
 
 function notifyElectronGlobalShortcuts(global: GlobalShortcutsSettings) {
   if (
     typeof window !== "undefined" &&
-    window.linerElectron?.updateOverlaySettings
+    window.offyElectron?.updateOverlaySettings
   ) {
-    window.linerElectron.updateOverlaySettings({
+    window.offyElectron.updateOverlaySettings({
       shortcut: global.toggleOverlay,
       likeShortcut: global.quickLikeSong,
       mediaShortcuts: Object.fromEntries(
@@ -71,9 +71,9 @@ export const useShortcutsStore = create<ShortcutsStoreState>()(
         set({ isRecording: recording });
         if (
           typeof window !== "undefined" &&
-          window.linerElectron?.pauseOverlayShortcuts
+          window.offyElectron?.pauseOverlayShortcuts
         ) {
-          window.linerElectron.pauseOverlayShortcuts(recording);
+          window.offyElectron.pauseOverlayShortcuts(recording);
         }
       },
 

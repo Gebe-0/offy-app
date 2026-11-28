@@ -21,7 +21,7 @@ export const useYoutubePreferences = create<YoutubePreferencesState>()(
       setSyncLibrary: (syncLibrary) => set({ syncLibrary }),
     }),
     {
-      name: "liner_youtube_preferences",
+      name: "offy_youtube_preferences",
       storage: createJSONStorage(() => localStorage),
     },
   ),

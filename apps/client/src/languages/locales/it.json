@@ -799,8 +799,7 @@
       "report_issue_desc": "Invia segnalazioni di bug, suggerimenti o feedback su GitHub.",
       "special_thanks": "Ringraziamenti speciali",
       "special_thanks_desc": "@braccato/core, @kawarp/react, Solar Icons e MingCute Icons.",
-      "license_notice": "Distribuito con licenza OFFY Source-Available & Non-Commercial.",
-      "liner": "OFFY"
+      "license_notice": "Distribuito con licenza OFFY Source-Available & Non-Commercial."
     },
     "connection": {
       "open_folder": "Apri la posizione di salvataggio"

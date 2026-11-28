@@ -19,11 +19,11 @@ export interface SpotifyTrackItem {
 export async function fetchUserSpotifyPlaylists(): Promise<
   SpotifyUserPlaylist[]
 > {
-  if (typeof window === "undefined" || !window.linerElectron?.spotifyAuth) {
+  if (typeof window === "undefined" || !window.offyElectron?.spotifyAuth) {
     return [];
   }
   try {
-    const res = await window.linerElectron.spotifyAuth.getUserPlaylists();
+    const res = await window.offyElectron.spotifyAuth.getUserPlaylists();
     return res?.items ?? [];
   } catch (err) {
     console.error("fetchUserSpotifyPlaylists failed:", err);
@@ -35,11 +35,11 @@ export async function fetchUserSpotifyLikedTracks(): Promise<{
   tracks: SpotifyTrackItem[];
   total: number;
 }> {
-  if (typeof window === "undefined" || !window.linerElectron?.spotifyAuth) {
+  if (typeof window === "undefined" || !window.offyElectron?.spotifyAuth) {
     return { tracks: [], total: 0 };
   }
   try {
-    return await window.linerElectron.spotifyAuth.getLikedTracks();
+    return await window.offyElectron.spotifyAuth.getLikedTracks();
   } catch (err) {
     console.error("fetchUserSpotifyLikedTracks failed:", err);
     return { tracks: [], total: 0 };
@@ -55,11 +55,11 @@ export async function fetchSpotifyTracksWithAccount(
   description?: string;
   coverUrl?: string;
 }> {
-  if (typeof window === "undefined" || !window.linerElectron?.spotifyAuth) {
+  if (typeof window === "undefined" || !window.offyElectron?.spotifyAuth) {
     return { tracks: [], total: 0 };
   }
   try {
-    return await window.linerElectron.spotifyAuth.getPlaylistTracks(playlistId);
+    return await window.offyElectron.spotifyAuth.getPlaylistTracks(playlistId);
   } catch (err) {
     console.error("fetchSpotifyTracksWithAccount failed:", err);
     return { tracks: [], total: 0 };

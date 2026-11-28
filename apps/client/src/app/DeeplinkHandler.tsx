@@ -24,13 +24,13 @@ function waitForAuthReady(run: (authenticated: boolean) => void): () => void {
   return unsub;
 }
 
-// opens shared entities arriving via liner:// deeplinks (main pre-validates)
+// opens shared entities arriving via offy:// deeplinks (main pre-validates)
 export default function DeeplinkHandler() {
   const navigate = useNavigate();
 
   useEffect(() => {
     const cleanups: Array<() => void> = [];
-    const off = window.linerElectron?.onDeeplink((target: DeeplinkTarget) => {
+    const off = window.offyElectron?.onDeeplink((target: DeeplinkTarget) => {
       const cancelAuthWait = waitForAuthReady((authenticated) => {
         void (async () => {
           try {

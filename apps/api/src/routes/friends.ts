@@ -317,7 +317,13 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
         },
         isSelf,
         friendsCount: friendRows.length,
-        friendAvatars: friendRows.slice(0, 4).map(miniUser),
+        friendAvatars: friendRows.slice(0, 4).map((row: any) => ({
+          ...miniUser(row),
+          discordHandle:
+            (Boolean(row.is_public ?? true) || String(row.id) === viewerId) && row.discord_handle
+              ? String(row.discord_handle)
+              : null,
+        })),
         pendingRequestsCount,
         friendshipStatus,
         pendingRequestId,

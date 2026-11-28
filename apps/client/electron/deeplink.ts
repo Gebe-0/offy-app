@@ -1,8 +1,8 @@
-// liner:// deeplink parsing, shared by main process (no electron imports here
+// offy:// deeplink parsing, shared by main process (no electron imports here
 // so vitest can cover it). same strict allowlist as the link server: fixed
 // entity types, opaque catalog tokens only.
 export const DEEP_LINK_SCHEME = "offy";
-export const DEEP_LINK_SCHEMES = new Set(["offy", "liner"]);
+export const DEEP_LINK_SCHEMES = new Set(["offy"]);
 
 const DEEP_LINK_IDS: Record<string, RegExp> = {
   // Artist navigation also supports display-name fallbacks when a track has no
@@ -34,7 +34,9 @@ export function parseDeeplink(raw: string): DeeplinkTarget | null {
   }
   if (!DEEP_LINK_SCHEMES.has(url.protocol.replace(/:$/, ""))) return null;
   const type = url.hostname.toLowerCase();
-  const pattern = DEEP_LINK_IDS[type];
+  const pattern = Object.hasOwn(DEEP_LINK_IDS, type)
+    ? DEEP_LINK_IDS[type]
+    : undefined;
   if (!pattern) return null;
 
   let id = "";
@@ -53,7 +55,5 @@ export function parseDeeplink(raw: string): DeeplinkTarget | null {
 }
 
 export function findDeeplinkArg(argv: string[]): string | undefined {
-  return argv.find(
-    (arg) => arg.startsWith("offy://") || arg.startsWith("liner://"),
-  );
+  return argv.find((arg) => arg.startsWith("offy://"));
 }

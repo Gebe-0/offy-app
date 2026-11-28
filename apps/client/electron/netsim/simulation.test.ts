@@ -7,15 +7,15 @@ import {
 } from "./simulation";
 
 describe("parseNetSimulation", () => {
-  it("is off without LINER_SIMULATE", () => {
+  it("is off without OFFY_SIMULATE", () => {
     expect(parseNetSimulation({})).toBeNull();
-    expect(parseNetSimulation({ LINER_SIMULATE: " , " })).toBeNull();
+    expect(parseNetSimulation({ OFFY_SIMULATE: " , " })).toBeNull();
   });
 
   it("combines scenarios and reads the country override", () => {
     const sim = parseNetSimulation({
-      LINER_SIMULATE: "youtube-blocked, Liner-Timeout",
-      LINER_SIMULATE_COUNTRY: "ru",
+      OFFY_SIMULATE: "youtube-blocked, Liner-Timeout",
+      OFFY_SIMULATE_COUNTRY: "ru",
     });
     expect(sim).toEqual({
       youtube: "blocked",
@@ -30,16 +30,16 @@ describe("parseNetSimulation", () => {
   });
 
   it("rejects typos instead of silently simulating nothing", () => {
-    expect(() => parseNetSimulation({ LINER_SIMULATE: "yt-down" })).toThrow(
-      /unknown LINER_SIMULATE scenario: yt-down/,
+    expect(() => parseNetSimulation({ OFFY_SIMULATE: "yt-down" })).toThrow(
+      /unknown OFFY_SIMULATE scenario: yt-down/,
     );
   });
 
   it("ignores a malformed country", () => {
     expect(
       parseNetSimulation({
-        LINER_SIMULATE: "youtube-blocked",
-        LINER_SIMULATE_COUNTRY: "Russia",
+        OFFY_SIMULATE: "youtube-blocked",
+        OFFY_SIMULATE_COUNTRY: "Russia",
       })?.country,
     ).toBeNull();
   });
@@ -47,10 +47,10 @@ describe("parseNetSimulation", () => {
 
 describe("simulatedFailureFor", () => {
   const youtubeDown = parseNetSimulation({
-    LINER_SIMULATE: "youtube-timeout",
+    OFFY_SIMULATE: "youtube-timeout",
   })!;
   const linerDown = parseNetSimulation({
-    LINER_SIMULATE: "liner-down",
+    OFFY_SIMULATE: "liner-down",
     VITE_API_URL: "http://localhost:1337/",
   })!;
 
@@ -68,7 +68,7 @@ describe("simulatedFailureFor", () => {
       "https://cloudflare.com/cdn-cgi/trace",
       "https://api.offy.app/health",
       "https://notyoutube.com/",
-      "liner-local://track/1",
+      "offy-local://track/1",
     ])
       expect(simulatedFailureFor(url, youtubeDown)).toBeNull();
   });
@@ -93,7 +93,7 @@ describe("simulatedFailureFor", () => {
 });
 
 describe("simulatedStatusLine", () => {
-  const refused = parseNetSimulation({ LINER_SIMULATE: "youtube-refused" })!;
+  const refused = parseNetSimulation({ OFFY_SIMULATE: "youtube-refused" })!;
 
   it("answers 403 to googlevideo streams only", () => {
     expect(

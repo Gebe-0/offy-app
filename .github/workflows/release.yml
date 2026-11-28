@@ -37,11 +37,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build Windows Installer
+      - name: Build Native Addon & App
+        run: pnpm native:build && pnpm build
+
+      - name: Package & Sign Windows Installer
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
-        run: pnpm native:build && pnpm build && pnpm exec electron-builder --win --publish never
+        run: pnpm exec electron-builder --win --publish never
 
       - name: Generate SHA256SUMS
         shell: pwsh

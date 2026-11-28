@@ -2,7 +2,7 @@ import type { SavedLyricsState, SavedTrackRecord } from "@/shared/media/saved";
 import type { Track } from "@/shared/types";
 
 export const START_DELAY_MS = 45_000;
-export const LINER_GAP_MS = 1_500;
+export const OFFY_GAP_MS = 1_500;
 export const NETWORK_GAP_MIN_MS = 4_000;
 export const NETWORK_GAP_MAX_MS = 10_000;
 export const NETWORK_DAILY_CAP = 150;
@@ -255,7 +255,7 @@ export function createSavedTrackSync(deps: SavedTrackSyncDeps) {
           const spread = NETWORK_GAP_MAX_MS - NETWORK_GAP_MIN_MS;
           await deps.sleep(NETWORK_GAP_MIN_MS + deps.random() * spread);
         } else if (saved.source === "liner" || saved.source === "offy") {
-          await deps.sleep(LINER_GAP_MS);
+          await deps.sleep(OFFY_GAP_MS);
         }
       } catch (error) {
         const failure = deps.classify(error);

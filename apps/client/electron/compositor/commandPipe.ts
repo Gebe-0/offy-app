@@ -14,14 +14,14 @@ export interface CommandPipe {
 function createPipePath(): { target: string; ownedDir: string | null } {
   if (process.env.XDG_RUNTIME_DIR) {
     return {
-      target: path.join(process.env.XDG_RUNTIME_DIR, `liner-${process.pid}.cmd`),
+      target: path.join(process.env.XDG_RUNTIME_DIR, `offy-${process.pid}.cmd`),
       ownedDir: null,
     };
   }
   const ownedDir = fs.mkdtempSync(path.join(os.tmpdir(), "offy-ipc-"));
   fs.chmodSync(ownedDir, 0o700);
   return {
-    target: path.join(ownedDir, `liner-${process.pid}.cmd`),
+    target: path.join(ownedDir, `offy-${process.pid}.cmd`),
     ownedDir,
   };
 }
@@ -60,13 +60,28 @@ export function openCommandPipe(
     return null;
   }
 
+  const MAX_BUFFER_CHARS = 256;
   let buffer = "";
+  let droppingOversizedLine = false;
   socket.setEncoding("utf8");
   socket.on("data", (chunk: string) => {
     buffer += chunk;
+    if (buffer.length > MAX_BUFFER_CHARS && !buffer.includes("\n")) {
+      buffer = "";
+      droppingOversizedLine = true;
+      return;
+    }
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
+    if (buffer.length > MAX_BUFFER_CHARS) {
+      buffer = "";
+      droppingOversizedLine = true;
+    }
     for (const line of lines) {
+      if (droppingOversizedLine) {
+        droppingOversizedLine = false;
+        continue;
+      }
       const action = line.trim();
       if (ACTION_PATTERN.test(action)) onAction(action);
     }

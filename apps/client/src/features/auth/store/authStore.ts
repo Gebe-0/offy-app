@@ -141,8 +141,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     await clearPlayback();
     useSearchHistoryStore.getState().clearHistory();
     try {
-      window.linerElectron?.closeOverlay?.();
-      window.linerElectron?.sendOverlayAction?.({ type: "closeOverlay" });
+      window.offyElectron?.closeOverlay?.();
+      window.offyElectron?.sendOverlayAction?.({ type: "closeOverlay" });
     } catch {}
     if (
       typeof window !== "undefined" &&

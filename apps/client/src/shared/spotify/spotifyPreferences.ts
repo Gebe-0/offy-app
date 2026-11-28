@@ -22,7 +22,7 @@ export const useSpotifyPreferences = create<SpotifyPreferencesState>()(
         set({ useAccountForImport }),
     }),
     {
-      name: "liner_spotify_preferences",
+      name: "offy_spotify_preferences",
       storage: createJSONStorage(() => localStorage),
     },
   ),

@@ -15,7 +15,7 @@ describe("LocalTrackLibrary", () => {
   };
 
   beforeEach(async () => {
-    const base = await fs.mkdtemp(path.join(os.tmpdir(), "liner-local-"));
+    const base = await fs.mkdtemp(path.join(os.tmpdir(), "offy-local-"));
     root = path.join(base, "library");
     sources = path.join(base, "sources");
     await fs.mkdir(sources);

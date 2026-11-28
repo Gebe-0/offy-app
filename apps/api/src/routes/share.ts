@@ -116,10 +116,13 @@ async function resolveEntityMeta(
   type: ShareEntityType,
   id: string,
 ): Promise<EntityMeta> {
+  const cacheable = type !== "playlist";
   const cacheKey = `${type}:${id}`;
-  const cached = metaCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.meta;
+  if (cacheable) {
+    const cached = metaCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.meta;
+    }
   }
 
   const meta: EntityMeta = {
@@ -169,8 +172,10 @@ async function resolveEntityMeta(
     await fetchExternalMeta(type, id, meta);
   }
 
-  if (metaCache.size > 500) metaCache.clear();
-  metaCache.set(cacheKey, { meta, expiresAt: Date.now() + META_CACHE_TTL_MS });
+  if (cacheable) {
+    if (metaCache.size > 500) metaCache.clear();
+    metaCache.set(cacheKey, { meta, expiresAt: Date.now() + META_CACHE_TTL_MS });
+  }
   return meta;
 }
 

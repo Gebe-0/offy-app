@@ -43,7 +43,7 @@ export async function initSpotifyAuth(): Promise<SpotifyAccount | null> {
   if (typeof window === "undefined") return null;
 
   try {
-    const session = await window.linerElectron?.spotifyAuth?.getSession();
+    const session = await window.offyElectron?.spotifyAuth?.getSession();
     if (session?.account) {
       try {
         localStorage.setItem(HAS_SESSION_STORAGE_KEY, "true");
@@ -66,7 +66,7 @@ export async function initSpotifyAuth(): Promise<SpotifyAccount | null> {
         notifyAuthChanged();
       }
       return next;
-    } else if (session === null && window.linerElectron?.spotifyAuth) {
+    } else if (session === null && window.offyElectron?.spotifyAuth) {
       // Electron explicitly confirmed that no session exists on disk/partition
       try {
         localStorage.removeItem(HAS_SESSION_STORAGE_KEY);
@@ -116,12 +116,12 @@ export async function signInWithSpotify(): Promise<{
   cancelled?: boolean;
   error?: string;
 }> {
-  if (typeof window === "undefined" || !window.linerElectron?.spotifyAuth) {
+  if (typeof window === "undefined" || !window.offyElectron?.spotifyAuth) {
     return { success: false, error: "Electron API not available" };
   }
 
   try {
-    const result = await window.linerElectron.spotifyAuth.login();
+    const result = await window.offyElectron.spotifyAuth.login();
     if (result.success && result.session?.account) {
       try {
         localStorage.setItem(HAS_SESSION_STORAGE_KEY, "true");
@@ -151,14 +151,14 @@ export async function signOutSpotify(): Promise<boolean> {
     localStorage.removeItem(HAS_SESSION_STORAGE_KEY);
     localStorage.removeItem(ACCOUNT_STORAGE_KEY);
   } catch {}
-  if (typeof window === "undefined" || !window.linerElectron?.spotifyAuth) {
+  if (typeof window === "undefined" || !window.offyElectron?.spotifyAuth) {
     cachedAccount = null;
     notifyAuthChanged();
     return true;
   }
 
   try {
-    await window.linerElectron.spotifyAuth.logout();
+    await window.offyElectron.spotifyAuth.logout();
     cachedAccount = null;
     notifyAuthChanged();
     return true;

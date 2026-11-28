@@ -1,10 +1,16 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { initGlobalErrorHandlers } from "@/shared/utils/globalErrorHandlers";
+import {
+  migrateLegacyIndexedDbInBackground,
+  migrateLegacyStorageSync,
+} from "@/shared/storage/legacyMigration";
 import { hydrateScreenCache } from "@/shared/cache/screenCache";
 import { applyStoredTheme } from "@/shared/utils/storedTheme";
 
 initGlobalErrorHandlers();
+migrateLegacyStorageSync();
+void migrateLegacyIndexedDbInBackground();
 
 const isOverlay = window.location.hash.startsWith("#/overlay");
 

@@ -3,7 +3,7 @@ import { getApiBaseUrl } from "@/shared/api/baseUrl";
 import { isAbortError } from "@/shared/utils/abort";
 import { log } from "@/shared/utils/logger";
 
-export interface LinerAudioStream {
+export interface OffyAudioStream {
   url: string;
   expiresAt: string;
   mimeType: string;
@@ -22,15 +22,15 @@ function pause(ms: number, reason: string): void {
   log(
     "yellow",
     "playback",
-    `liner audio paused for ${Math.round(ms / 1000)}s: ${reason}`,
+    `offy audio paused for ${Math.round(ms / 1000)}s: ${reason}`,
   );
 }
 
 // presigned r2 url, or null so the caller falls back to youtube
-export async function resolveLinerStream(
+export async function resolveOffyStream(
   videoId: string,
   signal?: AbortSignal,
-): Promise<LinerAudioStream | null> {
+): Promise<OffyAudioStream | null> {
   if (Date.now() < pausedUntil || !getAuthSession()?.accessToken) return null;
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   try {
@@ -49,7 +49,7 @@ export async function resolveLinerStream(
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       },
     );
-    if (res.ok) return (await res.json()) as LinerAudioStream;
+    if (res.ok) return (await res.json()) as OffyAudioStream;
 
     const body = (await res.json().catch(() => ({}))) as {
       code?: string;
@@ -70,10 +70,10 @@ export async function resolveLinerStream(
 
 // the api answered but r2 itself is unreachable for this client (tls mitm, blocked
 // cloudflare): stop handing out r2 urls for a while so retries go to youtube
-export function markLinerStreamFailed(reason: string): void {
+export function markOffyStreamFailed(reason: string): void {
   pause(UNAVAILABLE_BACKOFF_MS, `r2 stream failed: ${reason}`);
 }
 
-export function resetLinerPlaybackPause(): void {
+export function resetOffyPlaybackPause(): void {
   pausedUntil = 0;
 }

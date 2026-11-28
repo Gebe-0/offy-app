@@ -42,9 +42,9 @@ function requirePassword(value: unknown): string {
   return password;
 }
 
-async function issueTokens(row: any): Promise<AuthTokens> {
+async function issueTokens(row: any, db: any = sql): Promise<AuthTokens> {
   const refresh = newRefreshToken();
-  await sql`
+  await db`
     insert into refresh_tokens (user_id, token_hash, expires_at)
     values (${row.id}, ${hashRefreshToken(refresh)}, ${refreshExpiry()})
   `;
@@ -212,6 +212,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       const nextPasswordHash = await hashPassword(newPassword);
 
       await sql.begin(async (tx: any) => {
+        await tx`select id from users where id = ${user.id} for update`;
         const consumed = await tx`
           update password_reset_codes
           set used_at = now()
@@ -248,23 +249,33 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
 
       const tokenHash = hashRefreshToken(token);
 
-      // Rotação atômica: apenas uma requisição concorrente consegue revogar e renovar o token
-      const revoked = await sql`
-        update refresh_tokens
-        set revoked_at = now()
-        where token_hash = ${tokenHash} and revoked_at is null
-        returning id, user_id, expires_at
-      `;
-      const tokenRow = revoked[0];
-      if (!tokenRow) throw new ApiError(401, "INVALID_REFRESH_TOKEN", "INVALID_REFRESH_TOKEN");
-      if (new Date(tokenRow.expires_at).getTime() < Date.now()) {
-        throw new ApiError(401, "REFRESH_SESSION_EXPIRED", "REFRESH_SESSION_EXPIRED");
-      }
+      // Rotação atômica serializada por usuário contra reset de senha concorrente
+      const tokens = await sql.begin(async (tx: any) => {
+        const found = await tx`
+          select id, user_id, expires_at from refresh_tokens
+          where token_hash = ${tokenHash} and revoked_at is null
+          limit 1
+        `;
+        if (!found[0]) throw new ApiError(401, "INVALID_REFRESH_TOKEN", "INVALID_REFRESH_TOKEN");
 
-      const users = await sql`select * from users where id = ${tokenRow.user_id} limit 1`;
-      if (!users[0]) throw new ApiError(401, "INVALID_REFRESH_TOKEN", "INVALID_REFRESH_TOKEN");
+        const users = await tx`select * from users where id = ${found[0].user_id} for update`;
+        if (!users[0]) throw new ApiError(401, "INVALID_REFRESH_TOKEN", "INVALID_REFRESH_TOKEN");
 
-      return reply.send(await issueTokens(users[0]));
+        const revoked = await tx`
+          update refresh_tokens
+          set revoked_at = now()
+          where id = ${found[0].id} and revoked_at is null
+          returning id, expires_at
+        `;
+        if (!revoked[0]) throw new ApiError(401, "INVALID_REFRESH_TOKEN", "INVALID_REFRESH_TOKEN");
+        if (new Date(revoked[0].expires_at).getTime() < Date.now()) {
+          throw new ApiError(401, "REFRESH_SESSION_EXPIRED", "REFRESH_SESSION_EXPIRED");
+        }
+
+        return issueTokens(users[0], tx);
+      });
+
+      return reply.send(tokens);
     } catch (error) {
       return sendError(reply, error);
     }

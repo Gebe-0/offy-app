@@ -865,8 +865,7 @@
       "report_issue_desc": "Kirim laporan bug, saran fitur, atau masukan di GitHub.",
       "special_thanks": "Terima Kasih Khusus",
       "special_thanks_desc": "@braccato/core, @kawarp/react, Solar Icons, dan MingCute Icons.",
-      "license_notice": "Didistribusikan di bawah OFFY Source-Available & Non-Commercial License.",
-      "liner": "OFFY"
+      "license_notice": "Didistribusikan di bawah OFFY Source-Available & Non-Commercial License."
     },
     "connection": {
       "open_folder": "Buka lokasi penyimpanan"

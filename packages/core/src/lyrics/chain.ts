@@ -48,12 +48,9 @@ export interface LyricsHint {
   videoId?: string;
 }
 
-let chain: ProviderChain | null = null;
-
-function getChain(): ProviderChain {
-  if (chain) return chain;
+function createChain(): ProviderChain {
   const timeout = PROVIDER_TIMEOUT_MS;
-  chain = new ProviderChain();
+  const chain = new ProviderChain();
   chain.register({
     key: "blyrics",
     displayName: "Better Lyrics",
@@ -214,9 +211,7 @@ export async function runLyricsChain(
   const collected = new Map<string, LyricsCandidate>();
 
   try {
-    const providerChain = getChain();
-    // O chain guarda cache por provider; limpar evita entregar letra de outra faixa.
-    providerChain.clearCache();
+    const providerChain = createChain();
 
     const result = await providerChain.fetchLyrics(
       {
@@ -273,7 +268,5 @@ export async function runLyricsChain(
   return { best: found[0] ?? null, found, missed };
 }
 
-/** test seam */
-export function resetLyricsChain(): void {
-  chain = null;
-}
+/** test seam (no-op: chain is now instantiated per request) */
+export function resetLyricsChain(): void {}

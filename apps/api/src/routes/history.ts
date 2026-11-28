@@ -160,6 +160,7 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
 
   app.get("/v1/explore/popular", async (request, reply) => {
     try {
+      checkRateLimit(`explore:popular:${request.ip}`, 30);
       const query = request.query as Record<string, unknown>;
       const window = asWindow(query.window);
       const limit = Math.min(100, Math.max(1, int(query.limit, 50)));
@@ -301,6 +302,7 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
 
   app.get("/v1/explore/most-saved", async (request, reply) => {
     try {
+      checkRateLimit(`explore:most-saved:${request.ip}`, 30);
       const query = request.query as Record<string, unknown>;
       const type = str(query.type, "all");
       const limit = Math.min(50, Math.max(1, int(query.limit, 20)));
@@ -335,6 +337,7 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
 
   app.get("/v1/leaderboards/global", async (request, reply) => {
     try {
+      checkRateLimit(`leaderboards:global:${request.ip}`, 30);
       const query = request.query as Record<string, unknown>;
       const period = asPeriod(query.period);
       const limit = Math.min(100, Math.max(1, int(query.limit, 50)));

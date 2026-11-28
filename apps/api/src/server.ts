@@ -17,10 +17,38 @@ import { registerShareRoutes, renderNotFoundHtml, renderShareHtml } from "./rout
 import { registerFriendsRoutes } from "./routes/friends.js";
 import { sendError } from "./http.js";
 
+function isTrustedProxyAddress(address: string): boolean {
+  const ip = address.startsWith("::ffff:") ? address.slice(7) : address;
+  return (
+    ip === "127.0.0.1" ||
+    ip === "::1" ||
+    ip.startsWith("10.") ||
+    ip.startsWith("192.168.") ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(ip)
+  );
+}
+
+function redactUrlSecrets(url: string | undefined): string | undefined {
+  if (!url || !url.includes("?")) return url;
+  return url.replace(/([?&](?:token|ticket)=)[^&]+/gi, "$1[REDACTED]");
+}
+
 const app = Fastify({
-  logger: { level: process.env.LOG_LEVEL ?? "info" },
+  logger: {
+    level: process.env.LOG_LEVEL ?? "info",
+    serializers: {
+      req(request) {
+        return {
+          method: request.method,
+          url: redactUrlSecrets(request.url),
+          hostname: request.hostname,
+          remoteAddress: request.ip,
+        };
+      },
+    },
+  },
   bodyLimit: 1 * 1024 * 1024,
-  trustProxy: (_address, hop) => hop === 1,
+  trustProxy: (address, hop) => hop === 0 && isTrustedProxyAddress(address),
 });
 
 // Suporta corpos vazios com content-type: application/json sem erro FST_ERR_CTP_EMPTY_JSON_BODY
