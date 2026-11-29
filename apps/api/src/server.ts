@@ -108,11 +108,27 @@ app.addHook("onRequest", async (request, reply) => {
   if (!MIN_CLIENT_VERSION || !request.url.startsWith("/v1/")) return;
   const clientVer = String(request.headers["x-client-version"] ?? "").trim();
   if (!clientVer || isVersionOlder(clientVer, MIN_CLIENT_VERSION)) {
+    const msg = "Baixe a nova versão no GitHub e tente novamente.";
+    if (request.url.startsWith("/v1/auth/refresh")) {
+      return reply.status(401).send({
+        code: "INVALID_REFRESH_TOKEN",
+        message: msg,
+      });
+    }
+    if (
+      request.url.startsWith("/v1/auth/login") ||
+      request.url.startsWith("/v1/auth/register")
+    ) {
+      return reply.status(403).send({
+        code: "UPDATE_REQUIRED",
+        message: msg,
+      });
+    }
     return reply.status(426).send({
       code: "UPDATE_REQUIRED",
       minVersion: MIN_CLIENT_VERSION,
       downloadUrl: "https://github.com/Gebe-0/offy-app/releases/latest",
-      message: "Atualize o OFFY para a versão mais recente no GitHub.",
+      message: msg,
     });
   }
 });
