@@ -70,9 +70,14 @@ export default function LoginPage() {
       return t("login.errors.display_name_required");
     if (code === "human_check_cancelled")
       return t("login.errors.human_check_cancelled");
+    if (code === "update_required")
+      return t("login.errors.update_required");
     if (code === "human_check_failed")
       return t("login.errors.human_check_failed");
-    return authErrorMessage(nextError);
+    const fallback = t("login.errors.unknown_error");
+    return fallback !== "login.errors.unknown_error"
+      ? fallback
+      : authErrorMessage(nextError);
   };
 
   const handleStep1Continue = () => {
