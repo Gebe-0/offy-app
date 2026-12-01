@@ -1,45 +1,48 @@
-import { Book2, QuestionCircle } from "@solar-icons/react";
-import { showToast } from "@/shared/ui";
+﻿import type { ReactNode } from "react";
+import { GithubFill, World2Line } from "@mingcute/react";
 import { useTranslation } from "@/languages";
+
+interface AboutLink {
+  id: string;
+  url: string;
+  label: string;
+  icon: ReactNode;
+}
+
+const openUrl = (url: string) =>
+  window.open(url, "_blank", "noopener,noreferrer");
 
 export function AboutTabLinks() {
   const { t } = useTranslation();
 
-  const handleOpenDocs = () => {
-    const url = "https://github.com/Gebe-0/offy-app/blob/main/DOCUMENTATION.md";
-    window.open(url, "_blank", "noopener,noreferrer");
-  };
-
-  const handleOpenSupport = () => {
-    void navigator.clipboard?.writeText("@arlw_").catch(() => {});
-    showToast.checkmark("Discord copiado: @arlw_! Abrindo suporte...");
-    const url =
-      "https://github.com/Gebe-0/offy-app/blob/main/DOCUMENTATION.md#10-suporte-e-comunidade";
-    window.open(url, "_blank", "noopener,noreferrer");
-  };
+  const links: AboutLink[] = [
+    {
+      id: "github",
+      url: "https://github.com/Gebe-0/offy-app",
+      label: t("settings.about.github"),
+      icon: <GithubFill size={17} />,
+    },
+    {
+      id: "website",
+      url: "https://offy.app",
+      label: t("settings.about.website"),
+      icon: <World2Line size={17} />,
+    },
+  ];
 
   return (
-    <div className="flex items-center gap-[10px] flex-wrap">
-      <button
-        type="button"
-        onClick={handleOpenDocs}
-        className="inline-flex items-center gap-[7px] px-[13px] py-[8px] rounded-item bg-fill hover:bg-fill-hover border border-border-white-alpha-14 text-[13px] font-[500] text-text-primary cursor-pointer transition-colors"
-      >
-        <Book2 size={16} className="text-text-secondary" />
-        <span>{t("settings.docs") || "Documentação"}</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={handleOpenSupport}
-        className="inline-flex items-center gap-[7px] px-[13px] py-[8px] rounded-item bg-fill hover:bg-fill-hover border border-border-white-alpha-14 text-[13px] font-[500] text-text-primary cursor-pointer transition-colors"
-      >
-        <QuestionCircle size={16} className="text-[#5865F2]" />
-        <span>
-          {t("settings.support") || "Suporte"}:{" "}
-          <strong className="text-[#939aff] font-mono">@arlw_</strong>
-        </span>
-      </button>
+    <div className="flex flex-wrap items-center gap-[8px]">
+      {links.map((link) => (
+        <button
+          key={link.id}
+          type="button"
+          onClick={() => openUrl(link.url)}
+          className="flex h-[38px] items-center gap-[8px] rounded-item border-0 bg-fill px-[14px] text-label font-[500] text-text-primary transition-colors hover:bg-fill-hover"
+        >
+          {link.icon}
+          {link.label}
+        </button>
+      ))}
     </div>
   );
 }

@@ -13,7 +13,7 @@ export function applyWindowVisibility(next: boolean): void {
 function ensureSubscribed(): void {
   if (subscribed || typeof window === "undefined") return;
   subscribed = true;
-  window.offyElectron?.onWindowStateChange?.((state) => {
+  window.linerElectron?.onWindowStateChange?.((state) => {
     applyWindowVisibility(state.isVisible !== false);
   });
 }

@@ -17,6 +17,16 @@ export function publicUser(row: any, includePrivate = false): PublicUser {
   };
 }
 
+export function accountUser(row: any) {
+  return {
+    ...publicUser(row, true),
+    email: row.email ?? null,
+    hasPassword: row.has_password ?? !row.has_oauth_connection,
+    passwordChangedAt: row.password_changed_at ? iso(row.password_changed_at) : null,
+    createdAt: iso(row.created_at),
+  };
+}
+
 export function userProfile(
   row: any,
   extra: { followersCount: number; followingCount: number; isFollowing?: boolean; includePrivate?: boolean },

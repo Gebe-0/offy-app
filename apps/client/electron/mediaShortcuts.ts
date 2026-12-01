@@ -17,6 +17,64 @@ export type MediaShortcutAction = (typeof MEDIA_SHORTCUT_ACTIONS)[number];
 export type MediaShortcutBindings = Partial<
   Record<MediaShortcutAction, string>
 >;
+export type ShortcutRegistrationState = "ok" | "taken" | "invalid";
+export type ShortcutStatusListener = (
+  action: MediaShortcutAction,
+  state: ShortcutRegistrationState | null,
+) => void;
+
+export const REPEATABLE_MEDIA_ACTIONS: readonly MediaShortcutAction[] = [
+  "volumeUp",
+  "volumeDown",
+];
+export const AUTO_REPEAT_GAP_MS = 150;
+export const HOLD_CONFIRM_MS = 100;
+export const MAX_REPEAT_DELAY_MS = 1100;
+
+export interface HeldKeyTimers {
+  set(run: () => void, ms: number): unknown;
+  clear(handle: unknown): void;
+}
+
+const realTimers: HeldKeyTimers = {
+  set: (run, ms) => setTimeout(run, ms),
+  clear: (handle) => clearTimeout(handle as NodeJS.Timeout),
+};
+
+export function createHeldKeyFilter(
+  fire: (key: string) => void,
+  timers: HeldKeyTimers = realTimers,
+) {
+  const lastSeen = new Map<string, number>();
+  const pending = new Map<string, unknown>();
+  const settle = (key: string) => {
+    const handle = pending.get(key);
+    if (handle === undefined) return false;
+    timers.clear(handle);
+    pending.delete(key);
+    return true;
+  };
+  return (key: string, now: number): void => {
+    const previous = lastSeen.get(key);
+    lastSeen.set(key, now);
+    if (previous !== undefined && now - previous < AUTO_REPEAT_GAP_MS) {
+      settle(key);
+      return;
+    }
+    if (settle(key)) fire(key);
+    if (previous === undefined || now - previous >= MAX_REPEAT_DELAY_MS) {
+      fire(key);
+      return;
+    }
+    pending.set(
+      key,
+      timers.set(() => {
+        pending.delete(key);
+        fire(key);
+      }, HOLD_CONFIRM_MS),
+    );
+  };
+}
 
 const COMPOSITOR_PREFIX = "media-";
 
@@ -55,6 +113,7 @@ export class MediaShortcuts {
   constructor(
     private readonly compositor: () => CompositorBridge | null,
     private readonly onAction: (action: MediaShortcutAction) => void,
+    private readonly onStatus: ShortcutStatusListener = () => {},
   ) {}
 
   getBindings(): MediaShortcutBindings {
@@ -77,7 +136,10 @@ export class MediaShortcuts {
     const compositor = this.compositor();
     for (const action of MEDIA_SHORTCUT_ACTIONS) {
       const accelerator = this.bindings[action];
-      if (!accelerator) continue;
+      if (!accelerator) {
+        this.onStatus(action, null);
+        continue;
+      }
       if (!compositor) {
         this.registerGlobal(action, accelerator);
         continue;
@@ -85,9 +147,9 @@ export class MediaShortcuts {
       void compositor
         .bindShortcut(`${COMPOSITOR_PREFIX}${action}`, accelerator)
         .then((ok) => {
-          if (!ok && generation === this.generation) {
-            this.registerGlobal(action, accelerator);
-          }
+          if (generation !== this.generation) return;
+          if (ok) this.onStatus(action, "ok");
+          else this.registerGlobal(action, accelerator);
         });
     }
   }
@@ -120,8 +182,10 @@ export class MediaShortcuts {
           action,
           accelerator,
         );
+      this.onStatus(action, ok ? "ok" : "taken");
     } catch (e) {
       console.error("[shortcuts] Error registering global shortcut:", e);
+      this.onStatus(action, "invalid");
     }
   }
 }

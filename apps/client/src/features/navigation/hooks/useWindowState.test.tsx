@@ -43,7 +43,7 @@ describe("useWindowState", () => {
       "h-full w-full bg-transparent overflow-hidden p-1";
     document.body.removeAttribute("data-edge-to-edge");
 
-    (window as any).offyElectron = {
+    (window as any).linerElectron = {
       platform: "win32",
       isFullScreen: mockIsFullScreen,
       isMaximized: mockIsMaximized,
@@ -67,7 +67,7 @@ describe("useWindowState", () => {
     root = null;
     container = null;
     latestState = null;
-    delete (window as any).offyElectron;
+    delete (window as any).linerElectron;
     vi.restoreAllMocks();
   });
 
@@ -84,6 +84,7 @@ describe("useWindowState", () => {
       isMaximized: false,
       isFullScreen: false,
       isEdgeToEdge: false,
+      usesNativeControls: false,
     });
     expect(mockIsFullScreen).toHaveBeenCalled();
     expect(mockIsMaximized).toHaveBeenCalled();
@@ -102,6 +103,7 @@ describe("useWindowState", () => {
       isMaximized: true,
       isFullScreen: false,
       isEdgeToEdge: true,
+      usesNativeControls: false,
     });
   });
 
@@ -118,6 +120,7 @@ describe("useWindowState", () => {
       isMaximized: false,
       isFullScreen: true,
       isEdgeToEdge: true,
+      usesNativeControls: false,
     });
   });
 
@@ -135,6 +138,7 @@ describe("useWindowState", () => {
       isMaximized: true,
       isFullScreen: false,
       isEdgeToEdge: true,
+      usesNativeControls: false,
     });
 
     // Restore window
@@ -146,6 +150,7 @@ describe("useWindowState", () => {
       isMaximized: false,
       isFullScreen: false,
       isEdgeToEdge: false,
+      usesNativeControls: false,
     });
 
     // Fullscreen window
@@ -157,6 +162,7 @@ describe("useWindowState", () => {
       isMaximized: false,
       isFullScreen: true,
       isEdgeToEdge: true,
+      usesNativeControls: false,
     });
   });
 
@@ -174,6 +180,7 @@ describe("useWindowState", () => {
       isMaximized: true,
       isFullScreen: false,
       isEdgeToEdge: true,
+      usesNativeControls: false,
     });
   });
 
@@ -193,8 +200,8 @@ describe("useWindowState", () => {
     );
   });
 
-  it("works safely when window.offyElectron is undefined (browser mode)", async () => {
-    delete (window as any).offyElectron;
+  it("works safely when window.linerElectron is undefined (browser mode)", async () => {
+    delete (window as any).linerElectron;
 
     await mount();
 
@@ -202,11 +209,12 @@ describe("useWindowState", () => {
       isMaximized: false,
       isFullScreen: false,
       isEdgeToEdge: false,
+      usesNativeControls: false,
     });
   });
 
   it("enters and exits fullscreen via fullscreenchange in browser mode", async () => {
-    delete (window as any).offyElectron;
+    delete (window as any).linerElectron;
 
     await mount();
 
@@ -214,6 +222,7 @@ describe("useWindowState", () => {
       isMaximized: false,
       isFullScreen: false,
       isEdgeToEdge: false,
+      usesNativeControls: false,
     });
 
     // Enter fullscreen
@@ -232,6 +241,7 @@ describe("useWindowState", () => {
       isMaximized: false,
       isFullScreen: true,
       isEdgeToEdge: true,
+      usesNativeControls: false,
     });
 
     // Exit fullscreen
@@ -249,6 +259,7 @@ describe("useWindowState", () => {
       isMaximized: false,
       isFullScreen: false,
       isEdgeToEdge: false,
+      usesNativeControls: false,
     });
   });
 
@@ -262,6 +273,7 @@ describe("useWindowState", () => {
       isMaximized: false,
       isFullScreen: false,
       isEdgeToEdge: false,
+      usesNativeControls: false,
     });
   });
 
@@ -308,7 +320,7 @@ describe("useWindowState", () => {
   });
 
   it("toggles native fullscreen on F11 when running on Linux", async () => {
-    (window as any).offyElectron.platform = "linux";
+    (window as any).linerElectron.platform = "linux";
     await mount();
 
     const event = new KeyboardEvent("keydown", {
@@ -335,7 +347,7 @@ describe("useWindowState", () => {
   });
 
   it("does not toggle again while F11 auto-repeats", async () => {
-    (window as any).offyElectron.platform = "linux";
+    (window as any).linerElectron.platform = "linux";
     await mount();
 
     const event = new KeyboardEvent("keydown", {

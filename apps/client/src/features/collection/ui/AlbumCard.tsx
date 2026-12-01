@@ -1,3 +1,4 @@
+import { useTranslation } from "@/languages";
 import { Link } from "react-router-dom";
 import {
   collectionPath,
@@ -9,6 +10,8 @@ import DropdownMenu from "@/shared/ui/DropdownMenu";
 import type { DropdownMenuItem } from "@/shared/ui/DropdownMenu";
 import ExplicitBadge from "@/shared/ui/ExplicitBadge";
 import CoverImage from "@/features/covers/ui/CoverImage";
+import { useStableNavigate } from "@/shared/hooks/useStableNavigate";
+import { isSingleRelease, openRelease } from "../lib/openRelease";
 
 export interface AlbumCardProps {
   id: string;
@@ -35,6 +38,8 @@ function AlbumCard({
   className = "",
   menuItems,
 }: AlbumCardProps) {
+  const { t } = useTranslation();
+  const navigate = useStableNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuPosition, setMenuPosition] = useState<{
     x: number;
@@ -74,6 +79,20 @@ function AlbumCard({
         to={collectionPath("album", id)}
         state={collectionPreviewState({ coverUrl, title, subtitle })}
         onPointerDown={() => prefetchCollection("album", id)}
+        onClick={(event) => {
+          if (isSingleRelease({ trackCount }) === false) return;
+          event.preventDefault();
+          event.currentTarget.blur();
+          void openRelease(
+            id,
+            () =>
+              navigate(
+                collectionPath("album", id),
+                collectionPreviewState({ coverUrl, title, subtitle }),
+              ),
+            { trackCount },
+          );
+        }}
         className={`group flex flex-col gap-[8px] no-underline cursor-pointer ${className}`}
       >
         <div className="relative aspect-square w-full overflow-hidden rounded-control bg-border-alpha-14">
@@ -105,7 +124,9 @@ function AlbumCard({
                     aria-hidden
                   />
                 )}
-                {trackCount && <span>{trackCount} tracks</span>}
+                {trackCount && (
+                  <span>{t("common.tracks", { count: trackCount })}</span>
+                )}
               </>
             )}
           </span>

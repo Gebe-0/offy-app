@@ -8,14 +8,19 @@ import {
 
 export interface NavItem {
   id: string;
-  label: string;
+  labelKey: string;
   href?: string;
   Icon: ComponentType<{ size?: number; className?: string }>;
 }
 
 export const sidebarNavItems: NavItem[] = [
-  { id: "home", label: "Home", href: "/", Icon: Home7Fill },
-  { id: "search", label: "Search", Icon: Search3Fill },
-  { id: "library", label: "Library", href: "/library", Icon: BookmarksFill },
-  { id: "settings", label: "Settings", Icon: Settings4Fill },
+  { id: "home", labelKey: "common.sidebar.home", href: "/", Icon: Home7Fill },
+  { id: "search", labelKey: "common.sidebar.search", Icon: Search3Fill },
+  {
+    id: "library",
+    labelKey: "common.sidebar.library",
+    href: "/library",
+    Icon: BookmarksFill,
+  },
+  { id: "settings", labelKey: "common.sidebar.settings", Icon: Settings4Fill },
 ];

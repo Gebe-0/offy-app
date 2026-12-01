@@ -11,6 +11,8 @@ describe("discordSettingsStore", () => {
     store.setShowArtistSmallImage(true);
     store.setShowTime(true);
     store.setShowPaused(true);
+    store.setShowButton(true);
+    store.setShowDownloadButton(true);
   });
 
   it("initializes with expected default values", () => {
@@ -21,6 +23,8 @@ describe("discordSettingsStore", () => {
     expect(state.showArtistSmallImage).toBe(true);
     expect(state.showTime).toBe(true);
     expect(state.showPaused).toBe(true);
+    expect(state.showButton).toBe(true);
+    expect(state.showDownloadButton).toBe(true);
   });
 
   it("updates status display format", () => {
@@ -54,6 +58,12 @@ describe("discordSettingsStore", () => {
     store.setShowPaused(false);
     expect(useDiscordSettingsStore.getState().showPaused).toBe(false);
 
+    store.setShowButton(false);
+    expect(useDiscordSettingsStore.getState().showButton).toBe(false);
+
+    store.setShowDownloadButton(false);
+    expect(useDiscordSettingsStore.getState().showDownloadButton).toBe(false);
+
     store.setShowArtwork(false);
     expect(useDiscordSettingsStore.getState().showArtwork).toBe(false);
 
@@ -63,7 +73,7 @@ describe("discordSettingsStore", () => {
 
   it("notifies Electron bridge when settings change", () => {
     const notifySpy = vi.fn();
-    (window as any).offyElectron = {
+    (window as any).linerElectron = {
       discordUpdateSettings: notifySpy,
     };
 

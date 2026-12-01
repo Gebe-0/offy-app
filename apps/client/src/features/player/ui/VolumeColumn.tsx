@@ -14,8 +14,7 @@ const WHEEL_STEP = 0.04;
 const KEY_STEP = 0.05;
 const DEFAULT_RESTORE_LEVEL = 0.7;
 
-const clampLevel = (level: number, maxLevel: number) =>
-  Math.min(maxLevel, Math.max(0, level));
+const clampLevel = (level: number, max: number) => Math.min(max, Math.max(0, level));
 
 function VolumeIcon({ percent }: { percent: number }) {
   if (percent === 0) return <VolumeCross size={14} weight="Bold" />;
@@ -26,27 +25,24 @@ function VolumeIcon({ percent }: { percent: number }) {
 export function VolumeColumn({ onDraggingChange }: VolumeColumnProps) {
   const { t } = useTranslation();
   const player = usePlayerState();
-  const maxLevel = getMaxVolumeLevel(player.audioBoostEnabled);
-  const maxPercent = Math.round(maxLevel * 100);
   const trackRef = useRef<HTMLDivElement>(null);
   const restoreLevelRef = useRef(DEFAULT_RESTORE_LEVEL);
   const [dragLevel, setDragLevel] = useState<number | null>(null);
-  const level = dragLevel ?? toVolumeLevel(player.volume, maxLevel);
+  const maxLevel = getMaxVolumeLevel(player.audioBoostEnabled);
+  const level = dragLevel ?? toVolumeLevel(player.volume);
   const percent = Math.round(level * 100);
-  const fillPercent = Math.min(100, Math.max(0, (level / maxLevel) * 100));
 
   const apply = (next: number) => {
     const clamped = clampLevel(next, maxLevel);
     if (clamped > 0) restoreLevelRef.current = clamped;
-    playerEngine.setVolume(toVolumeGain(clamped, maxLevel));
+    playerEngine.setVolume(toVolumeGain(clamped));
     return clamped;
   };
 
   const levelAt = (clientY: number) => {
     const rect = trackRef.current?.getBoundingClientRect();
     if (!rect || rect.height === 0) return level;
-    const ratio = Math.min(1, Math.max(0, (rect.bottom - clientY) / rect.height));
-    return clampLevel(ratio * maxLevel, maxLevel);
+    return clampLevel(((rect.bottom - clientY) / rect.height) * maxLevel, maxLevel);
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -96,10 +92,10 @@ export function VolumeColumn({ onDraggingChange }: VolumeColumnProps) {
       ref={trackRef}
       role="slider"
       tabIndex={0}
-      aria-label={t("player.volume") || "Volume"}
+      aria-label={t("player.volume")}
       aria-orientation="vertical"
       aria-valuemin={0}
-      aria-valuemax={maxPercent}
+      aria-valuemax={maxLevel * 100}
       aria-valuenow={percent}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -116,7 +112,7 @@ export function VolumeColumn({ onDraggingChange }: VolumeColumnProps) {
           "absolute inset-x-0 bottom-0 bg-text-primary/85",
           dragLevel === null && "transition-[height] duration-100 ease-out",
         )}
-        style={{ height: `${fillPercent}%` }}
+        style={{ height: `${percent / maxLevel}%` }}
       />
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-between py-[6px] text-text-primary">
         <button
@@ -125,8 +121,8 @@ export function VolumeColumn({ onDraggingChange }: VolumeColumnProps) {
           onClick={toggleMute}
           aria-label={
             percent === 0
-              ? t("player.unmute") || "Unmute"
-              : t("player.mute") || "Mute"
+              ? t("player.unmute")
+              : t("player.mute")
           }
           className="pointer-events-auto flex size-[20px] items-center justify-center rounded-full border-0 bg-transparent p-0 text-inherit"
         >
@@ -139,7 +135,7 @@ export function VolumeColumn({ onDraggingChange }: VolumeColumnProps) {
           "pointer-events-none absolute inset-0 flex flex-col items-center justify-between py-[6px] text-bg-primary",
           dragLevel === null && "transition-[clip-path] duration-100 ease-out",
         )}
-        style={{ clipPath: `inset(${100 - fillPercent}% 0 0 0)` }}
+        style={{ clipPath: `inset(${100 - percent / maxLevel}% 0 0 0)` }}
         aria-hidden="true"
       >
         <span className="flex size-[20px] items-center justify-center">

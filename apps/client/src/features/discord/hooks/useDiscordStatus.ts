@@ -13,7 +13,7 @@ export function useDiscordStatus() {
     let cancelled = false;
 
     const checkStatus = () => {
-      const getStatus = window.offyElectron?.getDiscordStatus;
+      const getStatus = window.linerElectron?.getDiscordStatus;
       if (!getStatus) {
         setLoading(false);
         return;

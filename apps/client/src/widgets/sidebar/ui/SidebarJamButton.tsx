@@ -1,17 +1,21 @@
 import { GroupLine } from "@mingcute/react";
+import { useTranslation } from "@/languages";
 import { useJamStore } from "@/features/jam";
 import { Tooltip } from "@/shared/ui";
 import { cn } from "@/shared/lib";
 
 export function SidebarJamButton() {
+  const { t } = useTranslation();
   const jamCode = useJamStore((state) => state.code);
   const participants = useJamStore((state) => state.participants);
   const openJamModal = useJamStore((state) => state.openModal);
 
   const count = participants.length;
   const tooltipLabel = jamCode
-    ? `Jam Ativa: ${jamCode}${count > 1 ? ` (${count} ouvindo juntos)` : ""}`
-    : "Ouvir Juntos (Jam)";
+    ? count > 1
+      ? t("jam.sidebar_active_group", { code: jamCode, count })
+      : t("jam.sidebar_active", { code: jamCode })
+    : t("jam.title");
 
   return (
     <Tooltip content={tooltipLabel} side="right" sideOffset={12}>

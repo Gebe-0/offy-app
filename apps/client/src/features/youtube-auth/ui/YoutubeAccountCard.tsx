@@ -2,7 +2,11 @@ import { useState } from "react";
 import { YoutubeFill } from "@mingcute/react";
 import { useTranslation } from "@/languages";
 import { cn } from "@/shared/lib";
-import { AccountCard, accountCardActionClassName } from "@/shared/ui";
+import {
+  AccountCard,
+  ConfirmPill,
+  accountCardActionClassName,
+} from "@/shared/ui";
 import { AppImage } from "@/features/covers";
 import { signOutYoutube } from "@/shared/youtube";
 import { useYoutubeAccount } from "../hooks/useYoutubeAccount";
@@ -22,11 +26,10 @@ export default function YoutubeAccountCard() {
 
   const title = signedIn
     ? (account?.name ?? "")
-    : t("settings.youtube.signed_out_title") || "Not signed in";
+    : t("settings.youtube.signed_out_title");
   const subtitle = signedIn
     ? (account?.email ?? account?.handle ?? "")
-    : t("settings.youtube.signed_out_description") ||
-      "Sign in to keep YouTube playback working";
+    : t("settings.youtube.signed_out_description");
 
   return (
     <AccountCard
@@ -35,7 +38,7 @@ export default function YoutubeAccountCard() {
           <AppImage src={account.photoUrl} alt="" fill />
         ) : undefined
       }
-      placeholderIcon={<YoutubeFill size={24} />}
+      placeholderIcon={<YoutubeFill size={18} />}
       title={title}
       titleAccessory={
         signedIn && accounts.length > 1 ? (
@@ -46,17 +49,13 @@ export default function YoutubeAccountCard() {
       loading={loading}
       action={
         signedIn ? (
-          <button
-            type="button"
-            onClick={signOut}
+          <ConfirmPill
+            label={t("settings.youtube.sign_out")}
+            actionLabel={t("settings.youtube.sign_out")}
+            confirmLabel={t("common.confirm")}
+            onConfirm={signOut}
             disabled={signingOut}
-            className={cn(
-              accountCardActionClassName,
-              "bg-text-primary/70 text-bg-primary/85 hover:bg-text-primary/85",
-            )}
-          >
-            {t("settings.youtube.sign_out") || "Sign out"}
-          </button>
+          />
         ) : (
           <button
             type="button"
@@ -66,7 +65,7 @@ export default function YoutubeAccountCard() {
               "bg-text-primary/85 text-bg-primary hover:bg-text-primary",
             )}
           >
-            {t("settings.youtube.sign_in") || "Sign in"}
+            {t("settings.youtube.sign_in")}
           </button>
         )
       }

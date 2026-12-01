@@ -1,6 +1,7 @@
 export async function sendPasswordResetEmail(
   to: string,
   code: string,
+  expiresInMinutes = 15,
 ): Promise<void> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
@@ -17,7 +18,7 @@ export async function sendPasswordResetEmail(
     <div style="font-size:16px;font-weight:700;letter-spacing:0.06em;margin-bottom:20px;color:#ffffff;">OFFY</div>
     <h1 style="font-size:20px;font-weight:600;margin:0 0 8px;color:#ffffff;">Redefinição de senha</h1>
     <p style="font-size:14px;color:#a1a1aa;margin:0 0 24px;line-height:1.5;">
-      Use o código abaixo no aplicativo OFFY para criar uma nova senha. Ele expira em <strong>15 minutos</strong>.
+      Use o código abaixo no aplicativo OFFY para criar uma nova senha. Ele expira em <strong>${expiresInMinutes} minutos</strong>.
     </p>
     <div style="display:inline-flex;gap:8px;margin-bottom:24px;">
       ${digits

@@ -1,11 +1,14 @@
-import { useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, toClientTrack } from "@/shared/api";
-import { useJamStore } from "@/features/jam";
 import { useAuthStore } from "@/features/auth";
+import { useJamStore } from "@/features/jam";
+import { playerEngine } from "@/features/player";
+import { SharedProfileModal } from "@/features/profile";
+import { onOpenProfileRequest } from "@/shared/utils/openProfile";
 
 interface DeeplinkTarget {
-  type: "artist" | "album" | "playlist" | "track" | "jam";
+  type: "artist" | "album" | "playlist" | "track" | "profile" | "jam";
   id: string;
 }
 
@@ -24,60 +27,82 @@ function waitForAuthReady(run: (authenticated: boolean) => void): () => void {
   return unsub;
 }
 
-// opens shared entities arriving via offy:// deeplinks (main pre-validates)
+// opens shared entities arriving via liner:// deeplinks (main pre-validates)
 export default function DeeplinkHandler() {
   const navigate = useNavigate();
+  // a shared profile opens as a modal over whatever page is showing, so it is not a route
+  const [profileUsername, setProfileUsername] = useState<string | null>(null);
+  const [hasOpenedProfile, setHasOpenedProfile] = useState(false);
+  if (profileUsername && !hasOpenedProfile) setHasOpenedProfile(true);
 
   useEffect(() => {
-    const cleanups: Array<() => void> = [];
-    const off = window.offyElectron?.onDeeplink((target: DeeplinkTarget) => {
-      const cancelAuthWait = waitForAuthReady((authenticated) => {
-        void (async () => {
-          try {
-            switch (target.type) {
-              case "artist":
-                navigate(`/artist?id=${encodeURIComponent(target.id)}`);
-                break;
-              case "album":
-                navigate(
-                  `/collection?type=album&id=${encodeURIComponent(target.id)}`,
-                );
-                break;
-              case "playlist":
-                navigate(
-                  `/collection?type=playlist&id=${encodeURIComponent(target.id)}`,
-                );
-                break;
-              case "track": {
-                const track = toClientTrack(await api.getTrack(target.id));
-                if (track.album?.id) {
-                  navigate(
-                    `/collection?type=album&id=${encodeURIComponent(track.album.id)}`,
-                  );
-                } else if (track.artistId) {
-                  navigate(`/artist?id=${encodeURIComponent(track.artistId)}`);
-                }
-                break;
-              }
-              case "jam": {
-                if (!authenticated) break;
-                void useJamStore.getState().joinJam(target.id);
-                useJamStore.getState().openModal();
-                break;
-              }
+    const authWaits = new Set<() => void>();
+    const desktop = window.linerElectron ?? window.offyElectron;
+    const off = desktop?.onDeeplink((target: DeeplinkTarget) => {
+      if (target.type === "jam") {
+        let cancel: (() => void) | undefined;
+        cancel = waitForAuthReady((authenticated) => {
+          if (cancel) authWaits.delete(cancel);
+          if (!authenticated) return;
+          void useJamStore.getState().joinJam(target.id);
+          useJamStore.getState().openModal();
+        });
+        if (useAuthStore.getState().status === "initializing") {
+          authWaits.add(cancel);
+        }
+        return;
+      }
+      void (async () => {
+        try {
+          switch (target.type) {
+            case "artist":
+              navigate(`/artist?id=${encodeURIComponent(target.id)}`);
+              break;
+            case "album":
+              navigate(
+                `/collection?type=album&id=${encodeURIComponent(target.id)}`,
+              );
+              break;
+            case "playlist":
+              navigate(
+                `/collection?type=playlist&id=${encodeURIComponent(target.id)}`,
+              );
+              break;
+            case "track": {
+              const track = toClientTrack(await api.getTrack(target.id));
+              playerEngine.playTrack(
+                track,
+                [track],
+                track.artists,
+                track.coverUrl,
+              );
+              navigate("/player");
+              break;
             }
-          } catch (err) {
-            console.warn("[deeplink] failed to open target", target, err);
+            case "profile":
+              setProfileUsername(target.id);
+              break;
           }
-        })();
-      });
-      cleanups.push(cancelAuthWait);
+        } catch {
+          // unknown id or offline, stay where we are
+        }
+      })();
     });
     return () => {
       off?.();
-      for (const cancel of cleanups) cancel();
+      for (const cancel of authWaits) cancel();
     };
   }, [navigate]);
 
-  return null;
+  useEffect(() => onOpenProfileRequest(setProfileUsername), []);
+
+  if (!hasOpenedProfile) return null;
+  return (
+    <Suspense fallback={null}>
+      <SharedProfileModal
+        username={profileUsername}
+        onClose={() => setProfileUsername(null)}
+      />
+    </Suspense>
+  );
 }

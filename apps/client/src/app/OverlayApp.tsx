@@ -6,7 +6,7 @@ import "./globals.css";
 
 export default function OverlayApp() {
   if (!getAuthSession()) {
-    window.offyElectron?.closeOverlay?.();
+    window.linerElectron?.closeOverlay?.();
     return null;
   }
 

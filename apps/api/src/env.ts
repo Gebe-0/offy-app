@@ -25,4 +25,9 @@ export const env = {
   host: process.env.HOST ?? "0.0.0.0",
   authSecret,
   corsOrigin: process.env.CORS_ORIGIN ?? "*",
+  publicApiUrl: (process.env.PUBLIC_API_URL ?? "https://api.cloudfy.shop").replace(/\/+$/, ""),
+  googleClientId: (process.env.GOOGLE_CLIENT_ID ?? "").trim(),
+  googleClientSecret: (process.env.GOOGLE_CLIENT_SECRET ?? "").trim(),
+  discordClientId: (process.env.DISCORD_CLIENT_ID ?? "").trim(),
+  discordClientSecret: (process.env.DISCORD_CLIENT_SECRET ?? "").trim(),
 };

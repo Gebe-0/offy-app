@@ -64,11 +64,9 @@ export function formatTemplate(
   template: string,
   vars: Record<string, string | number>,
 ): string {
-  let result = template;
-  for (const [k, v] of Object.entries(vars)) {
-    result = result.replaceAll(`{${k}}`, String(v));
-  }
-  return result;
+  return template.replace(/\{([\w-]+)\}/g, (placeholder, key: string) =>
+    Object.hasOwn(vars, key) ? String(vars[key]) : placeholder,
+  );
 }
 
 export function createTranslatorSync(locale: Locale): TFunction {

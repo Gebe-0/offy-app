@@ -8,10 +8,10 @@ export function spotifySecretBytes(secret: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-function counterBytes(timeMs: number): Uint8Array<ArrayBuffer> {
+function counterBytes(timeMs: number): ArrayBuffer {
   const buffer = new ArrayBuffer(8);
   new DataView(buffer).setBigInt64(0, BigInt(Math.floor(timeMs / 1000 / 30)));
-  return new Uint8Array(buffer);
+  return buffer;
 }
 
 export async function generateTotp(

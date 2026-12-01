@@ -62,6 +62,17 @@ describe("parseDeeplink", () => {
     expect(parseDeeplink("not a url")).toBeNull();
   });
 
+  it("accepts profile usernames and IDs without permitting arbitrary paths", () => {
+    expect(parseDeeplink("offy://profile?id=music_fan")).toEqual({
+      type: "profile",
+      id: "music_fan",
+    });
+    const id = "12345678-1234-1234-1234-123456789abc";
+    expect(parseDeeplink(`offy://profile/${id}`)).toEqual({ type: "profile", id });
+    expect(parseDeeplink("offy://profile?id=music%2Ffan")).toBeNull();
+    expect(parseDeeplink("offy://profile?id=music_fan%0A")).toBeNull();
+  });
+
   it("finds the deeplink arg anywhere in argv", () => {
     expect(
       findDeeplinkArg(["/usr/bin/offy", "offy://track?id=RGdkabupfPI"]),

@@ -14,14 +14,16 @@ interface DiscordSettingsState extends DiscordRpcSettings {
   setShowArtistSmallImage: (showArtistSmallImage: boolean) => void;
   setShowTime: (showTime: boolean) => void;
   setShowPaused: (showPaused: boolean) => void;
+  setShowButton: (showButton: boolean) => void;
+  setShowDownloadButton: (showDownloadButton: boolean) => void;
 }
 
 function notifyElectron(patch: Partial<DiscordRpcSettings>) {
   if (
     typeof window !== "undefined" &&
-    window.offyElectron?.discordUpdateSettings
+    window.linerElectron?.discordUpdateSettings
   ) {
-    window.offyElectron.discordUpdateSettings(patch);
+    window.linerElectron.discordUpdateSettings(patch);
   }
 }
 
@@ -61,9 +63,17 @@ export const useDiscordSettingsStore = create<DiscordSettingsState>()(
         set({ showPaused });
         notifyElectron({ showPaused });
       },
+      setShowButton: (showButton) => {
+        set({ showButton });
+        notifyElectron({ showButton });
+      },
+      setShowDownloadButton: (showDownloadButton) => {
+        set({ showDownloadButton });
+        notifyElectron({ showDownloadButton });
+      },
     }),
     {
-      name: "offy_discord_settings_v1",
+      name: "liner_discord_settings_v1",
       storage: createJSONStorage(() => debouncedStorage),
       partialize: (state): DiscordRpcSettings => ({
         enabled: state.enabled,
@@ -72,6 +82,8 @@ export const useDiscordSettingsStore = create<DiscordSettingsState>()(
         showArtistSmallImage: state.showArtistSmallImage,
         showTime: state.showTime,
         showPaused: state.showPaused,
+        showButton: state.showButton,
+        showDownloadButton: state.showDownloadButton,
       }),
       onRehydrateStorage: () => (state) => {
         if (!state) return;
@@ -96,6 +108,14 @@ export const useDiscordSettingsStore = create<DiscordSettingsState>()(
         }
         if (typeof state.showPaused !== "boolean") {
           state.setShowPaused(DEFAULT_DISCORD_SETTINGS.showPaused);
+        }
+        if (typeof state.showButton !== "boolean") {
+          state.setShowButton(DEFAULT_DISCORD_SETTINGS.showButton);
+        }
+        if (typeof state.showDownloadButton !== "boolean") {
+          state.setShowDownloadButton(
+            DEFAULT_DISCORD_SETTINGS.showDownloadButton,
+          );
         }
       },
     },

@@ -279,7 +279,7 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
       const params = request.params as { code?: string };
       const code = (params.code ?? "").toUpperCase().trim();
 
-      const room = rooms.get(code);
+      let room = rooms.get(code);
       if (!room) {
         throw new ApiError(404, "Sessão Jam não encontrada.", "JAM_NOT_FOUND");
       }
@@ -288,6 +288,14 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const user = await getUserInfo(userId);
+      const latestRoom = rooms.get(code);
+      if (!latestRoom || latestRoom !== room) {
+        throw new ApiError(404, "Sessão Jam não encontrada.", "JAM_NOT_FOUND");
+      }
+      room = latestRoom;
+      if (!room.participants.has(userId) && room.participants.size >= MAX_PARTICIPANTS) {
+        throw new ApiError(403, "Sessão Jam lotada.", "JAM_ROOM_FULL");
+      }
       const isHost = room.hostId === userId;
 
       // Remove de outras salas onde o usuário estava participando

@@ -16,6 +16,8 @@ import {
   Shuffle,
 } from "@solar-icons/react";
 import { HeartFill, HeartLine } from "@mingcute/react";
+import { LuActivity } from "react-icons/lu";
+import StatsForNerdsModal from "./StatsForNerdsModal";
 
 import { PlayerMorphIcon, ICON_PLAY, ICON_PAUSE } from "./morphPlayerIcons";
 
@@ -23,195 +25,212 @@ import { usePlayerState } from "../hooks/usePlayerState";
 import { playerEngine } from "../engine/playerEngine";
 import { isRadioContext, nextRepeatMode } from "../engine/radioMode";
 import { useTranslation } from "@/languages";
-import {
-  useIsTrackLiked,
-  useLikeTrack,
-  useUnlikeTrack,
-} from "@/features/library/hooks";
+import { useIsTrackLiked, useToggleTrackLike } from "@/features/library/hooks";
 import { usePlayerStore } from "../store/playerStore";
 import { getMaxVolumeLevel, toVolumeGain, toVolumeLevel } from "../engine/volume";
-import { VolumeColumn } from "./VolumeColumn";
 import { SpeedPitchPicker } from "./SpeedPitchPicker";
 import { EqualizerPicker } from "./EqualizerPicker";
 import { isEqActive } from "../engine/equalizer";
 import { TimelineSlider } from "./TimelineSlider";
 import { useTheme } from "next-themes";
-import { useCoverReady, CoverImage, loadCoverElement } from "@/features/covers";
 import { useHasPageBackdrop } from "@/features/settings/store/customizationStore";
 import { ArtistAvatar, ArtistLink } from "@/features/artist";
 import { isLocalTrackId } from "@/shared/media/local";
 import DropdownMenu from "@/shared/ui/DropdownMenu";
+import { ExplicitBadge, ScrollableText } from "@/shared/ui";
 import { useSongMenuItems } from "../hooks/useSongMenuItems";
-
-const PROGRESS_STEP_MS = 1000;
-const PROGRESS_JUMP_TRANSITION =
-  "transform 380ms cubic-bezier(0.22, 1, 0.36, 1)";
-
-function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
-  r /= 255;
-  g /= 255;
-  b /= 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  let h = 0;
-  let s = 0;
-  const l = (max + min) / 2;
-
-  if (max !== min) {
-    const d = max - min;
-    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-    switch (max) {
-      case r:
-        h = (g - b) / d + (g < b ? 6 : 0);
-        break;
-      case g:
-        h = (b - r) / d + 2;
-        break;
-      case b:
-        h = (r - g) / d + 4;
-        break;
-    }
-    h /= 6;
-  }
-  return [h, s, l];
-}
-
-function hslToRgb(h: number, s: number, l: number): [number, number, number] {
-  let r: number, g: number, b: number;
-  if (s === 0) {
-    r = g = b = l;
-  } else {
-    const hue2rgb = (p: number, q: number, t: number) => {
-      if (t < 0) t += 1;
-      if (t > 1) t -= 1;
-      if (t < 1 / 6) return p + (q - p) * 6 * t;
-      if (t < 1 / 2) return q;
-      if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
-      return p;
-    };
-    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-    const p = 2 * l - q;
-    r = hue2rgb(p, q, h + 1 / 3);
-    g = hue2rgb(p, q, h);
-    b = hue2rgb(p, q, h - 1 / 3);
-  }
-  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
-}
-
-function extractColorsFromCanvas(
-  canvas: HTMLCanvasElement,
-  isLight = false,
-): {
-  accentColor: string;
-  accentColorSolid: string;
-} {
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) {
-    return {
-      accentColor: "rgba(255, 255, 255, 0.12)",
-      accentColorSolid: "rgb(255, 255, 255)",
-    };
-  }
-
-  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-  let totalWeight = 0;
-  let weightedR = 0;
-  let weightedG = 0;
-  let weightedB = 0;
-  let totalR = 0;
-  let totalG = 0;
-  let totalB = 0;
-  const count = data.length / 4;
-
-  for (let i = 0; i < data.length; i += 4) {
-    const r = data[i];
-    const g = data[i + 1];
-    const b = data[i + 2];
-    totalR += r;
-    totalG += g;
-    totalB += b;
-
-    const [, s, l] = rgbToHsl(r, g, b);
-    if (l > 0.08 && l < 0.95 && s > 0.1) {
-      const vibrancy = s * (1 - Math.abs(l - 0.5) * 1.5);
-      const weight = Math.max(0.01, vibrancy * vibrancy);
-      weightedR += r * weight;
-      weightedG += g * weight;
-      weightedB += b * weight;
-      totalWeight += weight;
-    }
-  }
-
-  let finalR = Math.round(
-    totalWeight > 0.5 ? weightedR / totalWeight : totalR / count,
-  );
-  let finalG = Math.round(
-    totalWeight > 0.5 ? weightedG / totalWeight : totalG / count,
-  );
-  let finalB = Math.round(
-    totalWeight > 0.5 ? weightedB / totalWeight : totalB / count,
-  );
-
-  const [h, s, l] = rgbToHsl(finalR, finalG, finalB);
-
-  if (isLight) {
-    if (s < 0.12) {
-      return {
-        accentColor: "rgba(0, 0, 0, 0.045)",
-        accentColorSolid: "rgb(30, 30, 30)",
-      };
-    }
-    // Luminous vibrant tint for light theme card progress fill
-    const tintL = 0.5;
-    const tintS = Math.max(0.8, s);
-    const [tintR, tintG, tintB] = hslToRgb(h, tintS, tintL);
-
-    // Deep high-contrast tone for bottom timeline line
-    const solidL = Math.max(0.36, Math.min(0.46, l > 0.55 ? 0.4 : l));
-    const solidS = Math.max(0.75, s);
-    const [solidR, solidG, solidB] = hslToRgb(h, solidS, solidL);
-
-    return {
-      accentColor: `rgba(${tintR}, ${tintG}, ${tintB}, 0.09)`,
-      accentColorSolid: `rgb(${solidR}, ${solidG}, ${solidB})`,
-    };
-  }
-
-  // If mostly achromatic / monochrome (black, white, or gray cover)
-  if (s < 0.12) {
-    return {
-      accentColor:
-        l < 0.5 ? "rgba(255, 255, 255, 0.14)" : "rgba(255, 255, 255, 0.09)",
-      accentColorSolid: "rgb(255, 255, 255)",
-    };
-  }
-
-  // Ensure high contrast and vibrant visibility on dark backgrounds
-  const solidL = Math.max(0.65, Math.min(0.82, l < 0.45 ? 0.7 : l));
-  const solidS = Math.max(0.7, s);
-  const [solidR, solidG, solidB] = hslToRgb(h, solidS, solidL);
-
-  const bgOpacity = l < 0.25 ? 0.22 : l < 0.5 ? 0.18 : 0.12;
-
-  return {
-    accentColor: `rgba(${solidR}, ${solidG}, ${solidB}, ${bgOpacity})`,
-    accentColorSolid: `rgb(${solidR}, ${solidG}, ${solidB})`,
-  };
-}
-
-function formatMiniTime(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return "0:00";
-  const totalSec = Math.floor(ms / 1000);
-  const mins = Math.floor(totalSec / 60);
-  const secs = totalSec % 60;
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
+import { CrossfadeCover, TEXT_SWAP } from "./CrossfadeCover";
 
 export interface MiniPlayerProps {
   onQueueOpenChange?: (open: boolean) => void;
   onQueueToggle?: () => void;
   onFullscreenOpen?: () => void;
   embedded?: boolean;
+}
+
+// the eq and speed icons grow a little while their popup is open. A css transition, not a
+// framer motion.div: framer kept an inline transform on the icon, which put it on its own
+// compositing layer inside the glass bar, and chromium drew the bar's backdrop blur around that
+// layer as a hard-edged box when the button was hovered.
+const ICON_POP_CLASS =
+  "flex items-center justify-center transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)]";
+
+const VOLUME_WHEEL_STEP = 0.04;
+const VOLUME_KEY_STEP = 0.05;
+const DEFAULT_VOLUME_RESTORE = 0.7;
+
+const clampVolumeLevel = (level: number, max: number) => Math.min(max, Math.max(0, level));
+
+/**
+ * Inline Spotify-style horizontal volume control: mute toggle button +
+ * draggable/wheel-scrollable horizontal level bar.
+ */
+function HorizontalVolumeControl({
+  volumeLevel,
+  maxLevel,
+  isLight,
+  iconButtonClass,
+  onInteract,
+}: {
+  volumeLevel: number;
+  maxLevel: number;
+  isLight: boolean;
+  iconButtonClass: string;
+  onInteract: () => void;
+}) {
+  const { t } = useTranslation();
+  const trackRef = useRef<HTMLDivElement>(null);
+  const restoreLevelRef = useRef(
+    volumeLevel > 0 ? volumeLevel : DEFAULT_VOLUME_RESTORE,
+  );
+  const [dragLevel, setDragLevel] = useState<number | null>(null);
+  const [isHovered, setIsHovered] = useState(false);
+
+  const effectiveLevel = dragLevel ?? volumeLevel;
+  const percent = Math.round(effectiveLevel * 100);
+  const isActive = isHovered || dragLevel !== null;
+
+  const applyLevel = useCallback((next: number) => {
+    const clamped = clampVolumeLevel(next, maxLevel);
+    if (clamped > 0) restoreLevelRef.current = clamped;
+    playerEngine.setVolume(toVolumeGain(clamped));
+    return clamped;
+  }, [maxLevel]);
+
+  const levelAt = useCallback(
+    (clientX: number) => {
+      const rect = trackRef.current?.getBoundingClientRect();
+      if (!rect || rect.width === 0) return effectiveLevel;
+      return clampVolumeLevel(((clientX - rect.left) / rect.width) * maxLevel, maxLevel);
+    },
+    [effectiveLevel, maxLevel],
+  );
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onInteract();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragLevel(applyLevel(levelAt(event.clientX)));
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragLevel === null) return;
+    setDragLevel(applyLevel(levelAt(event.clientX)));
+  };
+
+  const handlePointerUp = () => {
+    if (dragLevel === null) return;
+    setDragLevel(null);
+  };
+
+  const handleWheel = (event: React.WheelEvent) => {
+    event.stopPropagation();
+    event.preventDefault();
+    applyLevel(
+      effectiveLevel +
+        (event.deltaY < 0 ? VOLUME_WHEEL_STEP : -VOLUME_WHEEL_STEP),
+    );
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const next =
+      event.key === "ArrowRight" || event.key === "ArrowUp"
+        ? effectiveLevel + VOLUME_KEY_STEP
+        : event.key === "ArrowLeft" || event.key === "ArrowDown"
+          ? effectiveLevel - VOLUME_KEY_STEP
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? maxLevel
+              : null;
+    if (next === null) return;
+    event.preventDefault();
+    applyLevel(next);
+  };
+
+  const toggleMute = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    onInteract();
+    if (effectiveLevel > 0) {
+      restoreLevelRef.current = effectiveLevel;
+      applyLevel(0);
+    } else {
+      applyLevel(restoreLevelRef.current || DEFAULT_VOLUME_RESTORE);
+    }
+  };
+
+  return (
+    <div
+      className="flex items-center gap-[4px]"
+      onWheel={handleWheel}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      <button
+        type="button"
+        aria-label={t("player.volume")}
+        title={`${t("player.volume")}: ${percent}%`}
+        className={`${iconButtonClass} !w-[28px]`}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={toggleMute}
+      >
+        {effectiveLevel === 0 ? (
+          <VolumeCross size={18} weight="Outline" />
+        ) : effectiveLevel < 0.33 ? (
+          <VolumeSmall size={18} weight="Outline" />
+        ) : (
+          <VolumeLoud size={18} weight="Outline" />
+        )}
+      </button>
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label={t("player.volume")}
+        aria-valuemin={0}
+        aria-valuemax={maxLevel * 100}
+        aria-valuenow={percent}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onKeyDown={handleKeyDown}
+        className="relative flex h-[20px] w-[80px] items-center cursor-pointer touch-none outline-none"
+      >
+        <motion.div
+          ref={trackRef}
+          initial={false}
+          animate={{
+            scaleY: isActive ? 1.5 : 1,
+            backgroundColor: isActive
+              ? isLight
+                ? "rgba(0, 0, 0, 0.18)"
+                : "rgba(255, 255, 255, 0.34)"
+              : isLight
+                ? "rgba(0, 0, 0, 0.1)"
+                : "rgba(255, 255, 255, 0.18)",
+          }}
+          transition={{
+            type: "spring",
+            stiffness: 400,
+            damping: 30,
+            mass: 0.8,
+          }}
+          className="relative h-[4px] w-full overflow-hidden rounded-full origin-center"
+        >
+          <div
+            className={`absolute inset-0 rounded-full transition-colors duration-200 ${
+              isLight ? "bg-accent-brand-text" : "bg-accent-brand"
+            }`}
+            style={{
+              transform: `translateX(${percent / maxLevel - 100}%)`,
+            }}
+          />
+        </motion.div>
+      </div>
+    </div>
+  );
 }
 
 function MiniPlayer({
@@ -229,80 +248,10 @@ function MiniPlayer({
       document.documentElement.getAttribute("data-theme") === "light";
   const miniPlayerStyle = usePlayerStore((state) => state.miniPlayerStyle);
   const usesRoundedStyle = !embedded && miniPlayerStyle === "rounded";
-  const usesBackgroundProgress = true;
   const hasPageBackdrop = useHasPageBackdrop();
-  const [accentColor, setAccentColor] = useState(
-    isLight ? "rgba(0, 0, 0, 0.06)" : "rgba(255, 255, 255, 0.12)",
-  );
-
-  const [accentColorSolid, setAccentColorSolid] = useState(
-    isLight ? "rgb(23, 23, 23)" : "rgb(255, 255, 255)",
-  );
 
   const coverUrl = player.currentTrack?.coverUrl || "";
 
-  useEffect(() => {
-    if (!coverUrl) {
-      setAccentColor(
-        isLight ? "rgba(0, 0, 0, 0.06)" : "rgba(255, 255, 255, 0.12)",
-      );
-      setAccentColorSolid(isLight ? "rgb(23, 23, 23)" : "rgb(255, 255, 255)");
-      return;
-    }
-    let active = true;
-    void loadCoverElement(coverUrl).then((img) => {
-      if (!active || !img) return;
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = 64;
-        canvas.height = 64;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, 64, 64);
-        const { accentColor: ac, accentColorSolid: acs } =
-          extractColorsFromCanvas(canvas, isLight);
-        setAccentColor(ac);
-        setAccentColorSolid(acs);
-      } catch {
-        setAccentColor(
-          isLight ? "rgba(0, 0, 0, 0.06)" : "rgba(255, 255, 255, 0.12)",
-        );
-        setAccentColorSolid(isLight ? "rgb(23, 23, 23)" : "rgb(255, 255, 255)");
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [coverUrl, isLight]);
-
-  const extractAccentColor = useCallback(
-    (img: HTMLImageElement) => {
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = 64;
-        canvas.height = 64;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, 64, 64);
-        const { accentColor: ac, accentColorSolid: acs } =
-          extractColorsFromCanvas(canvas, isLight);
-        setAccentColor(ac);
-        setAccentColorSolid(acs);
-      } catch {
-        setAccentColor(
-          isLight ? "rgba(0, 0, 0, 0.06)" : "rgba(255, 255, 255, 0.12)",
-        );
-        setAccentColorSolid(isLight ? "rgb(23, 23, 23)" : "rgb(255, 255, 255)");
-      }
-    },
-    [isLight],
-  );
-
-  const [volumeOpen, setVolumeOpen] = useState(false);
-  const volumePinnedRef = useRef(false);
-  const [volumePopupStyle, setVolumePopupStyle] = useState<React.CSSProperties>(
-    { bottom: 52 },
-  );
   const [speedOpen, setSpeedOpen] = useState(false);
   const [speedPopupStyle, setSpeedPopupStyle] = useState<React.CSSProperties>(
     {},
@@ -310,67 +259,32 @@ function MiniPlayer({
   const [eqOpen, setEqOpen] = useState(false);
   const [eqPopupStyle, setEqPopupStyle] = useState<React.CSSProperties>({});
   const miniPlayerRootRef = useRef<HTMLDivElement>(null);
-  const volumePopupRef = useRef<HTMLDivElement>(null);
-  const volumeToggleRef = useRef<HTMLButtonElement>(null);
   const speedPopupRef = useRef<HTMLDivElement>(null);
   const speedToggleRef = useRef<HTMLButtonElement>(null);
   const eqPopupRef = useRef<HTMLDivElement>(null);
   const eqToggleRef = useRef<HTMLButtonElement>(null);
-  const volumeHoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
-  const [isVolumeDragging, setIsVolumeDragging] = useState(false);
 
   const currentTrack = player.currentTrack;
-  const maxVolumeLevel = getMaxVolumeLevel(player.audioBoostEnabled);
-  const volumeLevel = toVolumeLevel(player.volume, maxVolumeLevel);
-  const volumeFillPercent = Math.min(
-    100,
-    Math.max(0, (volumeLevel / maxVolumeLevel) * 100),
-  );
+  const volumeLevel = toVolumeLevel(player.volume);
   const isLocal = isLocalTrackId(currentTrack?.id);
   const isLiked = useIsTrackLiked(currentTrack?.id);
   const eqActive = isEqActive(player.isEqEnabled, player.eqGains);
-  const likeMutation = useLikeTrack();
-  const unlikeMutation = useUnlikeTrack();
-  const togglingRef = useRef(false);
+  const toggleLike = useToggleTrackLike();
 
   const handleLikeToggle = useCallback(() => {
-    if (!currentTrack || togglingRef.current) return;
-    togglingRef.current = true;
-    const onSettled = () => {
-      togglingRef.current = false;
-    };
-    if (isLiked) {
-      unlikeMutation.mutate(currentTrack.id, { onSettled });
-    } else {
-      likeMutation.mutate(currentTrack.id, { onSettled });
-    }
-  }, [currentTrack, isLiked, likeMutation, unlikeMutation]);
+    if (!currentTrack) return;
+    toggleLike(currentTrack.id);
+  }, [currentTrack, toggleLike]);
 
   const durationMs =
     player.durationMs > 0
       ? player.durationMs
       : (player.currentTrack?.durationMs ?? 0);
-  const progress =
-    durationMs > 0
-      ? Math.min(1, Math.max(0, player.positionMs / durationMs))
-      : 0;
 
   const isPlaying = player.status === "playing";
-  const secondProgress =
-    isPlaying && durationMs > 0
-      ? Math.min(
-          1,
-          (Math.floor(player.positionMs / PROGRESS_STEP_MS) + 1) *
-            (PROGRESS_STEP_MS / durationMs),
-        )
-      : progress;
   const isLoading = player.status === "loading";
   const trackTitle = player.currentTrack?.title ?? t("player.nothing_playing");
   const trackArtists = player.currentTrack?.artists ?? t("player.choose_track");
-
-  const isCoverLoaded = useCoverReady(coverUrl);
 
   const songMenuItems = useSongMenuItems({
     id: currentTrack?.id,
@@ -379,12 +293,20 @@ function MiniPlayer({
     coverUrl: currentTrack?.coverUrl ?? "",
     durationMs: currentTrack?.durationMs,
   });
+  const [statsOpen, setStatsOpen] = useState(false);
   const trackMenuItems = useMemo(
-    () =>
-      songMenuItems.filter(
+    () => [
+      ...songMenuItems.filter(
         (item) => item.id !== "like-track" && item.id !== "unlike-track",
       ),
-    [songMenuItems],
+      {
+        id: "stats-for-nerds",
+        label: t("player.stats_for_nerds"),
+        icon: <LuActivity size={15} />,
+        onClick: () => setStatsOpen(true),
+      },
+    ],
+    [songMenuItems, t],
   );
   const [trackMenuPosition, setTrackMenuPosition] = useState<{
     x: number;
@@ -408,93 +330,11 @@ function MiniPlayer({
   }, [player.repeat]);
   const repeatLabel = t(`player.repeat_${player.repeat}`);
 
-  // "on" state for the shuffle / repeat toggles: the hover tint, but opaque, so the
-  // progress fill sliding underneath never changes it. Values are the hover tint
-  // pre-composited over the toolbox on bg-primary (dark #0a0a0a, light #f5f5f7).
-  // The toolbox pill itself is the opaque bg-toolbox equivalent for the same reason.
-  const activeToggleClass = hasPageBackdrop
-    ? "!bg-black/[0.08] dark:!bg-white/[0.14] !text-text-primary"
-    : "!bg-[#dfdfe1] dark:!bg-[#292929] !text-text-primary";
+  const activeToggleClass =
+    "bg-black/[0.06] dark:bg-white/[0.1] !text-text-primary";
 
   const iconButtonClass =
     "inline-flex h-[30px] w-[30px] items-center justify-center rounded-control text-text-secondary transition-colors duration-150 hover:bg-black/[0.05] dark:hover:bg-white/[0.09] hover:text-text-primary active:scale-[0.96] border-none bg-transparent cursor-pointer";
-
-  const clearVolumeHoverTimer = useCallback(() => {
-    if (volumeHoverCloseTimerRef.current) {
-      clearTimeout(volumeHoverCloseTimerRef.current);
-      volumeHoverCloseTimerRef.current = null;
-    }
-  }, []);
-
-  const updateVolumePopupPosition = useCallback(() => {
-    const toggle = volumeToggleRef.current;
-    const root = miniPlayerRootRef.current;
-    if (!toggle || !root) return;
-    const toggleRect = toggle.getBoundingClientRect();
-    const rootRect = root.getBoundingClientRect();
-    const bar =
-      toggle.closest<HTMLElement>(".bg-bg-toolbox") || toggle.parentElement;
-    const barRect = bar?.getBoundingClientRect();
-
-    const popupW = 46;
-    const btnW = toggleRect.width;
-    const right = rootRect.right - toggleRect.right + (btnW - popupW) / 2;
-    const targetTop = barRect ? barRect.top : toggleRect.top;
-    const bottom = rootRect.bottom - targetTop + 2;
-
-    setVolumePopupStyle({
-      right: Math.max(8, right),
-      bottom: Math.round(bottom),
-    });
-  }, []);
-
-  const handleVolumeMouseEnter = useCallback(() => {
-    if (speedOpen || eqOpen) return;
-    clearVolumeHoverTimer();
-    updateVolumePopupPosition();
-    setVolumeOpen(true);
-  }, [clearVolumeHoverTimer, updateVolumePopupPosition, speedOpen, eqOpen]);
-
-  const handleVolumeMouseLeave = useCallback(() => {
-    clearVolumeHoverTimer();
-    // Keep open while user is actively dragging the slider
-    if (isVolumeDragging || volumePinnedRef.current) return;
-    volumeHoverCloseTimerRef.current = setTimeout(() => {
-      setVolumeOpen(false);
-    }, 140);
-  }, [clearVolumeHoverTimer, isVolumeDragging]);
-
-  const handleVolumeWheel = useCallback(
-    (e: React.WheelEvent) => {
-      e.stopPropagation();
-      e.preventDefault();
-      const delta = e.deltaY < 0 ? 0.04 : -0.04;
-      const nextLevel = Math.min(
-        maxVolumeLevel,
-        Math.max(0, volumeLevel + delta),
-      );
-      playerEngine.setVolume(toVolumeGain(nextLevel, maxVolumeLevel));
-    },
-    [maxVolumeLevel, volumeLevel],
-  );
-
-  const handleVolumeDraggingChange = useCallback((dragging: boolean) => {
-    setIsVolumeDragging(dragging);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      clearVolumeHoverTimer();
-    };
-  }, [clearVolumeHoverTimer]);
-
-  useEffect(() => {
-    if (!volumeOpen) {
-      volumePinnedRef.current = false;
-      return;
-    }
-    updateVolumePopupPosition();
-  }, [volumeOpen, updateVolumePopupPosition]);
 
   // measured in the click handler, before the popup mounts: positioning it in an
   // effect afterwards moved it on its first open, and framer flew the active
@@ -517,15 +357,6 @@ function MiniPlayer({
         return;
       }
 
-      if (volumeOpen) {
-        const clickedVolumePopup = volumePopupRef.current?.contains(target);
-        const clickedVolumeToggle = volumeToggleRef.current?.contains(target);
-        if (!clickedVolumePopup && !clickedVolumeToggle) {
-          clearVolumeHoverTimer();
-          setVolumeOpen(false);
-        }
-      }
-
       if (speedOpen) {
         const clickedSpeedPopup = speedPopupRef.current?.contains(target);
         const clickedSpeedToggle = speedToggleRef.current?.contains(target);
@@ -545,12 +376,6 @@ function MiniPlayer({
 
     const onDocumentKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        if (volumeOpen) {
-          event.preventDefault();
-          event.stopPropagation();
-          clearVolumeHoverTimer();
-          setVolumeOpen(false);
-        }
         if (speedOpen) {
           event.preventDefault();
           event.stopPropagation();
@@ -570,49 +395,13 @@ function MiniPlayer({
       document.removeEventListener("mousedown", onDocumentPointerDown, true);
       document.removeEventListener("keydown", onDocumentKeyDown, true);
     };
-  }, [clearVolumeHoverTimer, eqOpen, speedOpen, volumeOpen]);
-
-  const [scrubRatio, setScrubRatio] = useState<number | null>(null);
-  const activeProgress = scrubRatio !== null ? scrubRatio : secondProgress;
-
-  // anything other than the regular one-step tick (a new track, a seek, a
-  // repeat) is a jump: it eases out quickly instead of crawling linearly
-  const [shownProgress, setShownProgress] = useState(secondProgress);
-  const [progressJumped, setProgressJumped] = useState(false);
-  if (secondProgress !== shownProgress) {
-    const delta = secondProgress - shownProgress;
-    const step = durationMs > 0 ? PROGRESS_STEP_MS / durationMs : 0;
-    setProgressJumped(delta < 0 || delta > step * 1.5);
-    setShownProgress(secondProgress);
-  }
+  }, [eqOpen, speedOpen]);
 
   return (
     <div
       ref={miniPlayerRootRef}
-      className="relative h-[64px] w-full select-none"
+      className="relative h-[66px] w-full select-none"
     >
-      <AnimatePresence>
-        {volumeOpen && (
-          <motion.div
-            key="volume-popup"
-            ref={volumePopupRef}
-            initial={{ opacity: 0, y: 8, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 6, scale: 0.96, pointerEvents: "none" }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute bottom-[52px] z-[99] w-[46px] rounded-[11px] p-[4px] bg-fill backdrop-blur-2xl backdrop-saturate-150 prevent-seek"
-            style={volumePopupStyle}
-            onPointerDown={(e) => e.stopPropagation()}
-            onMouseEnter={clearVolumeHoverTimer}
-            onMouseLeave={handleVolumeMouseLeave}
-          >
-            <div className="absolute inset-x-0 -bottom-[8px] top-0 pointer-events-auto" />
-
-            <VolumeColumn onDraggingChange={handleVolumeDraggingChange} />
-          </motion.div>
-        )}
-      </AnimatePresence>
-
       <AnimatePresence>
         {speedOpen && (
           <motion.div
@@ -622,7 +411,7 @@ function MiniPlayer({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.985 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute bottom-[74px] z-[92] w-[300px] rounded-[14px] p-[16px] bg-fill backdrop-blur-2xl backdrop-saturate-150 prevent-seek"
+            className="absolute bottom-[76px] z-[92] w-[300px] rounded-[14px] p-[16px] bg-fill backdrop-blur-2xl backdrop-saturate-150 prevent-seek"
             style={speedPopupStyle}
             onPointerDown={(e) => e.stopPropagation()}
           >
@@ -640,7 +429,7 @@ function MiniPlayer({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.985 }}
             transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute bottom-[74px] z-[92] w-[300px] rounded-[14px] p-[16px] bg-fill backdrop-blur-2xl backdrop-saturate-150 prevent-seek"
+            className="absolute bottom-[76px] z-[92] w-[300px] rounded-[14px] p-[16px] bg-fill backdrop-blur-2xl backdrop-saturate-150 prevent-seek"
             style={eqPopupStyle}
             onPointerDown={(e) => e.stopPropagation()}
           >
@@ -650,20 +439,31 @@ function MiniPlayer({
       </AnimatePresence>
 
       <div
-        className={`relative h-[76px] w-full overflow-hidden rounded-item ${
-          hasPageBackdrop
-            ? "bg-white/45 dark:bg-black/15 backdrop-blur-[40px] backdrop-saturate-150"
-            : "bg-bg-primary"
+        className={`relative h-[66px] w-full overflow-hidden ${
+          usesRoundedStyle
+            ? "rounded-full border-[0.5px] border-border-tertiary bg-bg-primary"
+            : embedded
+              ? `rounded-[14px] ${
+                  hasPageBackdrop
+                    ? "bg-bg-glass backdrop-blur-[48px] backdrop-saturate-150"
+                    : "bg-bg-primary"
+                }`
+              : "rounded-3xl border-[0.5px] border-border-tertiary bg-bg-primary"
         }`}
       >
-        <div className="relative grid h-full grid-cols-[minmax(180px,1fr)_minmax(300px,540px)_minmax(210px,1fr)] items-center gap-[16px] px-[12px]">
-          {/* Left: Cover + Track Info + Like */}
+        <div
+          className={`relative grid h-full pointer-events-none ${
+            embedded
+              ? "grid-cols-[280px_minmax(0,1fr)_280px]"
+              : "grid-cols-[286px_minmax(0,1fr)_286px]"
+          }`}
+        >
           <div
-            className="flex min-w-0 items-center gap-[12px]"
+            className="flex h-full items-center gap-[12px] pl-[8px] pr-[12px] pointer-events-none cursor-default"
             onContextMenu={handleTrackContextMenu}
           >
             {trackMenuPosition && (
-              <div className="absolute h-0 w-0">
+              <div className="absolute h-0 w-0 pointer-events-auto">
                 <DropdownMenu
                   trigger={<span />}
                   items={trackMenuItems}
@@ -678,129 +478,151 @@ function MiniPlayer({
             <div
               role="button"
               tabIndex={0}
-              aria-label="Open player"
-              className={`relative h-[44px] w-[44px] shrink-0 overflow-hidden rounded-[9px] bg-bg-elevated cursor-pointer ${
-                coverUrl && !isCoverLoaded ? "animate-pulse" : ""
-              }`}
+              aria-label={t("player.open_player")}
+              className="relative h-[50px] w-[50px] shrink-0 overflow-hidden rounded-[8px] cursor-pointer pointer-events-auto prevent-seek"
               onClick={onFullscreenOpen}
+              onPointerDown={(e) => e.stopPropagation()}
             >
-              <CoverImage
-                key={coverUrl}
-                src={coverUrl}
-                alt="Track artwork"
-                width={44}
-                height={44}
-                priority
-                draggable={false}
-                onLoad={(e) => {
-                  extractAccentColor(e.currentTarget as HTMLImageElement);
-                }}
-                className="h-[44px] w-[44px] object-cover rounded-[9px]"
-              />
+              <CrossfadeCover url={coverUrl} />
             </div>
-            <div className="flex min-w-0 flex-col">
-              <p className="m-0 truncate text-[14.5px] font-[500] leading-[18px] text-text-primary">
-                <span
-                  role="button"
-                  tabIndex={0}
-                  aria-label="Open player"
-                  className="cursor-pointer hover:underline"
-                  onClick={onFullscreenOpen}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onFullscreenOpen?.();
-                    }
-                  }}
+            {/* old title and artist leave upwards while the new ones come in
+                from below; both share one grid cell so nothing reflows */}
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] pointer-events-none">
+              <AnimatePresence initial={false}>
+                <motion.div
+                  key={player.currentTrack?.id ?? "none"}
+                  className="col-start-1 row-start-1 flex min-w-0 flex-col"
+                  initial={{ opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={TEXT_SWAP}
                 >
-                  {trackTitle}
-                </span>
-              </p>
-              <p className="m-0 mt-[3px] flex min-w-0 items-center gap-[5px] text-[12.5px] font-[400] leading-[15px] text-text-tertiary">
-                {player.currentTrack?.explicit && (
-                  <span className="inline-flex h-[14px] w-[14px] shrink-0 items-center justify-center rounded-[3.5px] bg-fill-strong text-[8px] font-[600] leading-none text-text-secondary">
-                    E
-                  </span>
-                )}
-                <ArtistLink
-                  name={trackArtists}
-                  artistId={player.currentTrack?.artistId}
-                  artistList={player.currentTrack?.artistList}
-                  plain={isLocal}
-                  className="truncate text-text-tertiary"
-                />
-              </p>
+                  <p
+                    className="m-0 flex min-w-0 items-center gap-[6px] text-[15px] font-[400] text-text-primary pointer-events-none"
+                    style={{
+                      lineHeight: "17px",
+                      letterSpacing: "0",
+                    }}
+                  >
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      aria-label={t("player.open_player")}
+                      className="block min-w-0 cursor-pointer pointer-events-auto prevent-seek"
+                      onClick={onFullscreenOpen}
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onFullscreenOpen?.();
+                        }
+                      }}
+                    >
+                      <ScrollableText text={trackTitle} />
+                    </span>
+                  </p>
+                  <p
+                    className="m-0 mt-[3px] flex min-w-0 items-center gap-[5px] text-body font-[300] text-text-tertiary pointer-events-none"
+                    style={{
+                      lineHeight: "15px",
+                    }}
+                  >
+                    {player.currentTrack?.explicit && (
+                      <ExplicitBadge size="md" className="-translate-y-px" />
+                    )}
+                    {!isLocal && (
+                      <ArtistAvatar
+                        artistId={player.currentTrack?.artistId}
+                        artistList={player.currentTrack?.artistList}
+                        size={15}
+                        className="-translate-y-px"
+                      />
+                    )}
+                    <ArtistLink
+                      name={trackArtists}
+                      artistId={player.currentTrack?.artistId}
+                      artistList={player.currentTrack?.artistList}
+                      plain={isLocal}
+                      className="text-text-tertiary pointer-events-auto"
+                    />
+                  </p>
+                </motion.div>
+              </AnimatePresence>
             </div>
             {!isLocal && (
               <button
                 type="button"
-                aria-label={isLiked ? "Unlike" : "Like"}
-                className={`${iconButtonClass} ml-[4px] shrink-0 transition-colors duration-150 ${
+                aria-label={isLiked ? t("common.unlike") : t("common.like")}
+                className={`${iconButtonClass} shrink-0 transition-colors duration-150 pointer-events-auto prevent-seek ${
                   isLiked
-                    ? "text-accent-primary"
+                    ? "text-accent-brand-text"
                     : "text-text-secondary hover:text-text-primary"
                 }`}
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={handleLikeToggle}
                 style={{ cursor: "pointer" }}
               >
-                <motion.span
-                  key={isLiked ? "liked" : "unliked"}
-                  initial={{ scale: 0.75 }}
-                  animate={{ scale: 1 }}
-                  transition={{ type: "spring", stiffness: 500, damping: 15 }}
-                  className="flex items-center justify-center"
-                >
-                  {isLiked ? <HeartFill size={18} /> : <HeartLine size={18} />}
-                </motion.span>
+                {isLiked ? <HeartFill size={20} /> : <HeartLine size={20} />}
               </button>
             )}
           </div>
 
-          {/* Center: Transport Controls + Timeline with Timestamps */}
-          <div className="flex w-full flex-col items-center justify-center gap-[5px] py-[4px]">
-            <div className="flex items-center justify-center gap-[12px]">
+          <div className="col-start-2 flex h-full flex-col items-center justify-center gap-[2px] px-[16px] pointer-events-none">
+            <div
+              className="pointer-events-auto flex items-center gap-[8px] prevent-seek cursor-default"
+              onPointerDown={(e) => e.stopPropagation()}
+            >
               <button
                 type="button"
-                aria-label="Shuffle"
+                aria-label={t("common.shuffle")}
                 title={
                   player.shuffle
                     ? t("player.shuffle_on")
                     : t("player.shuffle_off")
                 }
-                className={`${iconButtonClass} ${
-                  player.shuffle ? activeToggleClass : "text-text-secondary hover:text-text-primary"
+                className={`relative ${iconButtonClass} ${
+                  player.shuffle ? "!text-text-primary" : ""
                 }`}
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => playerEngine.setShuffle(!player.shuffle)}
               >
-                <Shuffle size={16} weight="Outline" />
+                <Shuffle size={17} weight="Outline" />
+                {player.shuffle && (
+                  <span className="absolute bottom-[2px] h-[3.5px] w-[3.5px] rounded-full bg-current" />
+                )}
               </button>
               <button
                 type="button"
-                aria-label="Previous track"
-                className={`${iconButtonClass} text-text-secondary hover:text-text-primary`}
+                aria-label={t("settings.shortcuts.prev_track")}
+                className={`${iconButtonClass} !h-[32px] !w-[32px] text-text-secondary hover:text-text-primary`}
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => {
                   void playerEngine.skipPrevious();
                 }}
                 style={{ cursor: "pointer" }}
               >
-                <SkipPrevious size={18} weight="Bold" />
+                <SkipPrevious size={20} weight="Bold" />
               </button>
               <button
                 type="button"
-                aria-label={isPlaying ? "Pause" : "Play"}
-                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full transition-transform duration-150 ease-out hover:scale-105 active:scale-[0.95] border-none cursor-pointer shadow-sm"
+                aria-label={isPlaying ? t("settings.notifications.playback_action") : t("artist.play")}
+                className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full bg-btn-primary-bg text-btn-primary-text transition-all duration-150 ease-out hover:scale-105 active:scale-[0.96] border-none cursor-pointer shadow-sm"
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => {
                   void playerEngine.togglePlayPause();
                 }}
-                style={{
-                  backgroundColor: accentColorSolid || (isLight ? "#171717" : "#e2f5c8"),
-                  color: isLight ? "#ffffff" : "#0b0d0b",
-                }}
+                style={{ cursor: "pointer" }}
               >
+                {/* keep the morph icon mounted through the loading state
+                    (spinner overlays it) — swapping it out on "loading" would
+                    remount MorphIcon when the track starts, which skips the
+                    play -> pause morph animation. */}
                 <span className="relative flex h-[16px] w-[16px] items-center justify-center">
                   <span
                     className={`absolute inset-0 flex items-center justify-center ${
                       isLoading ? "opacity-0" : ""
+                    } transition-transform ${
+                      isPlaying ? "" : "translate-x-[0.5px]"
                     }`}
                   >
                     <PlayerMorphIcon
@@ -810,32 +632,35 @@ function MiniPlayer({
                   </span>
                   {isLoading && (
                     <span
-                      className="absolute h-[15px] w-[15px] animate-spin rounded-full border-[2px] border-current border-t-transparent"
-                      aria-label="Loading playback"
+                      className="absolute h-[16px] w-[16px] animate-spin rounded-full border-[2px] border-current border-t-transparent"
+                      aria-label={t("common.loading")}
                     />
                   )}
                 </span>
               </button>
               <button
                 type="button"
-                aria-label="Next track"
-                className={`${iconButtonClass} text-text-secondary hover:text-text-primary`}
+                aria-label={t("settings.shortcuts.next_track")}
+                className={`${iconButtonClass} !h-[32px] !w-[32px] text-text-secondary hover:text-text-primary`}
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => {
                   void playerEngine.skipNext();
                 }}
                 style={{ cursor: "pointer" }}
               >
-                <SkipNext size={19} weight="Bold" />
+                <SkipNext size={20} weight="Bold" />
               </button>
               <button
                 type="button"
                 aria-label={repeatLabel}
                 title={repeatLabel}
-                className={`${iconButtonClass} ${
-                  player.repeat !== "off" ? activeToggleClass : "text-text-secondary hover:text-text-primary"
+                className={`relative ${iconButtonClass} ${
+                  player.repeat !== "off" ? "!text-text-primary" : ""
                 }`}
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={() =>
                   playerEngine.setRepeat(
+                    // radio has no repeat-all: it refills instead of looping
                     nextRepeatMode(
                       player.repeat,
                       isRadioContext(player.playbackContext),
@@ -844,208 +669,147 @@ function MiniPlayer({
                 }
               >
                 {repeatIcon}
+                {player.repeat !== "off" && (
+                  <span className="absolute bottom-[2px] h-[3.5px] w-[3.5px] rounded-full bg-current" />
+                )}
               </button>
             </div>
-
-            <div className="flex w-full items-center gap-[10px]">
-              <span className="min-w-[34px] text-right text-[11px] font-[400] tabular-nums text-text-tertiary select-none">
-                {formatMiniTime(player.positionMs)}
-              </span>
-              <div className="flex-1">
-                <TimelineSlider
-                  positionMs={player.positionMs}
-                  durationMs={durationMs}
-                  onSeek={(pos) => playerEngine.seek(pos)}
-                  size="xs"
-                  fillColor={accentColorSolid || undefined}
-                  fillClassName={
-                    !accentColorSolid
-                      ? isLight
-                        ? "bg-text-primary"
-                        : "bg-white"
-                      : undefined
-                  }
-                  trackBg={
-                    isLight ? "rgba(0, 0, 0, 0.1)" : "rgba(255, 255, 255, 0.16)"
-                  }
-                  trackActiveBg={
-                    isLight ? "rgba(0, 0, 0, 0.18)" : "rgba(255, 255, 255, 0.28)"
-                  }
-                  className="!h-[14px]"
-                />
-              </div>
-              <span className="min-w-[34px] text-left text-[11px] font-[400] tabular-nums text-text-tertiary select-none">
-                {formatMiniTime(durationMs)}
-              </span>
+            <div
+              className="pointer-events-auto w-full max-w-[460px] prevent-seek"
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <TimelineSlider
+                positionMs={player.positionMs}
+                durationMs={durationMs}
+                onSeek={(pos) => playerEngine.seek(pos)}
+                size="xs"
+                showTime
+                className="!h-[14px]"
+                fillClassName={
+                  isLight ? "bg-accent-brand-text" : "bg-accent-brand"
+                }
+                trackBg={
+                  isLight ? "rgba(0, 0, 0, 0.1)" : "rgba(255, 255, 255, 0.18)"
+                }
+                trackActiveBg={
+                  isLight ? "rgba(0, 0, 0, 0.18)" : "rgba(255, 255, 255, 0.34)"
+                }
+              />
             </div>
           </div>
 
-          {/* Right: EQ, Speed, Queue, Inline Volume Slider, Fullscreen */}
-          <div className="flex items-center justify-end gap-[6px]">
-            <button
-              ref={eqToggleRef}
-              type="button"
-              aria-label={t("player.equalizer")}
-              title={t("player.equalizer")}
-              className={`${iconButtonClass} ${
-                eqOpen || eqActive ? "bg-white/[0.09] text-white" : "text-text-secondary hover:text-text-primary"
-              }`}
-              onClick={() => {
-                setVolumeOpen(false);
-                setSpeedOpen(false);
-                onQueueOpenChange?.(false);
-                if (!eqOpen)
-                  setEqPopupStyle(popupStyleFor(eqToggleRef.current));
-                setEqOpen((prev) => !prev);
-              }}
-              style={{ cursor: "pointer" }}
-            >
-              <Tuning2 size={18} weight={eqActive ? "Bold" : "Outline"} />
-            </button>
-            <button
-              ref={speedToggleRef}
-              type="button"
-              aria-label="Speed and Pitch"
-              title={`${t("player.speed_pitch")}: x${(player.playbackRate ?? 1).toFixed(2)}`}
-              className={`${iconButtonClass} ${
-                speedOpen ||
-                Math.abs((player.playbackRate ?? 1) - 1) > 0.001 ||
-                Math.abs(player.pitchSemitones ?? 0) > 0.001
-                  ? activeToggleClass
-                  : "text-text-secondary hover:text-text-primary"
-              }`}
-              onClick={() => {
-                clearVolumeHoverTimer();
-                setVolumeOpen(false);
-                setEqOpen(false);
-                onQueueOpenChange?.(false);
-                if (!speedOpen)
-                  setSpeedPopupStyle(popupStyleFor(speedToggleRef.current));
-                setSpeedOpen((prev) => !prev);
-              }}
-              style={{ cursor: "pointer" }}
-            >
-              <PlaybackSpeed
-                size={18}
-                weight={
-                  Math.abs((player.playbackRate ?? 1) - 1) > 0.001 ||
-                  Math.abs(player.pitchSemitones ?? 0) > 0.001
-                    ? "Bold"
-                    : "Outline"
-                }
-              />
-            </button>
-            <button
-              type="button"
-              aria-label={t("player.queue")}
-              title={t("player.queue")}
-              className={`${iconButtonClass} text-text-secondary hover:text-text-primary`}
-              onClick={() => {
-                setSpeedOpen(false);
-                setEqOpen(false);
-                setVolumeOpen(false);
-                onQueueToggle?.();
-              }}
-              style={{ cursor: "pointer" }}
-            >
-              <Sidebar size={18} weight="Outline" />
-            </button>
-
+          <div className="col-start-3 flex h-full items-center pl-[10px] pr-[12px] pointer-events-none">
             <div
-              className="flex items-center gap-[6px] px-[2px]"
-              onWheel={handleVolumeWheel}
+              className="ml-auto flex items-center gap-[4px] pointer-events-auto prevent-seek cursor-default"
+              onPointerDown={(e) => e.stopPropagation()}
             >
               <button
-                ref={volumeToggleRef}
+                ref={eqToggleRef}
                 type="button"
-                aria-label="Volume"
-                className={`${iconButtonClass} text-text-secondary hover:text-text-primary`}
+                aria-label={t("player.equalizer")}
+                title={t("player.equalizer")}
+                className={`${iconButtonClass} ${
+                  eqOpen || eqActive ? activeToggleClass : ""
+                }`}
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => {
-                  const nextLevel = volumeLevel > 0 ? 0 : 0.7;
-                  playerEngine.setVolume(toVolumeGain(nextLevel));
+                  setSpeedOpen(false);
+                  onQueueOpenChange?.(false);
+                  if (!eqOpen)
+                    setEqPopupStyle(popupStyleFor(eqToggleRef.current));
+                  setEqOpen((prev) => !prev);
                 }}
                 style={{ cursor: "pointer" }}
               >
-                {volumeLevel === 0 ? (
-                  <VolumeCross size={18} weight="Outline" />
-                ) : volumeLevel < 0.33 ? (
-                  <VolumeSmall size={18} weight="Outline" />
-                ) : (
-                  <VolumeLoud size={18} weight="Outline" />
-                )}
+                <span
+                  className={`${ICON_POP_CLASS} ${eqOpen ? "scale-[1.08]" : ""}`}
+                >
+                  <Tuning2 size={18} weight={eqActive ? "Bold" : "Outline"} />
+                </span>
               </button>
-              <div
-                role="slider"
-                tabIndex={0}
-                aria-label="Volume"
-                aria-valuemin={0}
-                aria-valuemax={Math.round(maxVolumeLevel * 100)}
-                aria-valuenow={Math.round(volumeLevel * 100)}
-                className="group relative flex h-[18px] w-[84px] cursor-pointer items-center"
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  const trackEl = e.currentTarget;
-                  const update = (clientX: number) => {
-                    const rect = trackEl.getBoundingClientRect();
-                    if (!rect.width) return;
-                    const ratio = Math.max(
-                      0,
-                      Math.min(1, (clientX - rect.left) / rect.width),
-                    );
-                    playerEngine.setVolume(
-                      toVolumeGain(ratio * maxVolumeLevel, maxVolumeLevel),
-                    );
-                  };
-                  update(e.clientX);
-                  const onMove = (ev: PointerEvent) => update(ev.clientX);
-                  const onUp = () => {
-                    window.removeEventListener("pointermove", onMove);
-                    window.removeEventListener("pointerup", onUp);
-                    window.removeEventListener("pointercancel", onUp);
-                  };
-                  window.addEventListener("pointermove", onMove);
-                  window.addEventListener("pointerup", onUp);
-                  window.addEventListener("pointercancel", onUp);
+              <button
+                ref={speedToggleRef}
+                type="button"
+                aria-label={t("player.speed_pitch")}
+                title={`${t("player.speed_pitch")}: x${(player.playbackRate ?? 1).toFixed(2)}`}
+                className={`${iconButtonClass} ${
+                  speedOpen ||
+                  Math.abs((player.playbackRate ?? 1) - 1) > 0.001 ||
+                  Math.abs(player.pitchSemitones ?? 0) > 0.001
+                    ? activeToggleClass
+                    : ""
+                }`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => {
+                  setEqOpen(false);
+                  onQueueOpenChange?.(false);
+                  if (!speedOpen)
+                    setSpeedPopupStyle(popupStyleFor(speedToggleRef.current));
+                  setSpeedOpen((prev) => !prev);
+                }}
+                style={{ cursor: "pointer" }}
+              >
+                <span
+                  className={`${ICON_POP_CLASS} ${speedOpen ? "scale-[1.08]" : ""}`}
+                >
+                  <PlaybackSpeed
+                    size={18}
+                    weight={
+                      Math.abs((player.playbackRate ?? 1) - 1) > 0.001 ||
+                      Math.abs(player.pitchSemitones ?? 0) > 0.001
+                        ? "Bold"
+                        : "Outline"
+                    }
+                  />
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label={t("player.queue")}
+                title={t("player.queue")}
+                className={iconButtonClass}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => {
+                  setSpeedOpen(false);
+                  setEqOpen(false);
+                  onQueueToggle?.();
+                }}
+                style={{ cursor: "pointer" }}
+              >
+                <Sidebar size={18} weight="Outline" />
+              </button>
+              <HorizontalVolumeControl
+                maxLevel={getMaxVolumeLevel(player.audioBoostEnabled)}
+                volumeLevel={volumeLevel}
+                isLight={isLight}
+                iconButtonClass={iconButtonClass}
+                onInteract={() => {
+                  setSpeedOpen(false);
+                  setEqOpen(false);
+                }}
+              />
+              <button
+                type="button"
+                aria-label={t("player.open_player")}
+                title={t("player.open_player")}
+                className={iconButtonClass}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => {
+                  setSpeedOpen(false);
+                  setEqOpen(false);
+                  onFullscreenOpen?.();
                 }}
               >
-                <div
-                  className="h-[4px] w-full overflow-hidden rounded-full"
-                  style={{
-                    backgroundColor: isLight
-                      ? "rgba(0, 0, 0, 0.12)"
-                      : "rgba(255, 255, 255, 0.18)",
-                  }}
-                >
-                  <div
-                    className="h-full rounded-full"
-                    style={{
-                      width: `${volumeFillPercent}%`,
-                      backgroundColor:
-                        accentColorSolid || (isLight ? "#171717" : "#e2f5c8"),
-                    }}
-                  />
-                </div>
-              </div>
+                <MaximizeSquare3 size={18} weight="Outline" />
+              </button>
             </div>
-
-            <button
-              type="button"
-              aria-label={t("player.open_player")}
-              title={t("player.open_player")}
-              className={`${iconButtonClass} text-text-secondary hover:text-text-primary`}
-              onClick={() => {
-                setSpeedOpen(false);
-                setEqOpen(false);
-                setVolumeOpen(false);
-                onFullscreenOpen?.();
-              }}
-              style={{ cursor: "pointer" }}
-            >
-              <MaximizeSquare3 size={18} weight="Outline" />
-            </button>
           </div>
         </div>
       </div>
+      <StatsForNerdsModal
+        open={statsOpen}
+        onClose={() => setStatsOpen(false)}
+      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toVideoId } from "@/shared/youtube/innertube/innertubeAudio";
-import { toSoundCloudTrackId } from "@/shared/media/soundcloud/soundcloudTrack";
+import { toSoundCloudTrackId } from "@/shared/media/soundcloud";
 import {
   isLocalTrackId,
   localRecordToTrack,
@@ -21,15 +21,15 @@ const record = {
 };
 
 describe("local tracks", () => {
-  it("map to tracks with stable offy-local urls", () => {
+  it("map to tracks with stable liner-local urls", () => {
     const track = localRecordToTrack(record);
     expect(track).toMatchObject({
       id: "local:0123456789abcdef0123",
       artists: "Boards of Canada",
-      coverUrl: "offy-local://cover/0123456789abcdef0123",
+      coverUrl: "liner-local://cover/0123456789abcdef0123",
     });
     expect(localTrackAudioUrl(track.id)).toBe(
-      "offy-local://audio/0123456789abcdef0123",
+      "liner-local://audio/0123456789abcdef0123",
     );
   });
 

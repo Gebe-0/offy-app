@@ -1,8 +1,9 @@
-import type { FastifyInstance } from "fastify";
+import type postgres from "postgres";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ApiTrack, Track, UserPlaylist, UserPlaylistItem } from "@offy/contracts";
 import { sql } from "../db.js";
 import { ApiError, int, iso, requireUserId, sendError } from "../http.js";
-import { ensureTrack, rowToTrack, upsertTrack } from "../tracks.js";
+import { ensureTrack, rowToTrack } from "../tracks.js";
 
 function playlistJson(row: any): UserPlaylist {
   const covers = Array.isArray(row.cover_urls) ? (row.cover_urls as string[]).filter(Boolean) : [];
@@ -14,7 +15,10 @@ function playlistJson(row: any): UserPlaylist {
         avatarUrl: row.owner_avatar_url ?? null,
       }
     : undefined;
+  const metadata = { author: owner ?? null, sourcePlaylistId: row.source_playlist_id ?? null,
+    durationMs: Number(row.duration_ms ?? 0) };
   return {
+    ...metadata,
     id: String(row.id),
     title: String(row.title),
     description: row.description ?? "",
@@ -23,7 +27,7 @@ function playlistJson(row: any): UserPlaylist {
     updatedAt: iso(row.updated_at),
     revision: Number(row.revision ?? 1),
     trackCount: Number(row.track_count ?? 0),
-    ...(covers.length > 0 ? { coverUrls: covers } : {}),
+    coverUrls: covers,
     ...(row.owner_id ? { ownerId: String(row.owner_id) } : {}),
     ...(owner ? { owner } : {}),
   };
@@ -39,31 +43,42 @@ function itemJson(row: any): UserPlaylistItem {
   };
 }
 
-async function loadOwned(id: string, userId: string): Promise<any> {
-  const rows = await sql`
+const MAX_ITEMS = 5000;
+type Query = typeof sql | postgres.TransactionSql;
+
+async function lockOwned(tx: postgres.TransactionSql, id: string, userId: string) {
+  const [row] = await tx`select revision from playlists
+    where id::text = ${id} and owner_id = ${userId} for update`;
+  if (!row) throw new ApiError(404, "PLAYLIST_NOT_FOUND", "PLAYLIST_NOT_FOUND");
+  return row;
+}
+
+async function loadOwned(id: string, userId: string, db: Query = sql, allowPublic = false): Promise<any> {
+  const rows = await db`
     select p.*, u.username as owner_username, u.display_name as owner_display_name, u.avatar_url as owner_avatar_url,
            (select count(*) from playlist_items i where i.playlist_id = p.id) as track_count,
+           (select coalesce(sum(t.duration_ms), 0) from playlist_items i join tracks t on t.id = i.track_id where i.playlist_id = p.id) as duration_ms,
            (select coalesce(jsonb_agg(t.cover->>'url'), '[]'::jsonb)
               from (select t2.cover from playlist_items i2
                     join tracks t2 on t2.id = i2.track_id
                     where i2.playlist_id = p.id and t2.cover is not null
                     order by i2.position limit 4) t) as cover_urls
     from playlists p join users u on u.id = p.owner_id
-    where p.id = ${id} and p.owner_id = ${userId}
+    where p.id::text = ${id} and (p.owner_id = ${userId} or (${allowPublic} and p.is_public))
     limit 1
   `;
   if (!rows[0]) throw new ApiError(404, "PLAYLIST_NOT_FOUND", "PLAYLIST_NOT_FOUND");
   return rows[0];
 }
 
-async function loadItems(playlistId: string, userId: string, limit?: number): Promise<UserPlaylistItem[]> {
-  const limiter = limit && limit > 0 ? limit : 5000;
-  const rows = await sql`
+async function loadItems(playlistId: string, userId: string, limit?: number, db: Query = sql): Promise<UserPlaylistItem[]> {
+  const limiter = limit && limit > 0 ? Math.min(limit, MAX_ITEMS) : MAX_ITEMS;
+  const rows = await db`
     select i.id as item_id, i.position, i.added_at, t.*,
       exists(select 1 from likes l where l.user_id = ${userId} and l.track_id = t.id) as liked
     from playlist_items i join tracks t on t.id = i.track_id
     where i.playlist_id = ${playlistId}
-    order by i.position asc
+    order by i.position asc, i.id
     limit ${limiter}
   `;
   return rows.map(itemJson);
@@ -79,12 +94,73 @@ function trackFrom(body: unknown): Track | null {
 }
 
 export async function registerPlaylistRoutes(app: FastifyInstance): Promise<void> {
+  app.get("/v1/playlists", async (request, reply) => {
+    try {
+      const query = request.query as Record<string, unknown>;
+      const q = String(query.q ?? "").trim().slice(0, 200);
+      const limit = Math.min(50, Math.max(1, int(query.limit, 20)));
+      if (!q) return reply.send({ items: [] });
+      const rows = await sql`select p.*, u.username as owner_username,
+        u.display_name as owner_display_name, u.avatar_url as owner_avatar_url, summary.*
+        from playlists p join users u on u.id = p.owner_id
+        cross join lateral (select count(*) as track_count, coalesce(sum(t.duration_ms), 0) as duration_ms,
+          coalesce((array_agg(t.cover->>'url' order by i.position) filter (where t.cover->>'url' is not null))[1:4],
+            array[]::text[]) as cover_urls
+          from playlist_items i join tracks t on t.id = i.track_id where i.playlist_id = p.id) summary
+        where p.is_public and strpos(lower(p.title), lower(${q})) > 0
+        order by p.updated_at desc, p.id limit ${limit}`;
+      return reply.send({ items: rows.map((row) => ({ playlist: playlistJson(row),
+        owner: { username: row.owner_username, displayName: row.owner_display_name, avatarUrl: row.owner_avatar_url } })) });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.put("/v1/playlists/:id/visibility", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const { id } = request.params as { id: string };
+      const { public: isPublic } = (request.body ?? {}) as Record<string, unknown>;
+      if (typeof isPublic !== "boolean") throw new ApiError(400, "INVALID_VISIBILITY", "INVALID_VISIBILITY");
+      return reply.send(await sql.begin(async (tx) => {
+        await lockOwned(tx, id, userId);
+        await tx`update playlists set is_public = ${isPublic}, revision = revision + 1, updated_at = now()
+          where id = ${id} and is_public is distinct from ${isPublic}`;
+        return playlistJson(await loadOwned(id, userId, tx));
+      }));
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post("/v1/playlists/:id/copies", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const { id } = request.params as { id: string };
+      const playlist = await sql.begin(async (tx) => {
+        const [source] = await tx`select * from playlists where id::text = ${id}
+          and (owner_id = ${userId} or is_public) for update`;
+        if (!source) throw new ApiError(404, "PLAYLIST_NOT_FOUND", "PLAYLIST_NOT_FOUND");
+        const [copy] = await tx`insert into playlists (owner_id, title, description, source_playlist_id)
+          values (${userId}, ${source.title}, ${source.description}, ${id}) returning id`;
+        await tx`insert into playlist_items (playlist_id, track_id, position)
+          select ${copy.id}, track_id, position from playlist_items where playlist_id = ${id}
+          order by position, id limit ${MAX_ITEMS}`;
+        return playlistJson(await loadOwned(String(copy.id), userId, tx));
+      });
+      return reply.status(201).send(playlist);
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
   app.get("/v1/me/playlists", async (request, reply) => {
     try {
       const userId = requireUserId(request);
       const rows = await sql`
         select p.*, u.username as owner_username, u.display_name as owner_display_name, u.avatar_url as owner_avatar_url,
                (select count(*) from playlist_items i where i.playlist_id = p.id) as track_count,
+           (select coalesce(sum(t.duration_ms), 0) from playlist_items i join tracks t on t.id = i.track_id where i.playlist_id = p.id) as duration_ms,
                (select coalesce(jsonb_agg(t.cover->>'url'), '[]'::jsonb)
                   from (select t2.cover from playlist_items i2
                         join tracks t2 on t2.id = i2.track_id
@@ -117,12 +193,12 @@ export async function registerPlaylistRoutes(app: FastifyInstance): Promise<void
     }
   });
 
-  app.get("/v1/me/playlists/:id", async (request, reply) => {
+  for (const path of ["/v1/me/playlists/:id", "/v1/playlists/:id"]) app.get(path, async (request, reply) => {
     try {
       const userId = requireUserId(request);
       const { id } = request.params as { id: string };
       const query = request.query as Record<string, unknown>;
-      const playlist = await loadOwned(id, userId);
+      const playlist = await loadOwned(id, userId, sql, path === "/v1/playlists/:id");
       const etag = `"${playlist.id}-${playlist.revision}"`;
 
       if (request.headers["if-none-match"] === etag) {
@@ -133,28 +209,31 @@ export async function registerPlaylistRoutes(app: FastifyInstance): Promise<void
         ? int(query.limit, 100)
         : (query.compact === "true" ? 100 : undefined);
       const items = await loadItems(id, userId, limit);
-      const durationMs = items.reduce((total, item) => total + (item.track.durationMs ?? 0), 0);
+      const durationMs = Number(playlist.duration_ms);
 
       reply.header("etag", etag);
       return reply.send({
         playlist: playlistJson(playlist),
+        owner: { username: playlist.owner_username, displayName: playlist.owner_display_name, avatarUrl: playlist.owner_avatar_url },
+        nextCursor: null,
         items,
         trackCount: Number(playlist.track_count ?? items.length),
         durationMs,
-        partial: Boolean(limit && Number(playlist.track_count ?? 0) > items.length),
+        partial: Number(playlist.track_count ?? 0) > items.length,
       });
     } catch (error) {
       return sendError(reply, error);
     }
   });
 
-  app.patch("/v1/me/playlists/:id", async (request, reply) => {
+  for (const path of ["/v1/me/playlists/:id", "/v1/playlists/:id"]) app.patch(path, async (request, reply) => {
     try {
       const userId = requireUserId(request);
       const { id } = request.params as { id: string };
       const body = (request.body ?? {}) as { title?: unknown; description?: unknown; isPublic?: unknown };
-      await loadOwned(id, userId);
-      const rows = await sql`
+      return reply.send(await sql.begin(async (tx) => {
+        await lockOwned(tx, id, userId);
+        await tx`
         update playlists set
           title = coalesce(${typeof body.title === "string" ? body.title.trim().slice(0, 200) : null}, title),
           description = coalesce(${typeof body.description === "string" ? body.description.slice(0, 1000) : null}, description),
@@ -162,21 +241,20 @@ export async function registerPlaylistRoutes(app: FastifyInstance): Promise<void
           revision = revision + 1,
           updated_at = now()
         where id = ${id}
-        returning *
-      `;
-      const count = await sql`select count(*) as track_count from playlist_items where playlist_id = ${id}`;
-      return reply.send(playlistJson({ ...rows[0], track_count: count[0].track_count }));
+        `;
+        return playlistJson(await loadOwned(id, userId, tx));
+      }));
     } catch (error) {
       return sendError(reply, error);
     }
   });
 
-  app.delete("/v1/me/playlists/:id", async (request, reply) => {
+  for (const path of ["/v1/me/playlists/:id", "/v1/playlists/:id"]) app.delete(path, async (request, reply) => {
     try {
       const userId = requireUserId(request);
       const { id } = request.params as { id: string };
-      await loadOwned(id, userId);
-      await sql`delete from playlists where id = ${id}`;
+      const deleted = await sql`delete from playlists where id::text = ${id} and owner_id = ${userId}`;
+      if (!deleted.count) throw new ApiError(404, "PLAYLIST_NOT_FOUND", "PLAYLIST_NOT_FOUND");
       return reply.status(204).send();
     } catch (error) {
       return sendError(reply, error);
@@ -192,118 +270,140 @@ export async function registerPlaylistRoutes(app: FastifyInstance): Promise<void
       const track = trackFrom(request.body);
       await ensureTrack(sql, trackId, track);
 
-      const next = await sql`
-        select coalesce(max(position) + 1, 0) as position from playlist_items where playlist_id = ${id}
-      `;
-      const inserted = await sql`
-        insert into playlist_items (playlist_id, track_id, position)
-        values (${id}, ${trackId}, ${next[0].position})
-        returning id, position, added_at
-      `;
-      await sql`update playlists set revision = revision + 1, updated_at = now() where id = ${id}`;
+      const item = await sql.begin(async (tx) => {
+        await lockOwned(tx, id, userId);
+        const next = await tx`
+          select coalesce(max(position) + 1, 0) as position from playlist_items where playlist_id = ${id}
+        `;
+        const inserted = await tx`
+          insert into playlist_items (playlist_id, track_id, position)
+          values (${id}, ${trackId}, ${next[0].position})
+          returning id, position, added_at
+        `;
+        await tx`update playlists set revision = revision + 1, updated_at = now() where id = ${id}`;
 
-      const rows = await sql`select * from tracks where id = ${trackId} limit 1`;
-      return reply.status(201).send(
-        itemJson({
-          ...rows[0],
-          item_id: inserted[0].id,
-          position: inserted[0].position,
-          added_at: inserted[0].added_at,
-        }),
-      );
+        const rows = await tx`select * from tracks where id = ${trackId} limit 1`;
+        return itemJson({
+            ...rows[0],
+            item_id: inserted[0].id,
+            position: inserted[0].position,
+            added_at: inserted[0].added_at,
+          });
+      });
+      return reply.status(201).send(item);
     } catch (error) {
       return sendError(reply, error);
     }
   });
 
-  app.post("/v1/me/playlists/:id/tracks", async (request, reply) => {
+  const addPlaylistTracksHandler = async (request: FastifyRequest, reply: FastifyReply, legacy: boolean) => {
     try {
       const userId = requireUserId(request);
       const { id } = request.params as { id: string };
       await loadOwned(id, userId);
-
-      const body = (request.body ?? {}) as { tracks?: unknown };
-      const incoming = Array.isArray(body.tracks) ? (body.tracks as Track[]) : [];
-      if (incoming.length === 0) throw new ApiError(400, "NO_TRACKS", "NO_TRACKS");
-
-      const state = await sql`
-        select coalesce(max(position) + 1, 0) as position from playlist_items where playlist_id = ${id}
-      `;
-      let position = Number(state[0].position);
-      let added = 0;
+      const body = (request.body ?? {}) as { tracks?: unknown; trackId?: unknown };
+      const incoming: unknown[] = Array.isArray(body.tracks) ? body.tracks
+        : typeof body.trackId === "string" ? [body] : [];
+      if (!incoming.length) throw new ApiError(400, "NO_TRACKS", "NO_TRACKS");
       let rejected = 0;
-      const createdIds: string[] = [];
-
-      for (const track of incoming.slice(0, 2000)) {
-        if (!track || typeof track.id !== "string" || typeof track.title !== "string") {
-          rejected += 1;
+      const tracks: string[] = [];
+      for (const input of incoming.slice(0, 2000)) {
+        const record = (input ?? {}) as Record<string, unknown>;
+        const trackId = typeof record.trackId === "string" ? record.trackId : record.id;
+        if (typeof trackId !== "string" || !trackId.trim() || trackId.length > 128) {
+          rejected++;
           continue;
         }
-        await upsertTrack(sql, track);
-        const inserted = await sql`
-          insert into playlist_items (playlist_id, track_id, position)
-          values (${id}, ${track.id}, ${position})
-          returning id
-        `;
-        createdIds.push(String(inserted[0].id));
-        position += 1;
-        added += 1;
+        const snapshot = trackFrom(record) ?? trackFrom({ track: record });
+        if (snapshot && snapshot.id !== trackId) {
+          rejected++;
+          continue;
+        }
+        tracks.push(trackId);
+        await ensureTrack(sql, trackId, snapshot);
       }
-
-      await sql`update playlists set revision = revision + 1, updated_at = now() where id = ${id}`;
-
-      const items = createdIds.length > 0 ? await loadItems(id, userId) : [];
-      return reply.send({
-        items: items.filter((item) => createdIds.includes(item.id)),
-        added,
-        rejected,
+      const result = await sql.begin(async (tx) => {
+        await lockOwned(tx, id, userId);
+        const existing = await tx`select track_id, position from playlist_items where playlist_id = ${id}
+          order by position desc`;
+        const known = new Set(existing.map((row) => String(row.track_id)));
+        const created = new Set<string>();
+        let position = existing.length ? Number(existing[0].position) + 1 : 0;
+        let duplicates = 0;
+        let overLimit = Math.max(0, incoming.length - 2000);
+        for (const trackId of tracks) {
+          if (!legacy && known.has(trackId)) { duplicates++; continue; }
+          if (existing.length + created.size >= MAX_ITEMS) { overLimit++; continue; }
+          const [row] = await tx`insert into playlist_items (playlist_id, track_id, position)
+            values (${id}, ${trackId}, ${position++}) returning id`;
+          created.add(String(row.id));
+          known.add(trackId);
+        }
+        if (created.size) await tx`update playlists set revision = revision + 1, updated_at = now() where id = ${id}`;
+        if (legacy) {
+          const items = created.size ? await loadItems(id, userId, undefined, tx) : [];
+          return { items: items.filter((item) => created.has(item.id)), added: created.size, rejected };
+        }
+        return { playlist: playlistJson(await loadOwned(id, userId, tx)),
+          added: created.size, duplicates, overLimit, rejected };
       });
+      return reply.send(result);
     } catch (error) {
       return sendError(reply, error);
     }
-  });
+  };
 
-  app.delete("/v1/me/playlists/:id/items/:itemId", async (request, reply) => {
+  app.post("/v1/me/playlists/:id/tracks", (request, reply) => addPlaylistTracksHandler(request, reply, true));
+  app.post("/v1/playlists/:id/items", (request, reply) => addPlaylistTracksHandler(request, reply, false));
+
+  for (const path of ["/v1/me/playlists/:id/items/:itemId", "/v1/playlists/:id/items/:itemId"]) app.delete(path, async (request, reply) => {
     try {
       const userId = requireUserId(request);
       const { id, itemId } = request.params as { id: string; itemId: string };
-      await loadOwned(id, userId);
-      await sql`delete from playlist_items where id = ${itemId} and playlist_id = ${id}`;
-      await sql`update playlists set revision = revision + 1, updated_at = now() where id = ${id}`;
+      await sql.begin(async (tx) => {
+        await lockOwned(tx, id, userId);
+        const removed = await tx`delete from playlist_items where id::text = ${itemId} and playlist_id = ${id}`;
+        if (removed.count) await tx`update playlists set revision = revision + 1, updated_at = now() where id = ${id}`;
+      });
       return reply.status(204).send();
     } catch (error) {
       return sendError(reply, error);
     }
   });
 
-  app.post("/v1/me/playlists/:id/items/:itemId/move", async (request, reply) => {
+  for (const path of ["/v1/me/playlists/:id/items/:itemId/move", "/v1/playlists/:id/items/:itemId/move"]) app.post(path, async (request, reply) => {
     try {
       const userId = requireUserId(request);
       const { id, itemId } = request.params as { id: string; itemId: string };
-      await loadOwned(id, userId);
+      return reply.send(await sql.begin(async (tx) => {
+        const locked = await lockOwned(tx, id, userId);
 
-      const body = (request.body ?? {}) as { beforeItemId?: unknown };
-      const beforeItemId = typeof body.beforeItemId === "string" ? body.beforeItemId : null;
+        const body = (request.body ?? {}) as { beforeItemId?: unknown; revision?: unknown };
+        if (body.revision !== undefined && body.revision !== locked.revision) {
+          throw new ApiError(409, "REVISION_CONFLICT", "REVISION_CONFLICT");
+        }
+        const beforeItemId = typeof body.beforeItemId === "string" ? body.beforeItemId : null;
 
-      const rows = await sql`
-        select id, position from playlist_items where playlist_id = ${id} order by position asc
-      `;
-      const order = rows.map((row: any) => String(row.id));
-      const from = order.indexOf(itemId);
-      if (from === -1) throw new ApiError(404, "ITEM_NOT_FOUND", "ITEM_NOT_FOUND");
+        const rows = await tx`
+          select id, position from playlist_items where playlist_id = ${id} order by position asc, id
+        `;
+        const order = rows.map((row: any) => String(row.id));
+        const from = order.indexOf(itemId);
+        if (from === -1) throw new ApiError(404, "ITEM_NOT_FOUND", "ITEM_NOT_FOUND");
 
-      order.splice(from, 1);
-      const target = beforeItemId ? order.indexOf(beforeItemId) : order.length;
-      order.splice(target === -1 ? order.length : target, 0, itemId);
+        order.splice(from, 1);
+        const target = beforeItemId ? order.indexOf(beforeItemId) : order.length;
+        order.splice(target === -1 ? order.length : target, 0, itemId);
 
-      for (let index = 0; index < order.length; index += 1) {
-        await sql`update playlist_items set position = ${index} where id = ${order[index]} and playlist_id = ${id}`;
-      }
-      await sql`update playlists set revision = revision + 1, updated_at = now() where id = ${id}`;
+        for (let index = 0; index < order.length; index += 1) {
+          await tx`update playlist_items set position = ${index} where id = ${order[index]} and playlist_id = ${id}`;
+        }
+        await tx`update playlists set revision = revision + 1, updated_at = now() where id = ${id}`;
 
-      const playlist = await loadOwned(id, userId);
-      const items = await loadItems(id, userId);
-      return reply.send({ playlist: playlistJson(playlist), items });
+        const playlist = await loadOwned(id, userId, tx);
+        const items = await loadItems(id, userId, undefined, tx);
+        return path.startsWith("/v1/me/") ? { playlist: playlistJson(playlist), items } : playlistJson(playlist);
+      }));
     } catch (error) {
       return sendError(reply, error);
     }

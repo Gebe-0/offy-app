@@ -9,6 +9,12 @@ interface OverlaySettingsState extends OverlaySettings {
   setShortcut: (shortcut: string) => void;
   setAutoShowOnMinimize: (autoShowOnMinimize: boolean) => void;
   setAlwaysOnTop: (alwaysOnTop: boolean) => void;
+  /** the pixel mascot easter egg on the overlay's lyrics tray (off until switched on) */
+  mascot: boolean;
+  /** its switch shows in the overlay settings once found (five clicks on the overlay tab) */
+  mascotUnlocked: boolean;
+  setMascot: (mascot: boolean) => void;
+  unlockMascot: () => void;
 }
 
 const DEFAULT_SETTINGS: OverlaySettings = {
@@ -22,9 +28,9 @@ const DEFAULT_SETTINGS: OverlaySettings = {
 function notifyElectron(patch: Partial<OverlaySettings>) {
   if (
     typeof window !== "undefined" &&
-    window.offyElectron?.updateOverlaySettings
+    window.linerElectron?.updateOverlaySettings
   ) {
-    window.offyElectron.updateOverlaySettings(patch);
+    window.linerElectron.updateOverlaySettings(patch);
   }
 }
 
@@ -54,9 +60,14 @@ export const useOverlaySettingsStore = create<OverlaySettingsState>()(
         set({ alwaysOnTop });
         notifyElectron({ alwaysOnTop });
       },
+      // the overlay page gets it with the player state (useOverlaySync), not through electron
+      mascot: false,
+      mascotUnlocked: false,
+      setMascot: (mascot) => set({ mascot }),
+      unlockMascot: () => set({ mascotUnlocked: true }),
     }),
     {
-      name: "offy_overlay_settings_v1",
+      name: "liner_overlay_settings_v1",
       storage: createJSONStorage(() => localStorage),
       onRehydrateStorage: () => (state) => {
         if (state?.shortcut) {

@@ -1,4 +1,4 @@
-import Dialog from "@/shared/ui/Dialog";
+﻿import Dialog from "@/shared/ui/Dialog";
 import { DialogActions, DialogButton, DialogHeader } from "@/shared/ui";
 import { LinkLine } from "@mingcute/react";
 import { useTranslation } from "@/languages";
@@ -28,11 +28,10 @@ export default function UpdateModal() {
     >
       <div className="flex flex-col gap-[16px] px-[20px] pb-[20px]">
         <DialogHeader
-          title={t("updater.modal_title") || "New Update Available"}
+          title={t("updater.modal_title")}
           description={
             <>
-              {t("updater.modal_desc", { version: updateInfo.version }) ||
-                `A new version of OFFY (v${updateInfo.version}) is ready.`}{" "}
+              {t("updater.modal_desc", { version: updateInfo.version })}{" "}
               <a
                 href={changelogUrl}
                 target="_blank"
@@ -43,7 +42,7 @@ export default function UpdateModal() {
                 }}
                 className="inline-flex items-center gap-[3px] text-[#2383e2] hover:bg-[#2383e2]/10 dark:hover:bg-[#2383e2]/15 px-[5px] py-[1px] -mx-[3px] rounded-control font-[500] cursor-pointer align-baseline select-none transition-colors"
               >
-                <span>{t("updater.view_changelog") || "Changelog"}</span>
+                <span>{t("updater.view_changelog")}</span>
                 <LinkLine size={12} className="inline shrink-0 opacity-80" />
               </a>
             </>
@@ -52,10 +51,10 @@ export default function UpdateModal() {
 
         <DialogActions>
           <DialogButton onClick={skipUpdate}>
-            {t("updater.skip_button") || "Skip"}
+            {t("updater.skip_button")}
           </DialogButton>
           <DialogButton variant="primary" onClick={() => void startDownload()}>
-            {t("updater.update_button") || "Update"}
+            {t("updater.update_button")}
           </DialogButton>
         </DialogActions>
       </div>

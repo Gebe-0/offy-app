@@ -34,7 +34,7 @@ function periodInterval(period: LeaderboardPeriod): string {
 }
 
 export async function registerHistoryRoutes(app: FastifyInstance): Promise<void> {
-  app.post("/v1/me/playback/events", async (request, reply) => {
+  const recordPlaybackEvent = async (request: any, reply: any) => {
     try {
       const userId = requireUserId(request);
       checkRateLimit(`playback:${userId}`, 60);
@@ -72,7 +72,10 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
     } catch (error) {
       return sendError(reply, error);
     }
-  });
+  };
+
+  app.post("/v1/me/playback/events", recordPlaybackEvent);
+  app.post("/v1/me/history", recordPlaybackEvent);
 
   app.get("/v1/me/history", async (request, reply) => {
     try {
@@ -158,7 +161,7 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
     }
   });
 
-  app.get("/v1/explore/popular", async (request, reply) => {
+  const getPopularTracks = async (request: any, reply: any) => {
     try {
       checkRateLimit(`explore:popular:${request.ip}`, 30);
       const query = request.query as Record<string, unknown>;
@@ -222,9 +225,12 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
     } catch (error) {
       return sendError(reply, error);
     }
-  });
+  };
 
-  app.get("/v1/explore/popular/albums", async (request, reply) => {
+  app.get("/v1/explore/popular", getPopularTracks);
+  app.get("/v1/charts/tracks", getPopularTracks);
+
+  const getPopularAlbums = async (request: any, reply: any) => {
     try {
       const query = request.query as Record<string, unknown>;
       const window = asWindow(query.window);
@@ -298,9 +304,12 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
     } catch (error) {
       return sendError(reply, error);
     }
-  });
+  };
 
-  app.get("/v1/explore/most-saved", async (request, reply) => {
+  app.get("/v1/explore/popular/albums", getPopularAlbums);
+  app.get("/v1/charts/albums", getPopularAlbums);
+
+  const getMostSaved = async (request: any, reply: any) => {
     try {
       checkRateLimit(`explore:most-saved:${request.ip}`, 30);
       const query = request.query as Record<string, unknown>;
@@ -333,7 +342,9 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
     } catch (error) {
       return sendError(reply, error);
     }
-  });
+  };
+  app.get("/v1/explore/most-saved", getMostSaved);
+  app.get("/v1/charts/saved", getMostSaved);
 
   app.get("/v1/leaderboards/global", async (request, reply) => {
     try {

@@ -16,6 +16,7 @@ export function drawLine(
   type: LyricsTypography,
   dpr: number,
   now: number,
+  timed = true,
 ) {
   const { line } = layout;
   ctx.direction = line.rtl ? "rtl" : "ltr";
@@ -37,7 +38,7 @@ export function drawLine(
         dpr,
       },
       placed,
-      tokenHighlight(placed.token, line, timeMs, now),
+      timed ? tokenHighlight(placed.token, line, timeMs, now) : null,
     );
   }
   if (layout.subtitle.length === 0) return;

@@ -4,7 +4,7 @@ import type {
   TvProgressiveAudioStream,
 } from "@/shared/youtube";
 import type { ResolvedSoundCloudStream } from "@/shared/media/soundcloud";
-import type { OffyAudioStream } from "@/shared/media/offy/offyPlayback";
+import type { LinerAudioStream } from "@/shared/media/liner/linerPlayback";
 import type { Track } from "@/shared/types";
 
 export type PlaybackSource =
@@ -17,6 +17,10 @@ interface PlaybackStreamFormat {
   contentLength?: number;
   source?: PlaybackSource;
   standIn?: boolean;
+  clientName?: string;
+  tvAuth?: boolean;
+  itag?: number;
+  resolvedVideoId?: string;
 }
 
 export interface UrlPlaybackStream extends PlaybackStreamFormat {
@@ -26,7 +30,7 @@ export interface UrlPlaybackStream extends PlaybackStreamFormat {
   completed?: Promise<Blob>;
   needsFullSource?: () => boolean;
   release?: () => void;
-  fromOffy?: boolean;
+  fromLiner?: boolean;
 }
 
 export interface BufferedPlaybackStream extends PlaybackStreamFormat {
@@ -36,7 +40,7 @@ export interface BufferedPlaybackStream extends PlaybackStreamFormat {
   completed?: undefined;
   needsFullSource?: undefined;
   release?: undefined;
-  fromOffy?: undefined;
+  fromLiner?: undefined;
 }
 
 export type PlaybackStream = UrlPlaybackStream | BufferedPlaybackStream;
@@ -61,6 +65,9 @@ export function fromInnertubeStream(
     mimeType: direct.mimeType,
     codec: direct.codec,
     bitrate: direct.bitrate,
+    itag: direct.itag,
+    ...(direct.clientName ? { clientName: direct.clientName } : {}),
+    tvAuth: false,
     expiresAtMs: toTimestamp(direct.expiresAt),
     ...(direct.contentLength ? { contentLength: direct.contentLength } : {}),
   };
@@ -70,6 +77,8 @@ export function fromTvStream(stream: TvAudioStream): PlaybackStream {
   return {
     blob: stream.blob,
     source: "youtube-tv",
+    clientName: "TVHTML5",
+    tvAuth: true,
     mimeType: stream.mimeType,
     codec: stream.codec,
     bitrate: stream.bitrate,
@@ -84,6 +93,8 @@ export function fromTvProgressiveStream(
   return {
     url: stream.url,
     source: "youtube-tv",
+    clientName: "TVHTML5",
+    tvAuth: true,
     mimeType: stream.mimeType,
     codec: stream.codec,
     bitrate: stream.bitrate,
@@ -120,8 +131,8 @@ export function fromSoundCloudStream(
   };
 }
 
-export function fromOffyStream(
-  stream: OffyAudioStream,
+export function fromLinerStream(
+  stream: LinerAudioStream,
   track: PlayableTrack,
 ): PlaybackStream {
   const seconds = track.durationMs ? track.durationMs / 1000 : 0;
@@ -130,7 +141,7 @@ export function fromOffyStream(
     source: "r2",
     mimeType: stream.mimeType,
     codec: stream.codec ?? "opus",
-    fromOffy: true,
+    fromLiner: true,
     bitrate: seconds > 0 ? Math.round((stream.size * 8) / seconds) : 0,
     expiresAtMs: toTimestamp(stream.expiresAt),
     ...(stream.size ? { contentLength: stream.size } : {}),

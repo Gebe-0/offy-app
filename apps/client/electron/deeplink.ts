@@ -16,12 +16,14 @@ const DEEP_LINK_IDS: Record<string, RegExp> = {
   playlist: /^(?:[A-Za-z0-9_-]{8,64}|(?:sc[:_]|spotify:)[A-Za-z0-9:_-]{1,64})$/i,
   // youtube video ids (11 base64url chars) or SoundCloud catalog ids (sc:.../sc_...)
   track: /^(?:[A-Za-z0-9_-]{11}|sc[:_][A-Za-z0-9:_-]{1,64})$/i,
+  // Profile usernames (also accepts UUID-shaped profile references).
+  profile: /^(?:[A-Za-z0-9_]{3,30}|[A-Fa-f0-9]{8}(?:-[A-Fa-f0-9]{4}){3}-[A-Fa-f0-9]{12})(?![\s\S])/,
   // jam session 6-char code
   jam: /^[A-Za-z0-9]{6}$/,
 };
 
 export interface DeeplinkTarget {
-  type: "artist" | "album" | "playlist" | "track" | "jam";
+  type: "artist" | "album" | "playlist" | "track" | "profile" | "jam";
   id: string;
 }
 

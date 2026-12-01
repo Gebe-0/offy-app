@@ -10,8 +10,7 @@ vi.mock("react-router-dom", () => ({
 
 vi.mock("@/features/library/hooks", () => ({
   useIsTrackLiked: () => false,
-  useLikeTrack: () => ({ mutate: vi.fn() }),
-  useUnlikeTrack: () => ({ mutate: vi.fn() }),
+  useToggleTrackLike: () => vi.fn(),
 }));
 
 vi.mock("@/features/lyrics", async () => ({
@@ -83,7 +82,7 @@ describe("useTouchBarSync ipc volume", () => {
   let rafCalls: number;
 
   function mount(platform: string) {
-    window.offyElectron = {
+    window.linerElectron = {
       platform,
       touchbarUpdateState: (state: Record<string, unknown>) => {
         sent.push(state);
@@ -148,7 +147,7 @@ describe("useTouchBarSync ipc volume", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
-    delete window.offyElectron;
+    delete window.linerElectron;
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });

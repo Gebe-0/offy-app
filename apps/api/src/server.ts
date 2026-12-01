@@ -3,6 +3,8 @@ import cors from "@fastify/cors";
 import { env } from "./env.js";
 import { sql } from "./db.js";
 import { registerAuthRoutes } from "./routes/auth.js";
+import { registerOAuthRoutes } from "./routes/oauth.js";
+import { registerProfileRoutes } from "./routes/profiles.js";
 import { registerCatalogRoutes } from "./routes/catalog.js";
 import { registerLibraryRoutes } from "./routes/library.js";
 import { registerPlaylistRoutes } from "./routes/playlists.js";
@@ -15,6 +17,7 @@ import { registerJamRoutes } from "./routes/jam.js";
 import { registerDocsRoutes } from "./routes/docs.js";
 import { registerShareRoutes, renderNotFoundHtml, renderShareHtml } from "./routes/share.js";
 import { registerFriendsRoutes } from "./routes/friends.js";
+import { registerNotificationRoutes } from "./routes/notifications.js";
 import { sendError } from "./http.js";
 
 function isTrustedProxyAddress(address: string): boolean {
@@ -106,6 +109,7 @@ function isVersionOlder(current: string, min: string): boolean {
 
 app.addHook("onRequest", async (request, reply) => {
   if (!MIN_CLIENT_VERSION || !request.url.startsWith("/v1/")) return;
+  if (/^\/v1\/auth\/oauth\/[^/]+\/callback(?:\?|$)/.test(request.url) || /^\/v1\/jam\/[^/]+\/events(?:\?|$)/.test(request.url)) return;
   const clientVer = String(request.headers["x-client-version"] ?? "").trim();
   if (!clientVer || isVersionOlder(clientVer, MIN_CLIENT_VERSION)) {
     const msg = "Baixe a nova versão no GitHub e tente novamente.";
@@ -166,7 +170,10 @@ await app.register(registerCatalogRoutes);
 await app.register(registerLibraryRoutes);
 await app.register(registerPlaylistRoutes);
 await app.register(registerUserRoutes);
+await app.register(registerOAuthRoutes);
+await app.register(registerProfileRoutes);
 await app.register(registerFriendsRoutes);
+await app.register(registerNotificationRoutes);
 await app.register(registerHistoryRoutes);
 await app.register(registerLyricsRoutes);
 await app.register(registerRecommendationRoutes);

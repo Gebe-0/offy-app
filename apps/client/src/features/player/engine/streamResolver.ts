@@ -7,14 +7,10 @@ import {
   toVideoId,
 } from "@/shared/youtube";
 import {
-  isOfflineMode,
-  OFFLINE_UNAVAILABLE_MESSAGE,
-} from "@/features/connectivity/store/offlineModeStore";
-import {
   resolveSoundCloudStream,
   toSoundCloudTrackId,
 } from "@/shared/media/soundcloud";
-import { resolveOffyStream } from "@/shared/media/offy/offyPlayback";
+import { resolveLinerStream } from "@/shared/media/liner/linerPlayback";
 import { isLocalTrackId, localTrackAudioUrl } from "@/shared/media/local";
 import { savedAudioUrl, savedTrackRecord } from "@/shared/media/saved";
 import { isAbortError } from "@/shared/utils/abort";
@@ -22,7 +18,7 @@ import { log } from "@/shared/utils/logger";
 import { rememberStreamOrigin } from "./nowPlayingLog";
 import {
   fromInnertubeStream,
-  fromOffyStream,
+  fromLinerStream,
   fromSoundCloudStream,
   fromTvProgressiveStream,
   fromTvStream,
@@ -61,6 +57,7 @@ async function resolveYoutubeAudio(
   progressive: boolean,
   signal?: AbortSignal,
 ): Promise<PlaybackStream> {
+  let accountFailure: string | null = null;
   if (
     isYoutubeSignedIn() &&
     prefersAccountPlayback() &&
@@ -68,16 +65,26 @@ async function resolveYoutubeAudio(
   ) {
     try {
       const stream = await resolveTvAudio(videoId, progressive, signal);
+      stream.resolvedVideoId = videoId;
       log("cyan", "playback", `resolved youtube tv audio for ${videoId}`);
       return stream;
     } catch (error) {
       if (isAbortError(error, signal)) throw error;
+      accountFailure = error instanceof Error ? error.message : String(error);
       log("yellow", "playback", `youtube tv playback failed: ${String(error)}`);
     }
   }
-  return fromInnertubeStream(
-    await resolveDirectAudioStream(videoId, { signal }),
-  );
+  try {
+    const stream = fromInnertubeStream(
+      await resolveDirectAudioStream(videoId, { signal }),
+    );
+    stream.resolvedVideoId = videoId;
+    return stream;
+  } catch (error) {
+    if (accountFailure && error instanceof Error)
+      error.message = `${error.message} Signed-in TV: ${accountFailure}`;
+    throw error;
+  }
 }
 
 async function resolveYoutubeStandIn(
@@ -138,10 +145,12 @@ async function resolveYoutubeTrack(
       `album row ${rowVideoId} is a ${track.audioVariant}, playing the song ${songId}`,
     );
   const videoId = songId ?? rowVideoId;
-  const liner = await resolveOffyStream(videoId, signal);
+  const liner = await resolveLinerStream(videoId, signal);
   if (liner) {
-    log("cyan", "playback", `resolved offy audio (r2) for "${track.title}"`);
-    return fromOffyStream(liner, track);
+    log("cyan", "playback", `resolved liner audio (r2) for "${track.title}"`);
+    const stream = fromLinerStream(liner, track);
+    stream.resolvedVideoId = videoId;
+    return stream;
   }
   return resolveYoutubeAudio(videoId, progressive, signal);
 }
@@ -180,7 +189,6 @@ async function resolveStream(
       codec: "local",
       bitrate: 0,
     };
-  if (isOfflineMode()) throw new Error(OFFLINE_UNAVAILABLE_MESSAGE);
   const resolve = (bounded: AbortSignal | undefined) => {
     if (toSoundCloudTrackId(track.id))
       return resolveSoundCloud(track, progressive, bounded);

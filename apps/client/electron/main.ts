@@ -10,7 +10,7 @@ import {
   nativeImage,
   powerSaveBlocker,
 } from "electron";
-import type { Display, Rectangle } from "electron";
+import type { Display, IpcMainInvokeEvent, Rectangle } from "electron";
 import { autoUpdater } from "electron-updater";
 import { verifyReleaseInstaller } from "./release-verify.js";
 import path from "node:path";
@@ -86,6 +86,7 @@ import {
 } from "./netsim/install.js";
 import { registerLocalTrackScheme } from "./local-tracks/protocol.js";
 import { attachZoomControls } from "./zoom.js";
+import { handleTrusted } from "./ipc-guard.js";
 import {
   YOUTUBE_REQUEST_URLS,
   youtubeOriginFor,
@@ -211,6 +212,7 @@ const shutdown = createShutdown({
       spawnedChildren.clear();
     },
     () => {
+      if (mainWindow && !mainWindow.isDestroyed()) persistWindowBounds(mainWindow);
       // destroy() skips close handlers, so a hidden or stuck window cannot veto the quit
       for (const win of BrowserWindow.getAllWindows()) {
         if (!win.isDestroyed()) win.destroy();
@@ -250,14 +252,81 @@ const DEFAULT_WINDOW_HEIGHT = 780;
 const MIN_WINDOW_WIDTH = 1100;
 const MIN_WINDOW_HEIGHT = 705;
 
+type WindowBoundsPreference = { enabled: boolean; bounds?: Rectangle };
+
+let windowBoundsPreference: WindowBoundsPreference | undefined;
+
+function windowBoundsPath() {
+  return path.join(app.getPath("userData"), "window-bounds.json");
+}
+
+function getWindowBoundsPreference(): WindowBoundsPreference {
+  if (windowBoundsPreference) return windowBoundsPreference;
+  try {
+    const saved = JSON.parse(fs.readFileSync(windowBoundsPath(), "utf8"));
+    if (saved?.enabled === true) {
+      const bounds = saved.bounds;
+      const valid = bounds &&
+        [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isSafeInteger) &&
+        bounds.width > 0 && bounds.height > 0;
+      return (windowBoundsPreference = valid ? { enabled: true, bounds } : { enabled: true });
+    }
+  } catch {
+    // Missing or unreadable state falls back to the default window geometry.
+  }
+  return (windowBoundsPreference = { enabled: false });
+}
+
+function saveWindowBoundsPreference(enabled: boolean, win: BrowserWindow) {
+  const next = enabled ? { enabled, bounds: win.getNormalBounds() } : { enabled };
+  const target = windowBoundsPath();
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(`${target}.tmp`, JSON.stringify(next));
+  fs.renameSync(`${target}.tmp`, target);
+  windowBoundsPreference = next;
+}
+
+function persistWindowBounds(win: BrowserWindow) {
+  if (!getWindowBoundsPreference().enabled) return;
+  try {
+    saveWindowBoundsPreference(true, win);
+  } catch (error) {
+    console.warn("Could not save window bounds", error);
+  }
+}
+
+function isMainWindowFrame(event: IpcMainInvokeEvent): boolean {
+  const win = mainWindow;
+  return Boolean(win && !win.isDestroyed() && event.sender === win.webContents &&
+    event.senderFrame === win.webContents.mainFrame);
+}
+
 function createWindow() {
+  const saved = getWindowBoundsPreference().bounds;
+  const area = saved && screen.getDisplayMatching(saved).workArea;
+  const min = area && minimumSizeFor(
+    { width: MIN_WINDOW_WIDTH, height: MIN_WINDOW_HEIGHT },
+    area,
+  );
+  let bounds: Rectangle | undefined;
+  if (saved && area && min) {
+    const width = Math.min(area.width, Math.max(min.width, saved.width));
+    const height = Math.min(area.height, Math.max(min.height, saved.height));
+    bounds = {
+      width,
+      height,
+      x: Math.max(area.x, Math.min(saved.x, area.x + area.width - width)),
+      y: Math.max(area.y, Math.min(saved.y, area.y + area.height - height)),
+    };
+  }
   mainWindow = new BrowserWindow({
     title: "OFFY",
     icon: path.join(process.env.VITE_PUBLIC!, "icon.png"),
     width: DEFAULT_WINDOW_WIDTH,
     height: DEFAULT_WINDOW_HEIGHT,
-    minWidth: MIN_WINDOW_WIDTH,
-    minHeight: MIN_WINDOW_HEIGHT,
+    ...(bounds || {}),
+    minWidth: min ? min.width : MIN_WINDOW_WIDTH,
+    minHeight: min ? min.height : MIN_WINDOW_HEIGHT,
     frame: false,
     transparent: true,
     backgroundColor: "#00000000",
@@ -273,6 +342,9 @@ function createWindow() {
       webSecurity: true,
     },
   });
+
+  const win = mainWindow;
+  win.on("close", () => persistWindowBounds(win));
 
   // sync window state changes to renderer
   const broadcastWindowState = () => {
@@ -589,7 +661,7 @@ if (!gotTheLock) {
     }
     const savedTracks = createSavedTrackLibrary();
     setupLocalTracks(savedTracks);
-    setupSavedTracks(savedTracks);
+    setupSavedTracks(savedTracks, isMainWindowFrame);
     installNetSimulation(session.defaultSession);
     setupNetProbe();
     touchBarManager = new TouchBarManager(
@@ -724,6 +796,23 @@ if (!gotTheLock) {
       if (!mainWindow || mainWindow.isDestroyed()) return false;
       return isWindowFullScreen || mainWindow.isFullScreen();
     });
+
+    handleTrusted(
+      "window:get-remember-bounds",
+      () => getWindowBoundsPreference().enabled,
+      isMainWindowFrame,
+    );
+    handleTrusted(
+      "window:set-remember-bounds",
+      (_event, enabled: unknown) => {
+        if (!mainWindow || typeof enabled !== "boolean") {
+          throw new Error("Invalid window bounds preference request");
+        }
+        saveWindowBoundsPreference(enabled, mainWindow);
+        return enabled;
+      },
+      isMainWindowFrame,
+    );
 
     ipcMain.handle("app:get-version", () => {
       return app.getVersion();

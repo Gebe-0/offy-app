@@ -35,7 +35,12 @@ async function createSession(visitorData: string): Promise<WebRemixSession> {
     user_agent: navigator.userAgent,
     generate_session_locally: true,
     retrieve_player: true,
-    fetch: (input, init) => fetch(input, init),
+    // youtubei.js sends every request with credentials: "include", but the app opens youtube's
+    // cors with a wildcard origin (electron/cors.ts), which the browser refuses for a credentialed
+    // call: the player request failed its preflight ("Failed to fetch") and every track that only
+    // WEB_REMIX can play did not play. The session is anonymous (visitor data and a po token, no
+    // cookies), so nothing needs the credentials
+    fetch: (input, init) => fetch(input, { ...init, credentials: "omit" }),
   });
   return { visitorData, innertube };
 }
@@ -71,9 +76,9 @@ async function mintContentPoToken(videoId: string): Promise<string> {
   const mint =
     typeof window === "undefined"
       ? undefined
-      : window.offyElectron?.mintPoToken;
+      : window.linerElectron?.mintPoToken;
   if (!mint)
-    throw new InnertubeError("PO tokens need a newer OFFY app version.", 501);
+    throw new InnertubeError("PO tokens need a newer version of OFFY.", 501);
   return mint(videoId);
 }
 

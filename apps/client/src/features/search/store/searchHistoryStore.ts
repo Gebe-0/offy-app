@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { debouncedStorage } from "@/shared/utils/storage";
 
 export type SearchHistoryItemType =
-  "track" | "artist" | "album" | "playlist" | "query";
+  "track" | "artist" | "album" | "playlist" | "profile" | "query";
 
 export interface SearchHistoryItem {
   id: string;
@@ -25,7 +25,7 @@ export interface SearchHistoryState {
   clearHistory: () => void;
 }
 
-const SEARCH_HISTORY_STORAGE_KEY = "offy_search_history";
+const SEARCH_HISTORY_STORAGE_KEY = "liner_search_history";
 const MAX_HISTORY_ITEMS = 30;
 
 export const useSearchHistoryStore = create<SearchHistoryState>()(

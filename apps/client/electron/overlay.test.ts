@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const electron = vi.hoisted(() => {
@@ -133,6 +134,7 @@ describe("OverlayManager", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -213,6 +215,42 @@ describe("OverlayManager", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     manager.showOverlay();
     expect(overlays().filter((w) => !w.isDestroyed())).toHaveLength(1);
+  });
+
+  it("allows only the loaded bundle as a local navigation target", () => {
+    vi.stubEnv("VITE_DEV_SERVER_URL", undefined);
+    const { manager, overlays } = setup();
+    const index = "/bundles/v42/dist/index.html";
+    manager.setIndexPathResolver(() => index);
+    manager.showOverlay();
+    const contents = overlays()[0].webContents;
+    const allow = vi.fn();
+    const block = vi.fn();
+    contents.emit("will-frame-navigate", {
+      url: `${pathToFileURL(index).href}#/overlay`, preventDefault: allow,
+    });
+    contents.emit("will-redirect", {
+      url: pathToFileURL("/bundles/v42/dist/other.html").href, preventDefault: block,
+    });
+    expect(allow).not.toHaveBeenCalled();
+    expect(block).toHaveBeenCalledOnce();
+  });
+
+  it("allows only the configured development origin", () => {
+    vi.stubEnv("VITE_DEV_SERVER_URL", "http://localhost:5173");
+    const { manager, overlays } = setup();
+    manager.showOverlay();
+    const contents = overlays()[0].webContents;
+    const allowed = vi.fn();
+    const blocked = vi.fn();
+    contents.emit("will-frame-navigate", {
+      url: "http://localhost:5173/#/overlay", preventDefault: allowed,
+    });
+    contents.emit("will-frame-navigate", {
+      url: "http://localhost:5174/#/overlay", preventDefault: blocked,
+    });
+    expect(allowed).not.toHaveBeenCalled();
+    expect(blocked).toHaveBeenCalledOnce();
   });
 
   it("loads the same ui bundle as the main window", async () => {

@@ -10,7 +10,7 @@ const COVERS_BASE =
   (import.meta.env.VITE_COVERS_PROXY_URL as string | undefined)?.replace(
     /\/+$/,
     "",
-  ) || "";
+  ) || "https://covers.tryliner.fun";
 
 const CHECK_TIMEOUT_MS = 8000;
 
@@ -119,7 +119,7 @@ export async function runAllChecks(): Promise<DiagnosticsResult> {
       clearTimeout(timer);
     }
   };
-  if (typeof window !== "undefined" && window.offyElectron?.diagnoseNetwork) {
+  if (typeof window !== "undefined" && window.linerElectron?.diagnoseNetwork) {
     checks.push({ id: "covers", status: "ok" });
   } else {
     checks.push(await ping("covers", COVERS_BASE));
@@ -131,7 +131,7 @@ export async function runAllChecks(): Promise<DiagnosticsResult> {
   try {
     const bridge =
       typeof window !== "undefined"
-        ? window.offyElectron?.diagnoseNetwork
+        ? window.linerElectron?.diagnoseNetwork
         : undefined;
     if (bridge) {
       main = await bridge(hosts);

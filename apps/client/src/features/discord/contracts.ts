@@ -8,6 +8,8 @@ export interface DiscordRpcSettings {
   showArtistSmallImage: boolean;
   showTime: boolean;
   showPaused: boolean;
+  showButton: boolean;
+  showDownloadButton: boolean;
 }
 
 export interface DiscordRpcTrackInfo {
@@ -35,6 +37,8 @@ export const DEFAULT_DISCORD_SETTINGS: DiscordRpcSettings = {
   showArtistSmallImage: true,
   showTime: true,
   showPaused: true,
+  showButton: true,
+  showDownloadButton: true,
 };
 
 export interface DiscordConnectionStatus {

@@ -2,16 +2,24 @@ import { usePlayerStore } from "../store/playerStore";
 import { ApiError } from "@/shared/api";
 import { log } from "@/shared/utils/logger";
 import { telemetry } from "@/shared/telemetry";
-import { offyDb, audioCache } from "@/shared/storage";
+import { linerDb, audioCache } from "@/shared/storage";
 import { isStandaloneAudioFile } from "@/shared/storage/audioFormat";
 import type { Track } from "@/shared/types";
-import { markOffyStreamFailed } from "@/shared/media/offy/offyPlayback";
+import { markLinerStreamFailed } from "@/shared/media/liner/linerPlayback";
 import { isLocalTrackId } from "@/shared/media/local";
 import { isSavedTrack } from "@/shared/media/saved";
 import { pitchShifter } from "./pitchShifter";
 import { FLAT_EQ, isEqActive } from "./equalizer";
+import {
+  applyAudioSink,
+  evaluateOutputChange,
+  listAudioOutputDevices,
+  SYSTEM_DEFAULT_DEVICE_ID,
+  type AudioOutputSnapshot,
+} from "./audioOutput";
 import { resolvePlaybackStream, type PlaybackStream } from "./streamResolver";
-import { logNowPlaying } from "./nowPlayingLog";
+import { logNowPlaying, getStreamOrigin } from "./nowPlayingLog";
+import type { PlaybackSource } from "./playbackStream";
 import {
   downloadAudioBytes,
   isBotCheckError,
@@ -19,7 +27,47 @@ import {
   isYoutubeSignedIn,
   prefersSignInPrompt,
   requestYoutubeSignIn,
+  toVideoId,
 } from "@/shared/youtube";
+
+export interface PlayerNerdStats {
+  trackId: string | null;
+  videoId: string | null;
+  source: PlaybackSource | "cache" | null;
+  clientName: string | null;
+  tvAuth: boolean;
+  youtubeSignedIn: boolean;
+  standIn: boolean;
+  fromCache: boolean;
+  cacheBytes: number | null;
+  mimeType: string | null;
+  codec: string | null;
+  bitrate: number | null;
+  itag: number | null;
+  contentLength: number | null;
+  requestedAtMs: number | null;
+  ttfbMs: number;
+  expiresAtMs: number | null;
+  recoveryAttempts: number;
+  currentTimeSec: number;
+  durationSec: number;
+  readyState: number;
+  networkState: number;
+  bufferedStartSec: number;
+  bufferedEndSec: number;
+  bufferAheadSec: number;
+  volume: number;
+  audioBoostEnabled: boolean;
+  playbackRate: number;
+  pitchSemitones: number;
+  isPitchLinked: boolean;
+  isEqEnabled: boolean;
+  isReverbEnabled: boolean;
+  audioOutputDeviceId: string;
+  audioContextState: AudioContextState | "bypass";
+  audioContextSampleRate: number | null;
+  isBlobUrl: boolean;
+}
 
 // error recovery tuning (see the audio "error" handler)
 const RECOVERY_HOLD_MS = 3000;
@@ -43,7 +91,7 @@ export class PlayerRuntime {
   // currentTrackId for a moment.
   private attachedTrackId: string | null = null;
   // the attached source is a presigned r2 url (not a blob, not youtube)
-  private attachedFromOffy = false;
+  private attachedFromLiner = false;
   private preloadingTrackId: string | null = null;
   private preloadingPromise: Promise<void> | null = null;
   private preloadAbortController: AbortController | null = null;
@@ -58,19 +106,35 @@ export class PlayerRuntime {
   // loaded / cached track fires waiting -> playing within milliseconds, and flipping
   // the status for that re-animated the play / pause button on every seek
   private waitingTimer: ReturnType<typeof setTimeout> | null = null;
-  private isCrossfading = false;
-  public getNextTrack?: () => Track | null;
+  private lastOutputSnapshot: AudioOutputSnapshot | null = null;
+  private deviceChangeTimer: ReturnType<typeof setTimeout> | null = null;
+  private streamMeta: {
+    trackId: string;
+    videoId: string | null;
+    source: PlaybackSource | "cache";
+    clientName: string | null;
+    tvAuth: boolean;
+    standIn: boolean;
+    fromCache: boolean;
+    cacheBytes: number | null;
+    mimeType: string | null;
+    codec: string | null;
+    bitrate: number | null;
+    itag: number | null;
+    contentLength: number | null;
+    requestedAtMs: number;
+  } | null = null;
   public onEnded?: () => void;
   public onError?: (info: { trackId: string; message: string }) => void;
 
   constructor() {
     const win = typeof window !== "undefined" ? (window as any) : null;
-    let audio = (win?.__offy_audio ||
+    let audio = (win?.__liner_audio ||
       (typeof document !== "undefined" &&
-        document.getElementById("offy-audio"))) as HTMLAudioElement | null;
+        document.getElementById("liner-audio"))) as HTMLAudioElement | null;
     if (!audio) {
       audio = new Audio();
-      audio.id = "offy-audio";
+      audio.id = "liner-audio";
       audio.crossOrigin = "anonymous";
       audio.preload = "auto";
       if (typeof document !== "undefined") {
@@ -78,31 +142,32 @@ export class PlayerRuntime {
       }
     }
     if (win) {
-      win.__offy_audio = audio;
+      win.__liner_audio = audio;
     }
     this.audio = audio;
     this.setupAudioListeners(this.audio);
 
     const initialVolume = usePlayerStore.getState().volume;
-    this.audio.volume = Math.min(1, Math.max(0, initialVolume));
+    this.audio.volume = Math.min(1, initialVolume);
     this.applyPlaybackRateAndPitch();
+    void this.applyOutputDevice(usePlayerStore.getState().audioOutputDeviceId);
     log("cyan", "boot", `volume ${initialVolume}`);
 
     usePlayerStore.subscribe((state, prevState) => {
       if (state.status !== prevState.status) {
         this.syncMediaSessionState(state.status);
       }
-      if (
-        state.volume !== prevState.volume ||
-        state.audioBoostEnabled !== prevState.audioBoostEnabled
-      ) {
+      if (state.volume !== prevState.volume) {
         this.cancelFade();
         if (!this.audio.paused) {
-          this.audio.volume = Math.min(1, Math.max(0, state.volume));
+          this.audio.volume = Math.min(1, state.volume);
         }
-        this.applyPlaybackRateAndPitch();
+      }
+      if (state.audioOutputDeviceId !== prevState.audioOutputDeviceId) {
+        void this.applyOutputDevice(state.audioOutputDeviceId);
       }
       if (
+        state.volume !== prevState.volume ||
         state.playbackRate !== prevState.playbackRate ||
         state.isPitchLinked !== prevState.isPitchLinked ||
         state.pitchSemitones !== prevState.pitchSemitones ||
@@ -122,17 +187,47 @@ export class PlayerRuntime {
     log("green", "boot", "player runtime initialized");
   }
 
+  private async applyOutputDevice(deviceId: string) {
+    const target = deviceId || SYSTEM_DEFAULT_DEVICE_ID;
+    pitchShifter.setPreferredSinkId(target);
+    const result = await applyAudioSink(
+      this.audio,
+      pitchShifter.getContext(),
+      target,
+    );
+    if (
+      result.fellBackToDefault &&
+      usePlayerStore.getState().audioOutputDeviceId !== SYSTEM_DEFAULT_DEVICE_ID
+    ) {
+      usePlayerStore
+        .getState()
+        .setAudioOutputDeviceId(SYSTEM_DEFAULT_DEVICE_ID);
+    }
+  }
+
   private setupDeviceChangeListener() {
     if (typeof navigator === "undefined" || !navigator.mediaDevices) return;
 
-    let initial = true;
-    const onDeviceChange = () => {
-      if (initial) {
-        initial = false;
-        return;
+    const handleChange = async () => {
+      const next = await listAudioOutputDevices();
+      const selected = usePlayerStore.getState().audioOutputDeviceId;
+      const { shouldPause, fallbackToDefault } = evaluateOutputChange(
+        this.lastOutputSnapshot,
+        next,
+        selected,
+      );
+      this.lastOutputSnapshot = next;
+
+      if (fallbackToDefault) {
+        usePlayerStore
+          .getState()
+          .setAudioOutputDeviceId(SYSTEM_DEFAULT_DEVICE_ID);
+        await this.applyOutputDevice(SYSTEM_DEFAULT_DEVICE_ID);
       }
-      if (!usePlayerStore.getState().pauseOnDeviceChange) return;
+
       if (
+        shouldPause &&
+        usePlayerStore.getState().pauseOnDeviceChange &&
         !this.audio.paused &&
         usePlayerStore.getState().status === "playing"
       ) {
@@ -140,10 +235,20 @@ export class PlayerRuntime {
       }
     };
 
+    const onDeviceChange = () => {
+      if (this.deviceChangeTimer) {
+        clearTimeout(this.deviceChangeTimer);
+      }
+      this.deviceChangeTimer = setTimeout(() => {
+        this.deviceChangeTimer = null;
+        void handleChange();
+      }, 150);
+    };
+
     try {
       navigator.mediaDevices.addEventListener("devicechange", onDeviceChange);
-      void navigator.mediaDevices.enumerateDevices().then(() => {
-        initial = false;
+      void listAudioOutputDevices().then((snapshot) => {
+        this.lastOutputSnapshot = snapshot;
       });
     } catch {
       // ignore unsupported environments
@@ -281,29 +386,6 @@ export class PlayerRuntime {
         this.recoveryHoldUntilMs = null;
         this.recoveryAttempts = 0;
       }
-
-      // Crossfade transition when approaching the end of track
-      const crossfadeDuration = usePlayerStore.getState().crossfadeDuration;
-      if (
-        crossfadeDuration > 0 &&
-        !this.isCrossfading &&
-        audioEl.duration > 0 &&
-        audioEl.duration > crossfadeDuration &&
-        audioEl.currentTime >= audioEl.duration - crossfadeDuration &&
-        audioEl.currentTime > 2
-      ) {
-        const nextTrack = this.getNextTrack?.();
-        if (nextTrack) {
-          this.isCrossfading = true;
-          log("cyan", "audio", `fading out ending track (${crossfadeDuration}s crossfade)`);
-          this.fadeVolume(0, crossfadeDuration * 1000, () => {
-            this.isCrossfading = false;
-            this.onEnded?.();
-            const state = usePlayerStore.getState();
-            state.dispatch({ type: "SKIP_NEXT", isAutoEnd: true });
-          });
-        }
-      }
     });
 
     audioEl.addEventListener("durationchange", () => {
@@ -360,10 +442,6 @@ export class PlayerRuntime {
       if (this.isResetting || audioEl !== this.audio) return;
       if (!this.currentTrackId) return;
       if (this.attachedTrackId !== this.currentTrackId) return;
-      if (this.isCrossfading) {
-        this.isCrossfading = false;
-        return;
-      }
 
       // Ensure the track truly finished playing (not an empty media load or teardown artefact)
       const duration = audioEl.duration;
@@ -451,15 +529,15 @@ export class PlayerRuntime {
         });
       }
 
-      if (this.attachedFromOffy) {
-        this.attachedFromOffy = false;
-        markOffyStreamFailed(`media error ${code}`);
+      if (this.attachedFromLiner) {
+        this.attachedFromLiner = false;
+        markLinerStreamFailed(`media error ${code}`);
       }
 
       if (this.activeBlobUrl) {
         URL.revokeObjectURL(this.activeBlobUrl);
         this.activeBlobUrl = null;
-        void offyDb.deleteAudio(this.currentTrackId);
+        void linerDb.deleteAudio(this.currentTrackId);
         audioCache.deleteAudio(this.currentTrackId);
       }
 
@@ -537,15 +615,12 @@ export class PlayerRuntime {
       const reverbLevel = store.reverbLevel ?? 0.35;
       const isEqEnabled = store.isEqEnabled ?? false;
       const eqGains = store.eqGains ?? FLAT_EQ;
-      const boostGain =
-        store.audioBoostEnabled && store.volume > 1
-          ? Math.min(2, store.volume)
-          : 1;
+      const boostGain = store.audioBoostEnabled ? Math.max(1, store.volume) : 1;
       const needsEffects =
+        boostGain > 1 ||
         isReverbEnabled ||
         isEqActive(isEqEnabled, eqGains) ||
-        (!isPitchLinked && Math.abs(pitchSemitones) >= 0.05) ||
-        boostGain > 1.001;
+        (!isPitchLinked && Math.abs(pitchSemitones) >= 0.05);
       if (!needsEffects && !pitchShifter.isAttached()) return;
       pitchShifter.attach(this.audio);
       pitchShifter.update({
@@ -632,7 +707,7 @@ export class PlayerRuntime {
     if (this.activeBlobUrl) URL.revokeObjectURL(this.activeBlobUrl);
     this.activeBlobUrl = url;
     this.audio.src = url;
-    this.attachedFromOffy = false;
+    this.attachedFromLiner = false;
     this.applyPlaybackRateAndPitch();
     const settle = () => {
       this.isResetting = false;
@@ -671,7 +746,7 @@ export class PlayerRuntime {
 
   // between tracks: silence the old source but keep it attached until the next one
   // is ready. Emptying the element here made Chromium drop the system media session
-  // during every skip, so Windows controls / FluentFlyout lost OFFY after a track change.
+  // during every skip, so Windows controls / FluentFlyout lost Liner after a track change.
   private pauseForTransition() {
     this.isResetting = true;
     this.currentSessionExpiresAt = null;
@@ -689,7 +764,7 @@ export class PlayerRuntime {
     this.audio.src = url;
     this.activeBlobUrl = isBlob ? url : null;
     this.attachedTrackId = trackId;
-    this.attachedFromOffy = false;
+    this.attachedFromLiner = false;
     if (previousBlob && previousBlob !== url) URL.revokeObjectURL(previousBlob);
   }
 
@@ -713,7 +788,7 @@ export class PlayerRuntime {
     if (this.currentTrackId === track.id) return;
     if (this.preloadingTrackId === track.id) return;
 
-    const cached = await offyDb.getAudio(track.id);
+    const cached = await linerDb.getAudio(track.id);
     if (cached) return;
 
     this.preloadAbortController?.abort();
@@ -738,7 +813,7 @@ export class PlayerRuntime {
           ))
         )
           return;
-        await offyDb.putTrack(track);
+        await linerDb.putTrack(track);
         log(
           "green",
           "preload",
@@ -798,7 +873,6 @@ export class PlayerRuntime {
     bypassCache: boolean = false,
   ) {
     this.cancelFade();
-    this.isCrossfading = false;
     this.pendingStartPositionMs = startPositionMs;
     const epoch = ++this.loadEpoch;
 
@@ -841,7 +915,7 @@ export class PlayerRuntime {
       const cachedAudio =
         bypassCache || isSavedTrack(track.id)
           ? null
-          : await offyDb.getAudio(track.id);
+          : await linerDb.getAudio(track.id);
       if (epoch !== this.loadEpoch || controller.signal.aborted) {
         return;
       }
@@ -853,13 +927,31 @@ export class PlayerRuntime {
           cachedAudio!.blob.type.startsWith("audio/"));
 
       if (cachedAudio && !isValidCachedBlob) {
-        void offyDb.deleteAudio(track.id);
+        void linerDb.deleteAudio(track.id);
         audioCache.deleteAudio(track.id);
       }
 
       if (cachedAudio && isValidCachedBlob) {
+        const origin = getStreamOrigin(track.id);
+        this.ttfbMs = Math.round(performance.now() - this.loadStartTime);
+        this.streamMeta = {
+          trackId: track.id,
+          videoId: origin?.resolvedVideoId ?? toVideoId(track.id),
+          source: origin?.source ?? "cache",
+          clientName: origin?.clientName ?? null,
+          tvAuth: origin?.tvAuth ?? false,
+          standIn: origin?.standIn ?? false,
+          fromCache: true,
+          cacheBytes: cachedAudio.byteSize ?? cachedAudio.blob.size,
+          mimeType: origin?.mimeType ?? (cachedAudio.blob.type || null),
+          codec: origin?.codec ?? null,
+          bitrate: origin?.bitrate ?? null,
+          itag: origin?.itag ?? null,
+          contentLength: cachedAudio.byteSize ?? cachedAudio.blob.size,
+          requestedAtMs: origin?.requestedAtMs ?? Date.now(),
+        };
         this.currentSessionExpiresAt = null;
-        void offyDb.putTrack(track);
+        void linerDb.putTrack(track);
         const blobUrl = URL.createObjectURL(cachedAudio.blob);
         this.attachSource(blobUrl, true, track.id);
         this.audio.volume = 0;
@@ -903,14 +995,13 @@ export class PlayerRuntime {
 
         if (epoch === this.loadEpoch) {
           usePlayerStore.getState().setStatus("playing");
-          const crossfadeDuration = usePlayerStore.getState().crossfadeDuration;
-          const fadeInMs = crossfadeDuration > 0 ? Math.min(crossfadeDuration * 1000, 3000) : 180;
-          this.fadeVolume(usePlayerStore.getState().volume, fadeInMs);
+          this.fadeVolume(usePlayerStore.getState().volume, 180);
         }
         logNowPlaying(track, true, audioStartLatencyMs);
         return;
       }
 
+      const streamRequestedAtMs = Date.now();
       const stream = await resolvePlaybackStream(track, controller.signal, {
         progressive: true,
       });
@@ -928,12 +1019,28 @@ export class PlayerRuntime {
 
       const streamCodec = stream.codec;
       const streamBitrate = stream.bitrate;
+      this.streamMeta = {
+        trackId: track.id,
+        videoId: stream.resolvedVideoId ?? toVideoId(track.id),
+        source: stream.source ?? "youtube",
+        clientName: stream.clientName ?? null,
+        tvAuth: Boolean(stream.tvAuth),
+        standIn: Boolean(stream.standIn),
+        fromCache: false,
+        cacheBytes: null,
+        mimeType: stream.mimeType || null,
+        codec: stream.codec || null,
+        bitrate: stream.bitrate || null,
+        itag: stream.itag ?? null,
+        contentLength: stream.contentLength ?? stream.blob?.size ?? null,
+        requestedAtMs: streamRequestedAtMs,
+      };
       this.currentSessionExpiresAt = stream.expiresAtMs;
       log("cyan", "playback", `resolved stream for ${track.title}`);
       this.releaseStream();
       const url = stream.blob ? URL.createObjectURL(stream.blob) : stream.url;
       this.attachSource(url, Boolean(stream.blob), track.id);
-      this.attachedFromOffy = Boolean(stream.fromOffy);
+      this.attachedFromLiner = Boolean(stream.fromLiner);
       this.releaseActiveStream = stream.release ?? null;
       this.watchFullSource(track.id, stream);
       this.audio.volume = 0;
@@ -977,9 +1084,7 @@ export class PlayerRuntime {
 
       if (epoch === this.loadEpoch) {
         usePlayerStore.getState().setStatus("playing");
-        const crossfadeDuration = usePlayerStore.getState().crossfadeDuration;
-        const fadeInMs = crossfadeDuration > 0 ? Math.min(crossfadeDuration * 1000, 3000) : 180;
-        this.fadeVolume(usePlayerStore.getState().volume, fadeInMs);
+        this.fadeVolume(usePlayerStore.getState().volume, 180);
         this.cacheAudioInBackground(track, stream, bgCacheController.signal);
       }
       logNowPlaying(track, false, audioStartLatencyMs);
@@ -1094,14 +1199,11 @@ export class PlayerRuntime {
       this.currentSessionExpiresAt !== null &&
       Date.now() >= this.currentSessionExpiresAt - 15_000;
     const hasMediaError = Boolean(this.audio.error);
-    const matchesCurrentTrack =
-      !this.attachedTrackId || this.attachedTrackId === currentTrack?.id;
     const hasValidSource =
       Boolean(this.audio.src) &&
       this.audio.src !== window.location.href &&
       !isExpired &&
-      !hasMediaError &&
-      matchesCurrentTrack;
+      !hasMediaError;
 
     if (!hasValidSource && currentTrack) {
       void this.loadAndPlay(currentTrack, usePlayerStore.getState().positionMs);
@@ -1184,8 +1286,8 @@ export class PlayerRuntime {
         signal,
       });
     } catch (error) {
-      if (stream.fromOffy && !signal.aborted)
-        markOffyStreamFailed(`download: ${String(error)}`);
+      if (stream.fromLiner && !signal.aborted)
+        markLinerStreamFailed(`download: ${String(error)}`);
       throw error;
     }
     if (!bytes || signal.aborted) return null;
@@ -1206,6 +1308,83 @@ export class PlayerRuntime {
       `${Math.round(bytes.byteLength / 1024)} KB in ${Math.round(performance.now() - startedAt)}ms (${stream.contentLength ? "chunked" : "single request"})`,
     );
     return new Blob([bytes], { type: mimeType });
+  }
+
+  public getNerdStats(): PlayerNerdStats {
+    const store = usePlayerStore.getState();
+    const track = store.currentTrack;
+    const meta =
+      this.streamMeta && (!track || this.streamMeta.trackId === track.id)
+        ? this.streamMeta
+        : null;
+    const currentTimeSec = Number.isFinite(this.audio.currentTime)
+      ? this.audio.currentTime
+      : 0;
+    const durationSec = Number.isFinite(this.audio.duration)
+      ? this.audio.duration
+      : (store.durationMs || 0) / 1000;
+
+    let bufferedStartSec = 0;
+    let bufferedEndSec = 0;
+    let bufferAheadSec = 0;
+    try {
+      const ranges = this.audio.buffered;
+      if (ranges && ranges.length > 0) {
+        bufferedStartSec = ranges.start(0);
+        bufferedEndSec = ranges.end(ranges.length - 1);
+        for (let i = 0; i < ranges.length; i += 1) {
+          const start = ranges.start(i);
+          const end = ranges.end(i);
+          if (currentTimeSec >= start - 0.25 && currentTimeSec <= end + 0.25) {
+            bufferAheadSec = Math.max(0, end - currentTimeSec);
+            break;
+          }
+        }
+      }
+    } catch {
+      // ignore invalid buffered ranges
+    }
+
+    const ctx = pitchShifter.getContext();
+
+    return {
+      trackId: track?.id ?? this.currentTrackId,
+      videoId: meta?.videoId ?? (track?.id ? toVideoId(track.id) : null),
+      source: meta?.source ?? null,
+      clientName: meta?.clientName ?? null,
+      tvAuth: meta?.tvAuth ?? false,
+      youtubeSignedIn: isYoutubeSignedIn(),
+      standIn: meta?.standIn ?? false,
+      fromCache: meta?.fromCache ?? false,
+      cacheBytes: meta?.cacheBytes ?? null,
+      mimeType: meta?.mimeType ?? null,
+      codec: meta?.codec ?? null,
+      bitrate: meta?.bitrate ?? null,
+      itag: meta?.itag ?? null,
+      contentLength: meta?.contentLength ?? null,
+      requestedAtMs: meta?.requestedAtMs ?? null,
+      ttfbMs: this.ttfbMs,
+      expiresAtMs: this.currentSessionExpiresAt,
+      recoveryAttempts: this.recoveryAttempts,
+      currentTimeSec,
+      durationSec,
+      readyState: this.audio.readyState,
+      networkState: this.audio.networkState,
+      bufferedStartSec,
+      bufferedEndSec,
+      bufferAheadSec,
+      volume: store.volume,
+      audioBoostEnabled: store.audioBoostEnabled,
+      playbackRate: store.playbackRate,
+      pitchSemitones: store.pitchSemitones,
+      isPitchLinked: store.isPitchLinked,
+      isEqEnabled: store.isEqEnabled,
+      isReverbEnabled: store.isReverbEnabled,
+      audioOutputDeviceId: store.audioOutputDeviceId,
+      audioContextState: ctx ? ctx.state : "bypass",
+      audioContextSampleRate: ctx ? ctx.sampleRate : null,
+      isBlobUrl: Boolean(this.activeBlobUrl),
+    };
   }
 
   private cacheAudioInBackground(
@@ -1229,7 +1408,7 @@ export class PlayerRuntime {
           ))
         )
           return;
-        await offyDb.putTrack(track);
+        await linerDb.putTrack(track);
         log(
           "green",
           "playback",
