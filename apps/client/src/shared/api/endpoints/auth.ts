@@ -61,6 +61,19 @@ export const authApi = {
     );
   },
 
+  resetPassword(
+    email: string,
+    code: string,
+    newPassword: string,
+  ): Promise<{ ok: boolean }> {
+    return request({
+      method: "POST",
+      path: "/v1/auth/reset-password",
+      body: JSON.stringify({ email, code, newPassword }),
+      allowRefresh: false,
+    }) as Promise<{ ok: boolean }>;
+  },
+
   checkUsername(
     username: string,
     signal?: AbortSignal,

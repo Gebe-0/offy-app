@@ -1190,22 +1190,38 @@ export class PlayerRuntime {
   }
 
   public resume() {
+    const store = usePlayerStore.getState();
+    const currentTrack = store.currentTrack;
+
+    // If we are already loading this exact track, do not abort the load and play the old audio src
+    if (
+      currentTrack &&
+      store.status === "loading" &&
+      this.currentTrackId === currentTrack.id &&
+      this.loadAbortController &&
+      this.attachedTrackId !== currentTrack.id
+    ) {
+      return;
+    }
+
     const epoch = ++this.loadEpoch;
     this.loadAbortController?.abort();
     this.loadAbortController = null;
 
-    const targetVolume = usePlayerStore.getState().volume;
-    usePlayerStore.getState().setStatus("playing");
+    const targetVolume = store.volume;
+    store.setStatus("playing");
     pitchShifter.resumeContext();
     this.applyPlaybackRateAndPitch();
     log("cyan", "audio", "resume requested (fading in)");
 
-    const currentTrack = usePlayerStore.getState().currentTrack;
     const isExpired =
       this.currentSessionExpiresAt !== null &&
       Date.now() >= this.currentSessionExpiresAt - 15_000;
     const hasMediaError = Boolean(this.audio.error);
+    const matchesCurrentTrack =
+      !currentTrack || this.attachedTrackId === currentTrack.id;
     const hasValidSource =
+      matchesCurrentTrack &&
       Boolean(this.audio.src) &&
       this.audio.src !== window.location.href &&
       !isExpired &&

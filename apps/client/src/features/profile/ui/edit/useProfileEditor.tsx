@@ -127,12 +127,21 @@ export function useProfileEditor(
   );
 
   const usernameChanged =
-    !!draft && !!initial && draft.username.trim() !== initial.username;
+    !!draft &&
+    !!initial &&
+    draft.username.trim().toLowerCase() !==
+      initial.username.trim().toLowerCase();
   const usernameStatus = useUsernameAvailability(
     draft?.username ?? "",
     editing && usernameChanged,
   );
-  const errors = useMemo(() => (draft ? validateDraft(draft) : []), [draft]);
+  const errors = useMemo(() => {
+    if (!draft) return [];
+    const all = validateDraft(draft);
+    return usernameChanged
+      ? all
+      : all.filter((err) => err !== "username_invalid");
+  }, [draft, usernameChanged]);
   const dirty = !!draft && !!initial && isDraftDirty(initial, draft);
   const canSave =
     dirty &&

@@ -432,11 +432,11 @@
     "hide_password": "Ukryj hasło",
     "forgot_password": "Nie pamiętasz hasła?",
     "reset_title": "Zresetuj hasło",
-    "reset_subtitle": "Wpisz email swojego konta, a wyślemy link do ustawienia nowego hasła.",
+    "reset_subtitle": "Enter your account email and we will send a 6-digit code to choose a new password.",
     "btn_send_link": "Wyślij link",
     "btn_sending_link": "Wysyłanie…",
     "reset_sent_title": "Sprawdź skrzynkę",
-    "reset_sent_subtitle": "Jeśli konto z tym adresem email istnieje, wysłaliśmy link. Sprawdź skrzynkę, link wygasa za {minutes} minut.",
+    "reset_sent_subtitle": "If an account exists for this email, we sent a 6-digit code. It expires in {minutes} minutes.",
     "btn_back_to_sign_in": "Wróć do logowania",
     "reset_sent_card_title": "E-mail jest w drodze",
     "reset_sent_card_hint": "Nie dotarł? Sprawdź folder spam lub spróbuj ponownie za kilka minut.",
@@ -470,7 +470,8 @@
       "verification_canceled": "Weryfikacja anulowana.",
       "human_check_cancelled": "Dokończ weryfikację, aby kontynuować.",
       "human_check_failed": "Weryfikacja nie powiodła się. Spróbuj ponownie.",
-      "update_required": "Zaktualizuj OFFY do najnowszej wersji, aby się zalogować."
+      "update_required": "Zaktualizuj OFFY do najnowszej wersji, aby się zalogować.",
+      "reset_code_invalid": "Enter the 6-digit code sent to your email."
     },
     "toasts": {
       "login_successful": "Zalogowano pomyślnie",
@@ -525,7 +526,15 @@
     "legal_modal": {
       "acknowledge": "Rozumiem, zamknij",
       "description": "Informacje prawne, prawa użytkowników i zasady dotyczące danych w OFFY."
-    }
+    },
+    "btn_send_reset": "Send code",
+    "btn_sending_reset": "Sending...",
+    "reset_code_label": "6-digit code",
+    "reset_code_placeholder": "000000",
+    "reset_new_password_label": "New password",
+    "btn_reset_password": "Reset password",
+    "reset_done_title": "Password updated",
+    "reset_done_subtitle": "Your new password has been saved. You can sign in now."
   },
   "player": {
     "mute": "Wycisz",

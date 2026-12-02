@@ -168,6 +168,11 @@ export class SavedTrackLibrary {
           force: true,
         }).catch(() => undefined);
       }
+      if (previous?.coverFile && previous.coverFile !== coverFile) {
+        await fsp.rm(this.filePath("covers", previous.coverFile), {
+          force: true,
+        }).catch(() => undefined);
+      }
       return record;
     });
   }

@@ -193,6 +193,25 @@ export function useMyProfile(userId: string | null, active: boolean) {
           // a module's data changed with its settings: read the cards again
           if (settings.size > 0) await reload(true);
         } catch (error) {
+          if (
+            error instanceof ApiError &&
+            error.code === "LAYOUT_REVISION_CONFLICT"
+          ) {
+            await reload(true);
+            const refreshed = editor.current;
+            if (refreshed) {
+              try {
+                const retried = await api.saveProfileLayout(
+                  layoutBody(next, refreshed.stored, refreshed.revision, settings),
+                );
+                keepEditor({ revision: retried.revision, stored: retried.layout });
+                if (settings.size > 0) await reload(true);
+                continue;
+              } catch {
+                // fall through to standard error handling below
+              }
+            }
+          }
           queued.current = null;
           // the api would not show a picker module it found empty: ask for its setup instead
           // of a toast (the pick then shows it)

@@ -882,8 +882,12 @@ function handleRemoteSync(event: JamSyncEvent) {
   const targetPos = Math.max(0, event.positionMs + elapsed);
 
   if (event.action === "PLAY") {
+    const playerState = usePlayerStore.getState();
+    if (playerState.status === "loading") {
+      return;
+    }
     if (Math.abs(currentPos - targetPos) > 2000) {
-      usePlayerStore.getState().setPosition(targetPos);
+      playerState.setPosition(targetPos);
       playerRuntime?.seek(targetPos);
     }
     playerRuntime?.resume();

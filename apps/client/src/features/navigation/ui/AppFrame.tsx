@@ -120,7 +120,7 @@ export default function AppFrame({ children }: AppFrameProps) {
   const { pathname, search } = location;
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const { isEdgeToEdge } = useWindowState();
+  const { isEdgeToEdge, isMaximized, isFullScreen } = useWindowState();
 
   const searchOpen = useModalStore((state) => state.searchOpen);
   const openSearch = useModalStore((state) => state.openSearch);
@@ -261,26 +261,94 @@ export default function AppFrame({ children }: AppFrameProps) {
   const isRightDrawerOpen =
     queuePopupOpen && !searchOpen && !isFullscreenPlayer;
 
+  const autoElevatedToOsFullscreenRef = useRef(false);
+  const isMaximizedRef = useRef(isMaximized);
+  isMaximizedRef.current = isMaximized;
+  const isFullScreenRef = useRef(isFullScreen);
+  isFullScreenRef.current = isFullScreen;
+
+  const setOsFullScreen = useCallback((flag: boolean) => {
+    const bridge = window.offyElectron ?? window.linerElectron;
+    if (bridge?.setFullScreen) {
+      void bridge.setFullScreen(flag);
+    } else if (bridge?.toggleFullScreen) {
+      void bridge.toggleFullScreen();
+    }
+  }, []);
+
   const openFullscreenPlayer = useCallback(() => {
     setFullscreenPlayerOpen(true);
-  }, [setFullscreenPlayerOpen]);
+    // If the app is maximized (tela cheia com barra de tarefas), promote to native OS
+    // fullscreen so it covers the taskbar completely.
+    // If the app is in window mode, keep it within its window without touching OS state.
+    if (isMaximizedRef.current && !isFullScreenRef.current) {
+      autoElevatedToOsFullscreenRef.current = true;
+      setOsFullScreen(true);
+    }
+  }, [setFullscreenPlayerOpen, setOsFullScreen]);
 
   const closeFullscreenPlayer = useCallback(() => {
     setFullscreenPlayerOpen(false);
-  }, [setFullscreenPlayerOpen]);
+    if (autoElevatedToOsFullscreenRef.current) {
+      autoElevatedToOsFullscreenRef.current = false;
+      setOsFullScreen(false);
+    }
+  }, [setFullscreenPlayerOpen, setOsFullScreen]);
 
   const handleCloseFullscreen = useCallback(() => {
     if (fullscreenPlayerOpen) {
-      setFullscreenPlayerOpen(false);
+      closeFullscreenPlayer();
     } else if (isFullscreenRoute) {
+      if (autoElevatedToOsFullscreenRef.current) {
+        autoElevatedToOsFullscreenRef.current = false;
+        setOsFullScreen(false);
+      }
       navigate("/", { replace: true });
     }
   }, [
+    closeFullscreenPlayer,
     fullscreenPlayerOpen,
     isFullscreenRoute,
     navigate,
-    setFullscreenPlayerOpen,
+    setOsFullScreen,
   ]);
+
+  useEffect(() => {
+    if (
+      isFullscreenRoute &&
+      isMaximizedRef.current &&
+      !isFullScreenRef.current &&
+      !autoElevatedToOsFullscreenRef.current
+    ) {
+      autoElevatedToOsFullscreenRef.current = true;
+      setOsFullScreen(true);
+    }
+  }, [isFullscreenRoute, setOsFullScreen]);
+
+  useEffect(() => {
+    if (!isFullscreenPlayer && autoElevatedToOsFullscreenRef.current) {
+      autoElevatedToOsFullscreenRef.current = false;
+      setOsFullScreen(false);
+    }
+  }, [isFullscreenPlayer, setOsFullScreen]);
+
+  const prevIsFullScreenRef = useRef(isFullScreen);
+  useEffect(() => {
+    if (prevIsFullScreenRef.current && !isFullScreen) {
+      autoElevatedToOsFullscreenRef.current = false;
+    }
+    prevIsFullScreenRef.current = isFullScreen;
+  }, [isFullScreen]);
+
+  useEffect(() => {
+    return () => {
+      if (autoElevatedToOsFullscreenRef.current) {
+        autoElevatedToOsFullscreenRef.current = false;
+        const bridge = window.offyElectron ?? window.linerElectron;
+        void bridge?.setFullScreen?.(false);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (isFullscreenPlayer && !hasCurrentTrack) {

@@ -172,5 +172,65 @@ export async function registerLyricsRoutes(app: FastifyInstance): Promise<void> 
       return sendError(reply, error);
     }
   });
+
+  app.put("/v1/me/lyrics/reports/:id", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      checkRateLimit(`lyrics-report:${userId}`, 10, 10 * 60_000);
+      const { id: trackId } = request.params as { id: string };
+      const body = (request.body ?? {}) as Record<string, unknown>;
+      const title = str(body.title).trim().slice(0, 300) || "Faixa desconhecida";
+      const artist = str(body.artist).trim().slice(0, 300) || "Artista desconhecido";
+      const reason = str(body.reason).trim().slice(0, 120) || "unspecified";
+      const note = str(body.note ?? body.comment ?? body.details).trim().slice(0, 1000);
+      const provider = str(body.provider).trim().slice(0, 80) || "desconhecido";
+      const durationMs = typeof body.durationMs === "number" && Number.isFinite(body.durationMs)
+        ? Math.round(body.durationMs)
+        : null;
+
+      const [user] = await sql`select username, display_name from users where id = ${userId} limit 1`;
+      const reporter = user?.username
+        ? `${user.display_name ?? user.username} (@${user.username})`
+        : userId;
+
+      const webhookUrl =
+        process.env.LYRICS_REPORT_WEBHOOK_URL ||
+        "https://discord.com/api/webhooks/1577730193013874804/yNPOX_xA-66yGorvV8hXsQD7pXVxUkuR2n9R_bqpGbR2QoQWdWVsZIvGVDCNG5yiSTpb";
+
+      const fields = [
+        { name: "Música", value: `${title} — ${artist}`, inline: false },
+        { name: "Track ID", value: `\`${trackId}\``, inline: true },
+        { name: "Motivo", value: reason, inline: true },
+        { name: "Provedor", value: provider, inline: true },
+        ...(durationMs ? [{ name: "Duração", value: `${Math.round(durationMs / 1000)}s`, inline: true }] : []),
+        { name: "Reportado por", value: reporter, inline: true },
+        ...(note ? [{ name: "Detalhes", value: note, inline: false }] : []),
+      ];
+
+      const res = await fetch(webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: "OFFY • Report de Letra",
+          embeds: [
+            {
+              title: "Problema reportado em letra",
+              color: 0xff4d4f,
+              fields,
+              timestamp: new Date().toISOString(),
+            },
+          ],
+        }),
+      });
+
+      if (!res.ok) {
+        request.log.error({ status: res.status }, "discord lyrics report webhook failed");
+      }
+
+      return reply.status(204).send();
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
 }
 

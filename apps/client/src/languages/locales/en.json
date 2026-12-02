@@ -432,11 +432,11 @@
     "hide_password": "Hide password",
     "forgot_password": "Forgot password?",
     "reset_title": "Reset your password",
-    "reset_subtitle": "Enter your account's email and we'll send you a link to choose a new password.",
+    "reset_subtitle": "Enter your account email and we will send a 6-digit code to choose a new password.",
     "btn_send_link": "Send link",
     "btn_sending_link": "Sending…",
     "reset_sent_title": "Check your inbox",
-    "reset_sent_subtitle": "If an account with this email exists, we sent a link. Check your inbox, it expires in {minutes} minutes.",
+    "reset_sent_subtitle": "If an account exists for this email, we sent a 6-digit code. It expires in {minutes} minutes.",
     "btn_back_to_sign_in": "Back to sign in",
     "reset_sent_card_title": "Email on its way",
     "reset_sent_card_hint": "Didn't get it? Check your spam folder or try again in a few minutes.",
@@ -449,7 +449,7 @@
       "email_already_used": "This email is already in use.",
       "username_invalid": "Username must be 3-30 lowercase letters, numbers, or underscores.",
       "username_taken": "This username is already taken. Please choose another.",
-      "update_required": "Download the latest version on GitHub and try again.",
+      "update_required": "Update OFFY to the latest version to sign in.",
       "unknown_error": "Something went wrong. Please try again.",
       "display_name_required": "Display name is required.",
       "handle_required": "handle is required",
@@ -472,7 +472,7 @@
       "verification_canceled": "Verification canceled.",
       "human_check_cancelled": "Finish the human check to continue.",
       "human_check_failed": "The human check didn't go through. Please try again.",
-      "update_required": "Update OFFY to the latest version to sign in."
+      "reset_code_invalid": "Enter the 6-digit code sent to your email."
     },
     "toasts": {
       "login_successful": "Login successful",
@@ -527,7 +527,15 @@
     "legal_modal": {
       "acknowledge": "Understood & Close",
       "description": "Legal information, user rights, and data policies for OFFY."
-    }
+    },
+    "btn_send_reset": "Send code",
+    "btn_sending_reset": "Sending...",
+    "reset_code_label": "6-digit code",
+    "reset_code_placeholder": "000000",
+    "reset_new_password_label": "New password",
+    "btn_reset_password": "Reset password",
+    "reset_done_title": "Password updated",
+    "reset_done_subtitle": "Your new password has been saved. You can sign in now."
   },
   "player": {
     "repeat_off": "Repeat: off",

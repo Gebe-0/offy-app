@@ -432,11 +432,11 @@
     "hide_password": "Masquer le mot de passe",
     "forgot_password": "Mot de passe oublié ?",
     "reset_title": "Réinitialise ton mot de passe",
-    "reset_subtitle": "Saisis l'e-mail de ton compte et nous t'enverrons un lien pour choisir un nouveau mot de passe.",
+    "reset_subtitle": "Enter your account email and we will send a 6-digit code to choose a new password.",
     "btn_send_link": "Envoyer le lien",
     "btn_sending_link": "Envoi…",
     "reset_sent_title": "Vérifie ta boîte mail",
-    "reset_sent_subtitle": "Si un compte existe avec cet e-mail, nous avons envoyé un lien. Vérifie ta boîte mail, il expire dans {minutes} minutes.",
+    "reset_sent_subtitle": "If an account exists for this email, we sent a 6-digit code. It expires in {minutes} minutes.",
     "btn_back_to_sign_in": "Retour à la connexion",
     "reset_sent_card_title": "L'e-mail est en route",
     "reset_sent_card_hint": "Rien reçu ? Vérifiez vos spams ou réessayez dans quelques minutes.",
@@ -470,7 +470,8 @@
       "verification_canceled": "Vérification annulée.",
       "human_check_cancelled": "Termine la vérification de sécurité pour continuer.",
       "human_check_failed": "La vérification de sécurité n'a pas abouti. Réessaie.",
-      "update_required": "Mettez OFFY à jour vers la dernière version pour vous connecter."
+      "update_required": "Mettez OFFY à jour vers la dernière version pour vous connecter.",
+      "reset_code_invalid": "Enter the 6-digit code sent to your email."
     },
     "toasts": {
       "login_successful": "Connexion réussie",
@@ -525,7 +526,15 @@
     "legal_modal": {
       "acknowledge": "Compris, fermer",
       "description": "Informations juridiques, droits des utilisateurs et politiques relatives aux données d’OFFY."
-    }
+    },
+    "btn_send_reset": "Send code",
+    "btn_sending_reset": "Sending...",
+    "reset_code_label": "6-digit code",
+    "reset_code_placeholder": "000000",
+    "reset_new_password_label": "New password",
+    "btn_reset_password": "Reset password",
+    "reset_done_title": "Password updated",
+    "reset_done_subtitle": "Your new password has been saved. You can sign in now."
   },
   "player": {
     "mute": "Couper le son",

@@ -432,11 +432,11 @@
     "hide_password": "Nascondi password",
     "forgot_password": "Password dimenticata?",
     "reset_title": "Reimposta la password",
-    "reset_subtitle": "Inserisci l'email del tuo account e ti invieremo un link per scegliere una nuova password.",
+    "reset_subtitle": "Enter your account email and we will send a 6-digit code to choose a new password.",
     "btn_send_link": "Invia link",
     "btn_sending_link": "Invio in corso…",
     "reset_sent_title": "Controlla la posta",
-    "reset_sent_subtitle": "Se esiste un account con questa email, ti abbiamo inviato un link. Controlla la posta, scade tra {minutes} minuti.",
+    "reset_sent_subtitle": "If an account exists for this email, we sent a 6-digit code. It expires in {minutes} minutes.",
     "btn_back_to_sign_in": "Torna all'accesso",
     "reset_sent_card_title": "L'email è in arrivo",
     "reset_sent_card_hint": "Non è arrivata? Controlla lo spam o riprova tra qualche minuto.",
@@ -470,7 +470,8 @@
       "verification_canceled": "Verifica annullata.",
       "human_check_cancelled": "Completa la verifica umana per continuare.",
       "human_check_failed": "La verifica umana non è riuscita. Riprova.",
-      "update_required": "Aggiorna OFFY all’ultima versione per accedere."
+      "update_required": "Aggiorna OFFY all’ultima versione per accedere.",
+      "reset_code_invalid": "Enter the 6-digit code sent to your email."
     },
     "toasts": {
       "login_successful": "Accesso riuscito",
@@ -525,7 +526,15 @@
     "legal_modal": {
       "acknowledge": "Ho capito, chiudi",
       "description": "Informazioni legali, diritti degli utenti e politiche sui dati di OFFY."
-    }
+    },
+    "btn_send_reset": "Send code",
+    "btn_sending_reset": "Sending...",
+    "reset_code_label": "6-digit code",
+    "reset_code_placeholder": "000000",
+    "reset_new_password_label": "New password",
+    "btn_reset_password": "Reset password",
+    "reset_done_title": "Password updated",
+    "reset_done_subtitle": "Your new password has been saved. You can sign in now."
   },
   "player": {
     "mute": "Disattiva audio",

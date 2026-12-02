@@ -1,8 +1,33 @@
+import crypto from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type postgres from "postgres";
 import { sql } from "../db.js";
 import { ApiError, int, iso, requireUserId, sendError } from "../http.js";
 import { rowToTrack } from "../tracks.js";
+
+const ALLOWED_MEDIA_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const MAX_AVATAR_BYTES = 8 * 1024 * 1024;
+const PENDING_UPLOAD_TTL_MS = 5 * 60_000;
+
+interface PendingMediaUpload {
+  userId: string;
+  kind: "avatar";
+  contentType: string;
+  sizeBytes: number;
+  createdAt: number;
+  buffer: Buffer | null;
+}
+
+const pendingMediaUploads = new Map<string, PendingMediaUpload>();
+
+function prunePendingUploads() {
+  const now = Date.now();
+  for (const [id, item] of pendingMediaUploads.entries()) {
+    if (now - item.createdAt > PENDING_UPLOAD_TTL_MS) {
+      pendingMediaUploads.delete(id);
+    }
+  }
+}
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -385,6 +410,117 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
         await tx`update users set show_history = ${listeningHistory} where id = ${userId}`;
         return readOwnProfile(tx, userId);
       }));
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.addContentTypeParser(
+    ["image/png", "image/jpeg", "image/webp"],
+    { parseAs: "buffer", bodyLimit: MAX_AVATAR_BYTES + 1024 },
+    (_req, body, done) => {
+      done(null, body);
+    },
+  );
+
+  app.post("/v1/me/media/:kind/uploads", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const { kind } = request.params as { kind?: string };
+      if (kind !== "avatar") {
+        throw new ApiError(400, "UNSUPPORTED_MEDIA_KIND", "UNSUPPORTED_MEDIA_KIND");
+      }
+      const body = (request.body ?? {}) as { contentType?: unknown; sizeBytes?: unknown };
+      const contentType = typeof body.contentType === "string" ? body.contentType.toLowerCase() : "";
+      const sizeBytes = Number(body.sizeBytes ?? 0);
+      if (contentType === "image/gif") {
+        throw new ApiError(400, "ANIMATED_IMAGE_NOT_SUPPORTED", "ANIMATED_IMAGE_NOT_SUPPORTED");
+      }
+      if (!ALLOWED_MEDIA_TYPES.has(contentType)) {
+        throw new ApiError(400, "UNSUPPORTED_IMAGE", "UNSUPPORTED_IMAGE");
+      }
+      if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_AVATAR_BYTES) {
+        throw new ApiError(400, "IMAGE_TOO_LARGE", "IMAGE_TOO_LARGE");
+      }
+      prunePendingUploads();
+      const uploadId = crypto.randomUUID();
+      pendingMediaUploads.set(uploadId, {
+        userId,
+        kind: "avatar",
+        contentType,
+        sizeBytes,
+        createdAt: Date.now(),
+        buffer: null,
+      });
+      const proto = String(request.headers["x-forwarded-proto"] ?? request.protocol ?? "https").split(",")[0].trim();
+      const host = String(request.headers["x-forwarded-host"] ?? request.headers.host ?? "api.cloudfy.shop").split(",")[0].trim();
+      const url = `${proto}://${host}/v1/media/upload/${uploadId}`;
+      return reply.status(201).send({
+        uploadId,
+        method: "PUT",
+        url,
+        headers: { "content-type": contentType },
+      });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.put("/v1/media/upload/:uploadId", async (request, reply) => {
+    try {
+      const { uploadId } = request.params as { uploadId?: string };
+      const pending = uploadId ? pendingMediaUploads.get(uploadId) : undefined;
+      if (!pending) {
+        throw new ApiError(404, "UPLOAD_NOT_FOUND", "UPLOAD_NOT_FOUND");
+      }
+      const buf = Buffer.isBuffer(request.body) ? request.body : null;
+      if (!buf || buf.length === 0) {
+        throw new ApiError(400, "UPLOAD_MISSING", "UPLOAD_MISSING");
+      }
+      if (buf.length > MAX_AVATAR_BYTES) {
+        throw new ApiError(400, "IMAGE_TOO_LARGE", "IMAGE_TOO_LARGE");
+      }
+      pending.buffer = buf;
+      return reply.status(200).send({ ok: true });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.put("/v1/me/media/:kind", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const { kind } = request.params as { kind?: string };
+      if (kind !== "avatar") {
+        throw new ApiError(400, "UNSUPPORTED_MEDIA_KIND", "UNSUPPORTED_MEDIA_KIND");
+      }
+      const body = (request.body ?? {}) as { uploadId?: unknown };
+      const uploadId = typeof body.uploadId === "string" ? body.uploadId : "";
+      const pending = pendingMediaUploads.get(uploadId);
+      if (!pending || pending.userId !== userId || pending.kind !== "avatar") {
+        throw new ApiError(404, "UPLOAD_NOT_FOUND", "UPLOAD_NOT_FOUND");
+      }
+      if (!pending.buffer) {
+        throw new ApiError(400, "UPLOAD_MISSING", "UPLOAD_MISSING");
+      }
+      const dataUrl = `data:${pending.contentType};base64,${pending.buffer.toString("base64")}`;
+      pendingMediaUploads.delete(uploadId);
+      await sql`update users set avatar_url = ${dataUrl} where id = ${userId}`;
+      return reply.send({ url: dataUrl });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.delete("/v1/me/media/:kind", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const { kind } = request.params as { kind?: string };
+      if (kind !== "avatar") {
+        throw new ApiError(400, "UNSUPPORTED_MEDIA_KIND", "UNSUPPORTED_MEDIA_KIND");
+      }
+      await sql`update users set avatar_url = null where id = ${userId}`;
+      return reply.status(204).send();
     } catch (error) {
       return sendError(reply, error);
     }

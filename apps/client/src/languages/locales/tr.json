@@ -432,11 +432,11 @@
     "hide_password": "Şifreyi gizle",
     "forgot_password": "Şifreni mi unuttun?",
     "reset_title": "Şifreni sıfırla",
-    "reset_subtitle": "Hesabının e-posta adresini gir, yeni bir şifre belirlemen için sana bir bağlantı gönderelim.",
+    "reset_subtitle": "Enter your account email and we will send a 6-digit code to choose a new password.",
     "btn_send_link": "Bağlantı gönder",
     "btn_sending_link": "Gönderiliyor…",
     "reset_sent_title": "Gelen kutunu kontrol et",
-    "reset_sent_subtitle": "Bu e-posta ile bir hesap varsa bir bağlantı gönderdik. Gelen kutunu kontrol et, bağlantının süresi {minutes} dakika içinde dolar.",
+    "reset_sent_subtitle": "If an account exists for this email, we sent a 6-digit code. It expires in {minutes} minutes.",
     "btn_back_to_sign_in": "Girişe dön",
     "reset_sent_card_title": "E-posta yolda",
     "reset_sent_card_hint": "Gelmedi mi? Spam klasörünü kontrol et veya birkaç dakika sonra tekrar dene.",
@@ -470,7 +470,8 @@
       "verification_canceled": "Doğrulama iptal edildi.",
       "human_check_cancelled": "Devam etmek için insan doğrulamasını tamamla.",
       "human_check_failed": "İnsan doğrulaması tamamlanamadı. Lütfen tekrar dene.",
-      "update_required": "Giriş yapmak için OFFY’yi en son sürüme güncelleyin."
+      "update_required": "Giriş yapmak için OFFY’yi en son sürüme güncelleyin.",
+      "reset_code_invalid": "Enter the 6-digit code sent to your email."
     },
     "toasts": {
       "login_successful": "Giriş başarılı",
@@ -525,7 +526,15 @@
     "legal_modal": {
       "acknowledge": "Anladım, kapat",
       "description": "OFFY’nin yasal bilgileri, kullanıcı hakları ve veri politikaları."
-    }
+    },
+    "btn_send_reset": "Send code",
+    "btn_sending_reset": "Sending...",
+    "reset_code_label": "6-digit code",
+    "reset_code_placeholder": "000000",
+    "reset_new_password_label": "New password",
+    "btn_reset_password": "Reset password",
+    "reset_done_title": "Password updated",
+    "reset_done_subtitle": "Your new password has been saved. You can sign in now."
   },
   "player": {
     "mute": "Sesi kapat",

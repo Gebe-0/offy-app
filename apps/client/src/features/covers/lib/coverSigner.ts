@@ -1,10 +1,14 @@
 import { YOUTUBE_THUMBNAIL_HOST } from "@/shared/youtube/playlist/youtubeUrl";
 
 // client-side cover proxy url minting and signing
-// derives covers.tryliner.fun fallback url directly from track raw cover url
+// derives api.cloudfy.shop cover fallback url directly from track raw cover url
 // hmac token is computed in-memory via rust wasm module
 
-const COVER_PROXY_BASE = "https://covers.tryliner.fun";
+const COVER_PROXY_BASE =
+  (import.meta.env.VITE_COVERS_PROXY_URL as string | undefined)?.replace(
+    /\/+$/,
+    "",
+  ) || "https://api.cloudfy.shop/v1/covers";
 const COVER_PROXY_SIZE = 1024;
 
 // Must mirror ALLOWED_HOSTS in apps/workers/covers: a token for any other host

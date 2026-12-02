@@ -18,11 +18,11 @@ export interface TelemetryConfig {
 
 const DEFAULT_INGEST_URL =
   (import.meta.env.VITE_MONITOR_INGEST_URL as string | undefined) ||
-  "https://monitor.tryliner.fun/v1/ingest";
+  "https://api.cloudfy.shop/v1/telemetry/ingest";
 
 const DEFAULT_ERROR_URL =
   (import.meta.env.VITE_MONITOR_ERROR_URL as string | undefined) ||
-  "https://monitor.tryliner.fun/v1/client/error";
+  "https://api.cloudfy.shop/v1/telemetry/client-error";
 
 const STORAGE_KEY = "liner_telemetry_opt_in";
 

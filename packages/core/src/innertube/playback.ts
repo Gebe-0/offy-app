@@ -80,10 +80,20 @@ function noteSuccess(profile: InnertubeProfile): void {
   lastWorkingProfile = profile;
 }
 
+const CACHE_MAX_ENTRIES = 200;
+
 function remember(videoId: string, stream: PlaybackStream): void {
+  const now = Date.now();
+  for (const [key, entry] of cache.entries()) {
+    if (entry.expiresAt <= now) cache.delete(key);
+  }
+  if (cache.size >= CACHE_MAX_ENTRIES && !cache.has(videoId)) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) cache.delete(oldestKey);
+  }
   const expires = stream.expiresAt ? Date.parse(stream.expiresAt) : 0;
-  const ttl = expires > Date.now() ? Math.max(60_000, expires - Date.now() - 150_000) : CACHE_MAX_MS;
-  cache.set(videoId, { stream, expiresAt: Date.now() + Math.min(ttl, CACHE_MAX_MS) });
+  const ttl = expires > now ? Math.max(60_000, expires - now - 150_000) : CACHE_MAX_MS;
+  cache.set(videoId, { stream, expiresAt: now + Math.min(ttl, CACHE_MAX_MS) });
 }
 
 async function resolveWithProfile(
@@ -112,7 +122,10 @@ const inflight = new Map<string, Promise<PlaybackStream>>();
 
 export async function resolveStream(videoId: string, signal?: AbortSignal): Promise<PlaybackStream> {
   const cached = cache.get(videoId);
-  if (cached && cached.expiresAt > Date.now()) return cached.stream;
+  if (cached) {
+    if (cached.expiresAt > Date.now()) return cached.stream;
+    cache.delete(videoId);
+  }
 
   const running = inflight.get(videoId);
   if (running) return running;

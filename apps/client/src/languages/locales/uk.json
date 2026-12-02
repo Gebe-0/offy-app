@@ -428,11 +428,11 @@
     "hide_password": "Сховати пароль",
     "forgot_password": "Забули пароль?",
     "reset_title": "Скидання пароля",
-    "reset_subtitle": "Введіть email акаунта, і ми надішлемо посилання, щоб задати новий пароль.",
+    "reset_subtitle": "Enter your account email and we will send a 6-digit code to choose a new password.",
     "btn_send_link": "Надіслати посилання",
     "btn_sending_link": "Надсилаємо…",
     "reset_sent_title": "Перевірте пошту",
-    "reset_sent_subtitle": "Якщо акаунт із цим email існує, ми надіслали посилання. Перевірте пошту, посилання діє {minutes} хвилин.",
+    "reset_sent_subtitle": "If an account exists for this email, we sent a 6-digit code. It expires in {minutes} minutes.",
     "btn_back_to_sign_in": "Повернутися до входу",
     "reset_sent_card_title": "Лист уже в дорозі",
     "reset_sent_card_hint": "Не прийшов? Перевірте спам або спробуйте ще раз за кілька хвилин.",
@@ -466,7 +466,8 @@
       "verification_canceled": "Підтвердження скасовано.",
       "human_check_cancelled": "Пройдіть перевірку, щоб продовжити.",
       "human_check_failed": "Перевірка не пройшла. Спробуйте ще раз.",
-      "update_required": "Оновіть OFFY до останньої версії, щоб увійти."
+      "update_required": "Оновіть OFFY до останньої версії, щоб увійти.",
+      "reset_code_invalid": "Enter the 6-digit code sent to your email."
     },
     "toasts": {
       "login_successful": "Успішний вхід",
@@ -525,7 +526,15 @@
     "legal_modal": {
       "acknowledge": "Зрозуміло, закрити",
       "description": "Правова інформація, права користувачів і правила обробки даних OFFY."
-    }
+    },
+    "btn_send_reset": "Send code",
+    "btn_sending_reset": "Sending...",
+    "reset_code_label": "6-digit code",
+    "reset_code_placeholder": "000000",
+    "reset_new_password_label": "New password",
+    "btn_reset_password": "Reset password",
+    "reset_done_title": "Password updated",
+    "reset_done_subtitle": "Your new password has been saved. You can sign in now."
   },
   "player": {
     "mute": "Вимкнути звук",

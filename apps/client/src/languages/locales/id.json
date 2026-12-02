@@ -432,11 +432,11 @@
     "hide_password": "Sembunyikan kata sandi",
     "forgot_password": "Lupa kata sandi?",
     "reset_title": "Atur ulang kata sandi",
-    "reset_subtitle": "Masukkan email akunmu dan kami akan mengirim tautan untuk membuat kata sandi baru.",
+    "reset_subtitle": "Enter your account email and we will send a 6-digit code to choose a new password.",
     "btn_send_link": "Kirim tautan",
     "btn_sending_link": "Mengirim…",
     "reset_sent_title": "Periksa kotak masuk",
-    "reset_sent_subtitle": "Jika ada akun dengan email ini, kami sudah mengirim tautan. Periksa kotak masukmu, tautan berlaku {minutes} menit.",
+    "reset_sent_subtitle": "If an account exists for this email, we sent a 6-digit code. It expires in {minutes} minutes.",
     "btn_back_to_sign_in": "Kembali ke masuk",
     "reset_sent_card_title": "Email sedang dikirim",
     "reset_sent_card_hint": "Belum masuk? Cek folder spam atau coba lagi beberapa menit lagi.",
@@ -470,7 +470,8 @@
       "verification_canceled": "Verifikasi dibatalkan.",
       "human_check_cancelled": "Selesaikan verifikasi manusia untuk melanjutkan.",
       "human_check_failed": "Verifikasi manusia gagal. Silakan coba lagi.",
-      "update_required": "Perbarui OFFY ke versi terbaru untuk masuk."
+      "update_required": "Perbarui OFFY ke versi terbaru untuk masuk.",
+      "reset_code_invalid": "Enter the 6-digit code sent to your email."
     },
     "toasts": {
       "login_successful": "Berhasil masuk",
@@ -525,7 +526,15 @@
     "legal_modal": {
       "acknowledge": "Mengerti, tutup",
       "description": "Informasi hukum, hak pengguna, dan kebijakan data OFFY."
-    }
+    },
+    "btn_send_reset": "Send code",
+    "btn_sending_reset": "Sending...",
+    "reset_code_label": "6-digit code",
+    "reset_code_placeholder": "000000",
+    "reset_new_password_label": "New password",
+    "btn_reset_password": "Reset password",
+    "reset_done_title": "Password updated",
+    "reset_done_subtitle": "Your new password has been saved. You can sign in now."
   },
   "player": {
     "repeat_off": "Ulangi: mati",

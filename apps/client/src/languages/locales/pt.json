@@ -432,11 +432,11 @@
     "hide_password": "Ocultar senha",
     "forgot_password": "Esqueceu a senha?",
     "reset_title": "Redefina sua senha",
-    "reset_subtitle": "Digite o email da sua conta e enviaremos um link para escolher uma nova senha.",
+    "reset_subtitle": "Digite o email da sua conta e enviaremos um código de 6 dígitos para escolher uma nova senha.",
     "btn_send_link": "Enviar link",
     "btn_sending_link": "Enviando…",
     "reset_sent_title": "Confira seu email",
-    "reset_sent_subtitle": "Se existir uma conta com este email, enviamos um link. Confira sua caixa de entrada, ele expira em {minutes} minutos.",
+    "reset_sent_subtitle": "Se existir uma conta com este email, enviamos um código de 6 dígitos. Ele expira em {minutes} minutos.",
     "btn_back_to_sign_in": "Voltar para entrar",
     "reset_sent_card_title": "O e-mail está a caminho",
     "reset_sent_card_hint": "Não chegou? Verifique a pasta de spam ou tente novamente em alguns minutos.",
@@ -449,7 +449,7 @@
       "email_already_used": "Este e-mail já está em uso.",
       "username_invalid": "O nome de usuário deve ter de 3 a 30 letras minúsculas, números ou sublinhados.",
       "username_taken": "Este nome de usuário já está em uso. Escolha outro.",
-      "update_required": "Baixe a versão mais recente no GitHub e tente novamente.",
+      "update_required": "Atualize o OFFY para a versão mais recente para entrar.",
       "unknown_error": "Algo deu errado. Tente novamente.",
       "display_name_required": "O nome de exibição é obrigatório.",
       "handle_required": "handle é obrigatório",
@@ -472,7 +472,7 @@
       "verification_canceled": "Verificação cancelada.",
       "human_check_cancelled": "Conclua a verificação humana para continuar.",
       "human_check_failed": "A verificação humana falhou. Tente novamente.",
-      "update_required": "Atualize o OFFY para a versão mais recente para entrar."
+      "reset_code_invalid": "Digite o código de 6 dígitos enviado para o seu email."
     },
     "toasts": {
       "login_successful": "Login bem-sucedido",
@@ -527,7 +527,15 @@
     "legal_modal": {
       "acknowledge": "Entendido e Fechar",
       "description": "Informações legais, direitos do usuário e política de dados do OFFY."
-    }
+    },
+    "btn_send_reset": "Enviar código",
+    "btn_sending_reset": "Enviando...",
+    "reset_code_label": "Código de 6 dígitos",
+    "reset_code_placeholder": "000000",
+    "reset_new_password_label": "Nova senha",
+    "btn_reset_password": "Redefinir senha",
+    "reset_done_title": "Senha redefinida",
+    "reset_done_subtitle": "Sua nova senha foi salva. Agora você já pode entrar na sua conta."
   },
   "player": {
     "mute": "Silenciar",

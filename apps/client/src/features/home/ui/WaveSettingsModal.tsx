@@ -83,6 +83,14 @@ function StyleChip({
   );
 }
 
+function parseStyleIds(value: string | null): string[] {
+  if (!value) return [];
+  return value
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 function WaveSettingsModal({
   open,
   onClose,
@@ -96,22 +104,32 @@ function WaveSettingsModal({
   const { t } = useTranslation();
   const stylesStageRef = useGlideHeight<HTMLDivElement>();
 
-  const [draftStyleId, setDraftStyleId] = useState<string | null>(styleId);
+  const [draftStyleIds, setDraftStyleIds] = useState<string[]>(() =>
+    parseStyleIds(styleId),
+  );
   const [draftDiscovery, setDraftDiscovery] =
     useState<WaveDiscoveryMode>(discovery);
 
   useEffect(() => {
     if (!open) return;
-    setDraftStyleId(styleId);
+    setDraftStyleIds(parseStyleIds(styleId));
     setDraftDiscovery(discovery);
   }, [open, styleId, discovery]);
 
   useEffect(() => {
-    if (stylesStatus !== "ready" || draftStyleId === null) return;
-    if (!styles.some((item) => item.id === draftStyleId)) {
-      setDraftStyleId(null);
+    if (stylesStatus !== "ready" || draftStyleIds.length === 0) return;
+    const valid = new Set(styles.map((item) => item.id));
+    const filtered = draftStyleIds.filter((id) => valid.has(id));
+    if (filtered.length !== draftStyleIds.length) {
+      setDraftStyleIds(filtered);
     }
-  }, [stylesStatus, styles, draftStyleId]);
+  }, [stylesStatus, styles, draftStyleIds]);
+
+  const toggleStyle = (id: string) => {
+    setDraftStyleIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
 
   const discoveryOptions = [
     {
@@ -173,8 +191,8 @@ function WaveSettingsModal({
                   role="group"
                 >
                   <StyleChip
-                    selected={draftStyleId === null}
-                    onSelect={() => setDraftStyleId(null)}
+                    selected={draftStyleIds.length === 0}
+                    onSelect={() => setDraftStyleIds([])}
                     title={t("home.myWaveAuto")}
                   />
                   {[92, 74, 84, 78, 98].map((w, idx) => (
@@ -197,8 +215,8 @@ function WaveSettingsModal({
                 >
                   <div className="flex flex-wrap gap-[8px]" role="group">
                     <StyleChip
-                      selected={draftStyleId === null}
-                      onSelect={() => setDraftStyleId(null)}
+                      selected={draftStyleIds.length === 0}
+                      onSelect={() => setDraftStyleIds([])}
                       title={t("home.myWaveAuto")}
                     />
                     {styles.map((item) => {
@@ -206,8 +224,8 @@ function WaveSettingsModal({
                       return (
                         <StyleChip
                           key={item.id}
-                          selected={draftStyleId === item.id}
-                          onSelect={() => setDraftStyleId(item.id)}
+                          selected={draftStyleIds.includes(item.id)}
+                          onSelect={() => toggleStyle(item.id)}
                           title={item.label || item.artist.name}
                           hint={item.label ? item.artist.name : undefined}
                           meta={`${pct}%`}
@@ -289,7 +307,12 @@ function WaveSettingsModal({
             aria-busy={starting}
             className={starting ? "pointer-events-none" : undefined}
             onClick={() => {
-              if (!starting) onApply(draftStyleId, draftDiscovery);
+              if (!starting) {
+                onApply(
+                  draftStyleIds.length > 0 ? draftStyleIds.join(",") : null,
+                  draftDiscovery,
+                );
+              }
             }}
           >
             <IconSwap loading={starting}>

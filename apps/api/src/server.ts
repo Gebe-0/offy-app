@@ -150,6 +150,15 @@ app.get("/health", async () => {
   return { ok: true, dbMs: Date.now() - started };
 });
 
+app.post("/v1/telemetry/ingest", async (_request, reply) => {
+  return reply.status(204).send();
+});
+
+app.post("/v1/telemetry/client-error", async (request, reply) => {
+  request.log.warn({ clientError: request.body }, "client error reported");
+  return reply.status(204).send();
+});
+
 app.get("/", async (request, reply) => {
   const accept = request.headers.accept ?? "";
   if (accept.includes("text/html")) {

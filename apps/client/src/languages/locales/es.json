@@ -432,11 +432,11 @@
     "hide_password": "Ocultar contraseña",
     "forgot_password": "¿Olvidaste tu contraseña?",
     "reset_title": "Restablece tu contraseña",
-    "reset_subtitle": "Escribe el correo de tu cuenta y te enviaremos un enlace para elegir una nueva contraseña.",
+    "reset_subtitle": "Enter your account email and we will send a 6-digit code to choose a new password.",
     "btn_send_link": "Enviar enlace",
     "btn_sending_link": "Enviando…",
     "reset_sent_title": "Revisa tu correo",
-    "reset_sent_subtitle": "Si existe una cuenta con este correo, te enviamos un enlace. Revisa tu bandeja de entrada, caduca en {minutes} minutos.",
+    "reset_sent_subtitle": "If an account exists for this email, we sent a 6-digit code. It expires in {minutes} minutes.",
     "btn_back_to_sign_in": "Volver a iniciar sesión",
     "reset_sent_card_title": "El correo va en camino",
     "reset_sent_card_hint": "¿No te llegó? Revisa la carpeta de spam o inténtalo de nuevo en unos minutos.",
@@ -470,7 +470,8 @@
       "verification_canceled": "Verificación cancelada.",
       "human_check_cancelled": "Completa la verificación humana para continuar.",
       "human_check_failed": "La verificación humana no se completó. Por favor, inténtalo de nuevo.",
-      "update_required": "Actualiza OFFY a la última versión para iniciar sesión."
+      "update_required": "Actualiza OFFY a la última versión para iniciar sesión.",
+      "reset_code_invalid": "Enter the 6-digit code sent to your email."
     },
     "toasts": {
       "login_successful": "Sesión iniciada con éxito",
@@ -525,7 +526,15 @@
     "legal_modal": {
       "acknowledge": "Entendido, cerrar",
       "description": "Información legal, derechos de los usuarios y políticas de datos de OFFY."
-    }
+    },
+    "btn_send_reset": "Send code",
+    "btn_sending_reset": "Sending...",
+    "reset_code_label": "6-digit code",
+    "reset_code_placeholder": "000000",
+    "reset_new_password_label": "New password",
+    "btn_reset_password": "Reset password",
+    "reset_done_title": "Password updated",
+    "reset_done_subtitle": "Your new password has been saved. You can sign in now."
   },
   "player": {
     "repeat_off": "Repetir: desactivado",

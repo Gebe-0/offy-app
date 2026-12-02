@@ -400,9 +400,11 @@ export function OverlayPlayer() {
   // dragging the window by the card on Windows: the main process follows the cursor while the
   // button is down (see USES_POINTER_DRAG)
   const draggingRef = useRef(false);
+  const dragOriginRef = useRef<{ x: number; y: number } | null>(null);
   const endDrag = useCallback(() => {
     if (!draggingRef.current) return;
     draggingRef.current = false;
+    dragOriginRef.current = null;
     sendAction({ type: "dragEnd" });
   }, [sendAction]);
   useEffect(() => {
@@ -418,7 +420,20 @@ export function OverlayPlayer() {
     if ((event.target as Element).closest("button")) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     draggingRef.current = true;
+    dragOriginRef.current = { x: event.screenX, y: event.screenY };
     sendAction({ type: "dragStart" });
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const origin = dragOriginRef.current;
+    const wasDragging = draggingRef.current;
+    endDrag();
+    if (!wasDragging || !origin || event.button !== 0) return;
+    if ((event.target as Element).closest("button")) return;
+    const dist = Math.hypot(event.screenX - origin.x, event.screenY - origin.y);
+    if (dist < 5) {
+      sendAction({ type: "focusMainWindow" });
+    }
   };
 
   return (
@@ -440,7 +455,7 @@ export function OverlayPlayer() {
         transition={OVERLAY_CARD_TRANSITION}
         onWheel={handleWheel}
         onPointerDown={handlePointerDown}
-        onPointerUp={endDrag}
+        onPointerUp={handlePointerUp}
         onPointerCancel={endDrag}
         onLostPointerCapture={endDrag}
         className="relative z-10 flex w-full shrink-0 flex-col overflow-hidden rounded-[16px] bg-[#0d0d10]"

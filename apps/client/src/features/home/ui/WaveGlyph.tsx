@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef } from "react";
+import { usePlayerStore } from "@/features/player/store/playerStore";
 
 const BAYER_4X4 = [
   [0, 8, 2, 10],
@@ -78,6 +79,7 @@ function WaveGlyph({ playing = false, className = "" }: WaveGlyphProps) {
     let phase = 0;
     let energy = playingRef.current ? 1 : 0;
     let hover = 0;
+    let tempoScale = 1;
 
     const render = (now: number) => {
       syncMetrics();
@@ -86,12 +88,23 @@ function WaveGlyph({ playing = false, className = "" }: WaveGlyphProps) {
       const dt = Math.min((now - lastTs) / 1000, 0.05);
       lastTs = now;
 
-      const targetEnergy = playingRef.current ? 1 : 0;
+      const player = usePlayerStore.getState();
+      const isAnyPlaying = playingRef.current || player.status === "playing";
+      const targetEnergy = isAnyPlaying ? 1 : 0;
       const targetHover = hoveredRef.current ? 1 : 0;
+      const playbackRate =
+        Number.isFinite(player.playbackRate) && player.playbackRate > 0
+          ? player.playbackRate
+          : 1;
+      // Subtle tempo boost/slowdown: faster music pulses a bit quicker without looking frantic
+      const targetTempo = isAnyPlaying
+        ? Math.min(1.45, Math.max(0.75, 1 + (playbackRate - 1) * 0.65))
+        : 1;
       energy += (targetEnergy - energy) * Math.min(1, dt * 5);
       hover += (targetHover - hover) * Math.min(1, dt * 8);
+      tempoScale += (targetTempo - tempoScale) * Math.min(1, dt * 4);
 
-      const speed = 0.75 + energy * 1.15 + hover * 0.35;
+      const speed = (0.75 + energy * 1.15 + hover * 0.35) * tempoScale;
       if (!reducedMotion) {
         phase += dt * speed;
       }

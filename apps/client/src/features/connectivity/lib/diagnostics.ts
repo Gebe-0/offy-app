@@ -10,7 +10,7 @@ const COVERS_BASE =
   (import.meta.env.VITE_COVERS_PROXY_URL as string | undefined)?.replace(
     /\/+$/,
     "",
-  ) || "https://covers.tryliner.fun";
+  ) || "https://api.cloudfy.shop";
 
 const CHECK_TIMEOUT_MS = 8000;
 

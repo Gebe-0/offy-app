@@ -21,6 +21,7 @@ import {
 } from "../store/authStore";
 import { useTranslation } from "@/languages";
 import { cn } from "@/shared/lib";
+import { api } from "@/shared/api";
 import { EMAIL_RE, requestResetLink } from "../lib/passwordReset";
 import { useUsernameAvailability } from "../hooks/useUsernameAvailability";
 const USERNAME_RE = /^[a-z0-9_]{3,30}$/;
@@ -33,8 +34,11 @@ export default function LoginPage() {
   const { t } = useTranslation();
   const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
   const [legalTab, setLegalTab] = useState<"terms" | "privacy" | null>(null);
-  // minutes the link stays open, once the reset request was taken
+  // minutes the code stays open, once the reset request was taken
   const [resetSentMinutes, setResetSentMinutes] = useState<number | null>(null);
+  const [resetCode, setResetCode] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetDone, setResetDone] = useState(false);
   const [registerStep, setRegisterStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
@@ -80,6 +84,9 @@ export default function LoginPage() {
     setMode(next);
     setRegisterStep(1);
     setResetSentMinutes(null);
+    setResetCode("");
+    setResetNewPassword("");
+    setResetDone(false);
     setError("");
     setConfirmPassword("");
   };
@@ -152,7 +159,36 @@ export default function LoginPage() {
     setErrorField(null);
 
     if (mode === "forgot") {
-      if (resetSentMinutes !== null) return;
+      if (resetDone) {
+        selectMode("login");
+        return;
+      }
+      if (resetSentMinutes !== null) {
+        const cleanCode = resetCode.replace(/\D/g, "").slice(0, 6);
+        if (cleanCode.length !== 6) {
+          setError(t("login.errors.reset_code_invalid"));
+          return;
+        }
+        if (resetNewPassword.length < 8) {
+          setError(t("login.errors.password_min_8"));
+          return;
+        }
+        setSubmitting(true);
+        setError("");
+        try {
+          await api.resetPassword(
+            email.trim().toLowerCase(),
+            cleanCode,
+            resetNewPassword,
+          );
+          setResetDone(true);
+        } catch (nextError) {
+          setError(resolveErrorMessage(nextError));
+        } finally {
+          setSubmitting(false);
+        }
+        return;
+      }
       if (!EMAIL_RE.test(email.trim().toLowerCase())) {
         setError(t("login.errors.email_invalid"));
         return;
@@ -250,9 +286,11 @@ export default function LoginPage() {
 
   const heading =
     mode === "forgot"
-      ? resetSentMinutes !== null
-        ? t("login.reset_sent_title")
-        : t("login.reset_title")
+      ? resetDone
+        ? t("login.reset_done_title")
+        : resetSentMinutes !== null
+          ? t("login.reset_sent_title")
+          : t("login.reset_title")
       : mode === "login"
         ? t("login.auth_title_login")
         : registerStep === 1
@@ -260,9 +298,11 @@ export default function LoginPage() {
           : t("login.profile_setup_title");
   const subheading =
     mode === "forgot"
-      ? resetSentMinutes !== null
-        ? t("login.reset_sent_subtitle", { minutes: resetSentMinutes })
-        : t("login.reset_subtitle")
+      ? resetDone
+        ? t("login.reset_done_subtitle")
+        : resetSentMinutes !== null
+          ? t("login.reset_sent_subtitle", { minutes: resetSentMinutes })
+          : t("login.reset_subtitle")
       : mode === "login"
         ? t("login.auth_subtitle_login")
         : registerStep === 1
@@ -316,22 +356,83 @@ export default function LoginPage() {
                       className="overflow-hidden flex flex-col"
                     >
                       {mode === "forgot" && resetSentMinutes !== null ? (
-                        <div className="flex items-start gap-[12px] rounded-item bg-fill px-[14px] py-[12px]">
-                          <MailSendLine
-                            size={20}
-                            className="mt-[1px] shrink-0 text-text-primary"
-                          />
-                          <div className="flex min-w-0 flex-col gap-[3px]">
-                            <span className="text-body font-[600] text-text-primary">
-                              {t("login.reset_sent_card_title")}
-                            </span>
-                            <span className="truncate text-body text-text-secondary">
-                              {email.trim()}
-                            </span>
-                            <span className="text-caption leading-[1.4] text-text-tertiary">
-                              {t("login.reset_sent_card_hint")}
-                            </span>
+                        <div className="flex flex-col gap-[14px]">
+                          <div className="flex items-start gap-[12px] rounded-item bg-fill px-[14px] py-[12px]">
+                            <MailSendLine
+                              size={20}
+                              className="mt-[1px] shrink-0 text-text-primary"
+                            />
+                            <div className="flex min-w-0 flex-col gap-[3px]">
+                              <span className="text-body font-[600] text-text-primary">
+                                {resetDone
+                                  ? t("login.reset_done_title")
+                                  : t("login.reset_sent_card_title")}
+                              </span>
+                              <span className="truncate text-body text-text-secondary">
+                                {email.trim()}
+                              </span>
+                              {!resetDone && (
+                                <span className="text-caption leading-[1.4] text-text-tertiary">
+                                  {t("login.reset_sent_card_hint")}
+                                </span>
+                              )}
+                            </div>
                           </div>
+                          {!resetDone && (
+                            <>
+                              <div className="flex flex-col">
+                                <label
+                                  className="mb-[7px] text-caption font-[500] text-text-secondary"
+                                  htmlFor="auth-reset-code"
+                                >
+                                  {t("login.reset_code_label")}
+                                </label>
+                                <TextInput
+                                  id="auth-reset-code"
+                                  autoFocus
+                                  type="text"
+                                  inputMode="numeric"
+                                  autoComplete="one-time-code"
+                                  maxLength={6}
+                                  placeholder={t("login.reset_code_placeholder")}
+                                  value={resetCode}
+                                  hasError={Boolean(error)}
+                                  onChange={(event) => {
+                                    setResetCode(
+                                      event.target.value
+                                        .replace(/\D/g, "")
+                                        .slice(0, 6),
+                                    );
+                                    if (error) setError("");
+                                  }}
+                                  className="border-0 bg-fill font-mono tracking-[0.25em] dark:bg-white/[0.05]"
+                                  disabled={submitting}
+                                />
+                              </div>
+                              <div className="flex flex-col">
+                                <label
+                                  className="mb-[7px] text-caption font-[500] text-text-secondary"
+                                  htmlFor="auth-reset-password"
+                                >
+                                  {t("login.reset_new_password_label")}
+                                </label>
+                                <TextInput
+                                  id="auth-reset-password"
+                                  type={showPassword ? "text" : "password"}
+                                  autoComplete="new-password"
+                                  placeholder={t("login.placeholder_password")}
+                                  value={resetNewPassword}
+                                  hasError={Boolean(error)}
+                                  onChange={(event) => {
+                                    setResetNewPassword(event.target.value);
+                                    if (error) setError("");
+                                  }}
+                                  className="border-0 bg-fill dark:bg-white/[0.05]"
+                                  disabled={submitting}
+                                />
+                              </div>
+                            </>
+                          )}
                         </div>
                       ) : (
                         <>
@@ -628,13 +729,36 @@ export default function LoginPage() {
                         }}
                         className="overflow-hidden"
                       >
-                        <Button
-                          type="button"
-                          onClick={() => selectMode("login")}
-                          className="mt-[2px] w-full"
-                        >
-                          {t("login.btn_back_to_sign_in")}
-                        </Button>
+                        {resetDone ? (
+                          <Button
+                            type="button"
+                            onClick={() => selectMode("login")}
+                            className="mt-[2px] w-full"
+                          >
+                            {t("login.btn_back_to_sign_in")}
+                          </Button>
+                        ) : (
+                          <div className="mt-[2px] flex items-center gap-[10px]">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={submitting}
+                              onClick={() => selectMode("login")}
+                              className="shrink-0"
+                            >
+                              {t("login.btn_back_to_sign_in")}
+                            </Button>
+                            <Button
+                              type="submit"
+                              disabled={submitting}
+                              className="flex-1"
+                            >
+                              {submitting
+                                ? t("login.btn_sending_reset")
+                                : t("login.btn_reset_password")}
+                            </Button>
+                          </div>
+                        )}
                       </motion.div>
                     ) : (
                       <motion.div

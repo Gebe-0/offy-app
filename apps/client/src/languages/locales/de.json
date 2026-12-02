@@ -432,11 +432,11 @@
     "hide_password": "Passwort verbergen",
     "forgot_password": "Passwort vergessen?",
     "reset_title": "Passwort zurücksetzen",
-    "reset_subtitle": "Gib die E-Mail-Adresse deines Kontos ein, und wir schicken dir einen Link, um ein neues Passwort festzulegen.",
+    "reset_subtitle": "Enter your account email and we will send a 6-digit code to choose a new password.",
     "btn_send_link": "Link senden",
     "btn_sending_link": "Wird gesendet…",
     "reset_sent_title": "Sieh in dein Postfach",
-    "reset_sent_subtitle": "Falls ein Konto mit dieser E-Mail-Adresse existiert, haben wir einen Link gesendet. Sieh in dein Postfach, er läuft in {minutes} Minuten ab.",
+    "reset_sent_subtitle": "If an account exists for this email, we sent a 6-digit code. It expires in {minutes} minutes.",
     "btn_back_to_sign_in": "Zurück zur Anmeldung",
     "reset_sent_card_title": "Die E-Mail ist unterwegs",
     "reset_sent_card_hint": "Nichts angekommen? Sieh im Spam-Ordner nach oder versuch es in ein paar Minuten erneut.",
@@ -470,7 +470,8 @@
       "verification_canceled": "Verifizierung abgebrochen.",
       "human_check_cancelled": "Schließe die Mensch-Überprüfung ab, um fortzufahren.",
       "human_check_failed": "Die Mensch-Überprüfung hat nicht geklappt. Bitte versuche es erneut.",
-      "update_required": "Aktualisiere OFFY auf die neueste Version, um dich anzumelden."
+      "update_required": "Aktualisiere OFFY auf die neueste Version, um dich anzumelden.",
+      "reset_code_invalid": "Enter the 6-digit code sent to your email."
     },
     "toasts": {
       "login_successful": "Anmeldung erfolgreich",
@@ -525,7 +526,15 @@
     "legal_modal": {
       "acknowledge": "Verstanden und schließen",
       "description": "Rechtliche Informationen, Nutzerrechte und Datenschutzrichtlinien von OFFY."
-    }
+    },
+    "btn_send_reset": "Send code",
+    "btn_sending_reset": "Sending...",
+    "reset_code_label": "6-digit code",
+    "reset_code_placeholder": "000000",
+    "reset_new_password_label": "New password",
+    "btn_reset_password": "Reset password",
+    "reset_done_title": "Password updated",
+    "reset_done_subtitle": "Your new password has been saved. You can sign in now."
   },
   "player": {
     "mute": "Stummschalten",
