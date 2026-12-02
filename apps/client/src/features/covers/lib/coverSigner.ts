@@ -1,14 +1,10 @@
 import { YOUTUBE_THUMBNAIL_HOST } from "@/shared/youtube/playlist/youtubeUrl";
 
 // client-side cover proxy url minting and signing
-// derives cover proxy fallback url directly from track raw cover url
+// derives covers.tryliner.fun fallback url directly from track raw cover url
 // hmac token is computed in-memory via rust wasm module
 
-const COVER_PROXY_BASE =
-  (import.meta.env.VITE_COVERS_PROXY_URL as string | undefined)?.replace(
-    /\/+$/,
-    "",
-  ) || "";
+const COVER_PROXY_BASE = "https://covers.tryliner.fun";
 const COVER_PROXY_SIZE = 1024;
 
 // Must mirror ALLOWED_HOSTS in apps/workers/covers: a token for any other host
@@ -29,7 +25,7 @@ const inflight = new Map<string, Promise<string | undefined>>();
 function isElectron(): boolean {
   return (
     typeof window !== "undefined" &&
-    typeof window.offyElectron?.signCoverUrl === "function"
+    typeof window.linerElectron?.signCoverUrl === "function"
   );
 }
 
@@ -58,7 +54,7 @@ export async function signCoverUrl(payload: string): Promise<string> {
   // Web build / a dev browser tab has no native layer; leave the token unsigned.
   if (!isElectron()) return payload;
   try {
-    const signature = await window.offyElectron!.signCoverUrl(payload);
+    const signature = await window.linerElectron!.signCoverUrl(payload);
     return signature ? `${payload}.${signature}` : payload;
   } catch {
     // IPC unavailable/failed: fall back to unsigned so a Worker with
@@ -81,11 +77,7 @@ async function computeFallback(coverUrl: string): Promise<string | undefined> {
   } catch {
     return undefined;
   }
-  if (
-    !COVER_PROXY_BASE ||
-    parsed.protocol !== "https:" ||
-    !COVER_PROXY_HOSTS.has(parsed.hostname)
-  ) {
+  if (parsed.protocol !== "https:" || !COVER_PROXY_HOSTS.has(parsed.hostname)) {
     return undefined;
   }
   const payload = base64UrlEncode(

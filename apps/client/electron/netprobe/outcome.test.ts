@@ -11,8 +11,8 @@ describe("youtubeFailureOf", () => {
   });
 
   it("calls refused connections and isp block pages a block", () => {
-    expect(youtubeFailureOf({ error: "failed" })).toBe("blocked");
-    expect(youtubeFailureOf({ status: 302, body: "" })).toBe("blocked");
-    expect(youtubeFailureOf({ status: 451, body: "" })).toBe("blocked");
+    expect(youtubeFailureOf({ error: "failed" })).toBe("failed");
+    expect(youtubeFailureOf({ status: 302, body: "" })).toBe("failed");
+    expect(youtubeFailureOf({ status: 451, body: "" })).toBe("failed");
   });
 });

@@ -1,15 +1,57 @@
 import { create } from "zustand";
+import {
+  createTranslatorSync,
+  getStoredLocale,
+  type TFunction,
+} from "@/languages";
 import { getApiBaseUrl } from "@/shared/api/baseUrl";
 import { getValidAccessToken, getAuthSession } from "@/shared/api/auth-session";
 import { getServerTimeOffset } from "@/shared/api/requestSigner";
 import { toClientTrack } from "@/shared/api/track";
 import { showToast } from "@/shared/ui";
-import { usePlayerStore, playerEngine, playerRuntime } from "@/features/player";
+import { playerEngine, playerRuntime } from "@/features/player";
+import { usePlayerStore } from "@/features/player/store/playerStore";
 import type { Track } from "@/shared/types";
-import type { JamParticipant, JamRoomState, JamSyncEvent } from "../types";
+import type { JamParticipant, JamRoomState, JamSyncEvent, JamTrack } from "../types";
+
+const translate: TFunction = (key, vars) =>
+  createTranslatorSync(getStoredLocale())(key, vars);
+
+class JamActionError extends Error {
+  constructor(readonly key: string) {
+    super(key);
+  }
+}
+
+const jamApiErrorKeys = new Map([
+  ["JAM_CAPACITY_REACHED", "jam.capacity_reached"],
+  ["JAM_NOT_FOUND", "jam.not_found"],
+  ["JAM_ROOM_FULL", "jam.room_full"],
+  ["NOT_IN_JAM", "jam.not_in_room"],
+  ["GUEST_CONTROL_DISABLED", "jam.queue_add_disabled"],
+  ["QUEUE_LIMIT_REACHED", "jam.queue_limit_reached"],
+]);
+
+async function getJamErrorKey(response: Response, fallback: string) {
+  if (response.status === 401) return "jam.sign_in_required";
+  const error = await response.json().catch(() => null);
+  return jamApiErrorKeys.get(error?.code) ?? fallback;
+}
+
+function isClientTrack(track: JamTrack): track is Track {
+  return typeof track.artists === "string";
+}
+
+// Jam rooms relay the track payload supplied by the other player.
+function toJamClientTrack(track: JamTrack): Track {
+  return isClientTrack(track) ? track : toClientTrack(track);
+}
 
 let activeEventSource: EventSource | null = null;
 let pollIntervalTimer: ReturnType<typeof setInterval> | null = null;
+let realtimeVersion = 0;
+let roomVersion = 0;
+let settingsPendingFor: number | null = null;
 let isRemoteSyncing = false;
 let lastSyncTimestamp = 0;
 
@@ -51,11 +93,14 @@ export const useJamStore = create<JamState>((set, get) => ({
   closeModal: () => set({ isOpen: false }),
 
   createJam: async () => {
+    if (get().isConnecting) return;
+    let version = roomVersion;
     set({ isConnecting: true, error: null });
     try {
       const token = await getValidAccessToken();
+      if (roomVersion !== version) return;
       if (!token) {
-        throw new Error("Você precisa estar conectado para criar uma Jam.");
+        throw new JamActionError("jam.sign_in_required");
       }
 
       const currentPlayerState = usePlayerStore.getState();
@@ -76,8 +121,7 @@ export const useJamStore = create<JamState>((set, get) => ({
       });
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || "Erro ao criar Jam.");
+        throw new JamActionError(await getJamErrorKey(res, "jam.create_failed"));
       }
 
       const data = (await res.json()) as {
@@ -86,7 +130,8 @@ export const useJamStore = create<JamState>((set, get) => ({
         jamUrl: string;
         shareUrl: string;
       };
-
+      if (roomVersion !== version) return;
+      version = ++roomVersion;
       playerEngine.setJamBridge({
         canControlPlayback: () => {
           const { isHost, allowGuestControl } = get();
@@ -121,7 +166,7 @@ export const useJamStore = create<JamState>((set, get) => ({
         code: data.room.code,
         isHost: true,
         allowGuestControl: data.room.allowGuestControl ?? true,
-        queue: (data.room.queue || []).map(toClientTrack),
+        queue: (data.room.queue || []).map(toJamClientTrack),
         participants: data.room.participants,
         shareUrl: data.shareUrl,
         jamDeepLink: data.jamUrl,
@@ -131,15 +176,19 @@ export const useJamStore = create<JamState>((set, get) => ({
 
       startRealtimeSync(data.room.code, token);
 
-      showToast.checkmark(`Jam criada com sucesso! Código: ${data.room.code}`);
+      showToast.checkmark(translate("jam.created", { code: data.room.code }));
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Erro ao criar Jam.";
+      if (roomVersion !== version) return;
+      const msg = translate(
+        err instanceof JamActionError ? err.key : "jam.create_failed",
+      );
       set({ error: msg, isConnecting: false });
       showToast.error(msg);
     }
   },
 
   joinJam: async (rawCode: string) => {
+    if (get().isConnecting) return false;
     let text = rawCode.trim();
     try {
       if (
@@ -168,15 +217,17 @@ export const useJamStore = create<JamState>((set, get) => ({
       .slice(0, 6);
 
     if (cleanCode.length !== 6) {
-      set({ error: "O código da Jam deve ter exatamente 6 dígitos." });
+      set({ error: translate("jam.invalid_code") });
       return false;
     }
 
+    let version = roomVersion;
     set({ isConnecting: true, error: null });
     try {
       const token = await getValidAccessToken();
+      if (roomVersion !== version) return false;
       if (!token) {
-        throw new Error("Você precisa estar conectado para entrar em uma Jam.");
+        throw new JamActionError("jam.sign_in_required");
       }
 
       const res = await fetch(`${getApiBaseUrl()}/v1/jam/${cleanCode}/join`, {
@@ -189,11 +240,11 @@ export const useJamStore = create<JamState>((set, get) => ({
       });
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        if (res.status === 404) {
-          throw new Error("Sala de Jam não encontrada. Verifique o código.");
-        }
-        throw new Error(err.message || "Não foi possível entrar na Jam.");
+        throw new JamActionError(
+          res.status === 404
+            ? "jam.not_found"
+            : await getJamErrorKey(res, "jam.join_failed"),
+        );
       }
 
       const data = (await res.json()) as {
@@ -202,7 +253,8 @@ export const useJamStore = create<JamState>((set, get) => ({
         jamUrl: string;
         shareUrl: string;
       };
-
+      if (roomVersion !== version) return false;
+      version = ++roomVersion;
       const currentUserId = getAuthSession()?.user.id;
       const isHost = Boolean(
         currentUserId && data.room.hostId === currentUserId,
@@ -242,7 +294,7 @@ export const useJamStore = create<JamState>((set, get) => ({
         code: data.room.code,
         isHost,
         allowGuestControl: data.room.allowGuestControl ?? true,
-        queue: (data.room.queue || []).map(toClientTrack),
+        queue: (data.room.queue || []).map(toJamClientTrack),
         participants: data.room.participants,
         shareUrl: data.shareUrl,
         jamDeepLink: data.jamUrl,
@@ -255,17 +307,20 @@ export const useJamStore = create<JamState>((set, get) => ({
       // Sincroniza faixa inicial se o Host estiver tocando
       if (data.room.currentTrack && !isHost) {
         syncRemoteTrack(
-          toClientTrack(data.room.currentTrack),
+          toJamClientTrack(data.room.currentTrack),
           data.room.status,
           data.room.positionMs,
           data.room.updatedAt,
         );
       }
 
-      showToast.checkmark(`Conectado à Jam ${cleanCode}!`);
+      showToast.checkmark(translate("jam.joined", { code: cleanCode }));
       return true;
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Erro ao entrar na Jam.";
+      if (roomVersion !== version) return false;
+      const msg = translate(
+        err instanceof JamActionError ? err.key : "jam.join_failed",
+      );
       set({ error: msg, isConnecting: false });
       showToast.error(msg);
       return false;
@@ -274,12 +329,18 @@ export const useJamStore = create<JamState>((set, get) => ({
 
   updateSettings: async (allowGuestControl: boolean) => {
     const { code, isHost } = get();
-    if (!code || !isHost) return;
+    const version = roomVersion;
+    if (!code || !isHost || settingsPendingFor === version) return;
 
-    set({ allowGuestControl });
+    const isCurrentHost = () => isCurrentRoom(code, version) && get().isHost;
+    settingsPendingFor = version;
+    let previous: boolean | undefined;
     try {
       const token = await getValidAccessToken();
-      if (!token) return;
+      if (!token || !isCurrentHost()) return;
+      previous = get().allowGuestControl;
+      if (previous === allowGuestControl) return;
+      set({ allowGuestControl });
 
       const res = await fetch(`${getApiBaseUrl()}/v1/jam/${code}/settings`, {
         method: "POST",
@@ -289,18 +350,23 @@ export const useJamStore = create<JamState>((set, get) => ({
         },
         body: JSON.stringify({ allowGuestControl }),
       });
+      if (!isCurrentHost()) return;
       if (!res.ok) {
-        throw new Error("Falha ao salvar configurações");
+        throw new JamActionError("jam.settings_failed");
       }
       showToast.checkmark(
-        allowGuestControl
-          ? "Convidados agora podem alterar e pausar músicas."
-          : "Controle de reprodução restrito ao Host.",
+        translate(
+          allowGuestControl ? "jam.guest_control_enabled" : "jam.guest_control_disabled",
+        ),
       );
     } catch {
-      // rollback if failed
-      set({ allowGuestControl: !allowGuestControl });
-      showToast.error("Não foi possível atualizar as configurações da Jam.");
+      if (!isCurrentHost()) return;
+      if (previous !== undefined && get().allowGuestControl === allowGuestControl) {
+        set({ allowGuestControl: previous });
+      }
+      showToast.error(translate("jam.settings_failed"));
+    } finally {
+      if (settingsPendingFor === version) settingsPendingFor = null;
     }
   },
 
@@ -308,12 +374,14 @@ export const useJamStore = create<JamState>((set, get) => ({
     const { code, isHost, allowGuestControl } = get();
     if (!code) return;
     if (!isHost && !allowGuestControl) {
-      showToast.info("O Host desativou a adição de faixas à fila.");
+      showToast.info(translate("jam.queue_add_disabled"));
       return;
     }
+    const version = roomVersion;
     try {
       const token = await getValidAccessToken();
-      if (!token) return;
+      if (!token || !isCurrentRoom(code, version)) return;
+      if (!get().isHost && !get().allowGuestControl) return;
 
       const res = await fetch(`${getApiBaseUrl()}/v1/jam/${code}/queue`, {
         method: "POST",
@@ -325,16 +393,20 @@ export const useJamStore = create<JamState>((set, get) => ({
       });
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
+        if (!isCurrentRoom(code, version)) return;
         if (data.queue) {
-          set({ queue: data.queue.map(toClientTrack) });
+          set({ queue: data.queue.map(toJamClientTrack) });
         }
-        showToast.checkmark("Adicionado à fila da Jam!");
+        showToast.checkmark(translate("common.added_to_queue"));
       } else {
-        const err = await res.json().catch(() => ({}));
-        showToast.error(err.message || "Não foi possível adicionar à fila.");
+        const key = await getJamErrorKey(res, "jam.queue_add_failed");
+        if (!isCurrentRoom(code, version)) return;
+        showToast.error(translate(key));
       }
     } catch {
-      showToast.error("Erro de conexão ao adicionar à fila.");
+      if (isCurrentRoom(code, version)) {
+        showToast.error(translate("jam.queue_add_connection_failed"));
+      }
     }
   },
 
@@ -342,12 +414,14 @@ export const useJamStore = create<JamState>((set, get) => ({
     const { code, isHost, allowGuestControl } = get();
     if (!code) return;
     if (!isHost && !allowGuestControl) {
-      showToast.info("O Host restringiu o gerenciamento da fila.");
+      showToast.info(translate("jam.queue_manage_disabled"));
       return;
     }
+    const version = roomVersion;
     try {
       const token = await getValidAccessToken();
-      if (!token) return;
+      if (!token || !isCurrentRoom(code, version)) return;
+      if (!get().isHost && !get().allowGuestControl) return;
 
       const res = await fetch(
         `${getApiBaseUrl()}/v1/jam/${code}/queue/${encodeURIComponent(trackId)}`,
@@ -360,8 +434,9 @@ export const useJamStore = create<JamState>((set, get) => ({
       );
       if (res.ok) {
         const data = await res.json().catch(() => ({}));
+        if (!isCurrentRoom(code, version)) return;
         if (data.queue) {
-          set({ queue: data.queue.map(toClientTrack) });
+          set({ queue: data.queue.map(toJamClientTrack) });
         }
       }
     } catch {
@@ -370,42 +445,49 @@ export const useJamStore = create<JamState>((set, get) => ({
   },
 
   leaveJam: async () => {
-    const currentCode = get().code;
-    playerEngine?.setJamBridge?.(null);
+    const { code, isConnecting } = get();
+    if (!code && !isConnecting) return;
+    ++roomVersion;
     stopRealtimeSync();
-
-    if (currentCode) {
-      try {
-        const token = await getValidAccessToken();
-        if (token) {
-          void fetch(`${getApiBaseUrl()}/v1/jam/${currentCode}/leave`, {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({}),
-          });
-        }
-      } catch {
-        // ignore
-      }
-    }
-
+    playerEngine?.setJamBridge?.(null);
     set({
       code: null,
       isHost: false,
+      isConnecting: false,
       participants: [],
       queue: [],
       shareUrl: null,
       jamDeepLink: null,
       error: null,
     });
-    showToast.info("Você saiu da sessão Jam.");
+    showToast.info(translate("jam.left"));
+
+    if (code) {
+      try {
+        const token = await getValidAccessToken();
+        if (token && get().code !== code) {
+          void fetch(`${getApiBaseUrl()}/v1/jam/${code}/leave`, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({}),
+          }).catch(() => undefined);
+        }
+      } catch {
+        // ignore
+      }
+    }
   },
 }));
 
+function isCurrentRoom(code: string, version: number) {
+  return roomVersion === version && useJamStore.getState().code === code;
+}
+
 function stopRealtimeSync() {
+  ++realtimeVersion;
   if (activeEventSource) {
     activeEventSource.close();
     activeEventSource = null;
@@ -417,7 +499,11 @@ function stopRealtimeSync() {
 }
 
 async function startRealtimeSync(code: string, token: string) {
+  if (useJamStore.getState().code !== code) return;
   stopRealtimeSync();
+  const version = realtimeVersion;
+  const isCurrent = () =>
+    version === realtimeVersion && useJamStore.getState().code === code;
 
   let sseUrl = `${getApiBaseUrl()}/v1/jam/${encodeURIComponent(code)}/events?token=${encodeURIComponent(token)}`;
   try {
@@ -438,11 +524,13 @@ async function startRealtimeSync(code: string, token: string) {
     // Fallback para servidores antigos que ainda não expõem /ticket
   }
 
+  if (!isCurrent()) return;
   const es = new EventSource(sseUrl);
   activeEventSource = es;
 
   // Estado inicial completo recebido ao conectar
   es.addEventListener("init", (e) => {
+    if (!isCurrent()) return;
     try {
       const room = JSON.parse(e.data) as JamRoomState;
       const currentUserId = getAuthSession()?.user.id;
@@ -451,13 +539,13 @@ async function startRealtimeSync(code: string, token: string) {
       useJamStore.setState({
         isHost,
         allowGuestControl: room.allowGuestControl ?? true,
-        queue: (room.queue || []).map(toClientTrack),
+        queue: (room.queue || []).map(toJamClientTrack),
         participants: room.participants,
       });
 
       if (room.currentTrack && !isHost) {
         syncRemoteTrack(
-          toClientTrack(room.currentTrack),
+          toJamClientTrack(room.currentTrack),
           room.status,
           room.positionMs,
           room.updatedAt,
@@ -469,13 +557,14 @@ async function startRealtimeSync(code: string, token: string) {
   });
 
   es.addEventListener("settings_updated", (e) => {
+    if (!isCurrent()) return;
     try {
       const data = JSON.parse(e.data) as { allowGuestControl: boolean };
       useJamStore.setState({ allowGuestControl: data.allowGuestControl });
       showToast.info(
-        data.allowGuestControl
-          ? "O Host permitiu que todos controlem a música."
-          : "O Host restringiu o controle de reprodução.",
+        translate(
+          data.allowGuestControl ? "jam.guest_control_enabled" : "jam.guest_control_disabled",
+        ),
       );
     } catch {
       // ignore
@@ -483,15 +572,17 @@ async function startRealtimeSync(code: string, token: string) {
   });
 
   es.addEventListener("queue_updated", (e) => {
+    if (!isCurrent()) return;
     try {
-      const data = JSON.parse(e.data) as { queue: unknown[] };
-      useJamStore.setState({ queue: (data.queue || []).map(toClientTrack) });
+      const data = JSON.parse(e.data) as { queue: JamTrack[] };
+      useJamStore.setState({ queue: (data.queue || []).map(toJamClientTrack) });
     } catch {
       // ignore
     }
   });
 
   es.addEventListener("participant_joined", (e) => {
+    if (!isCurrent()) return;
     try {
       const data = JSON.parse(e.data) as {
         user: JamParticipant;
@@ -499,7 +590,9 @@ async function startRealtimeSync(code: string, token: string) {
       };
       useJamStore.setState({ participants: data.participants });
       if (data.user.displayName) {
-        showToast.checkmark(`${data.user.displayName} entrou na Jam!`);
+        showToast.checkmark(
+          translate("jam.participant_joined", { name: data.user.displayName }),
+        );
       }
     } catch {
       // ignore
@@ -507,6 +600,7 @@ async function startRealtimeSync(code: string, token: string) {
   });
 
   es.addEventListener("participant_left", (e) => {
+    if (!isCurrent()) return;
     try {
       const data = JSON.parse(e.data) as {
         userId: string;
@@ -516,7 +610,9 @@ async function startRealtimeSync(code: string, token: string) {
       const leftUser = previous.find((p) => p.userId === data.userId);
       useJamStore.setState({ participants: data.participants });
       if (leftUser?.displayName) {
-        showToast.info(`${leftUser.displayName} saiu da Jam.`);
+        showToast.info(
+          translate("jam.participant_left", { name: leftUser.displayName }),
+        );
       }
     } catch {
       // ignore
@@ -524,20 +620,24 @@ async function startRealtimeSync(code: string, token: string) {
   });
 
   es.addEventListener("jam_closed", () => {
+    if (!isCurrent()) return;
+    ++roomVersion;
+    stopRealtimeSync();
     playerEngine?.setJamBridge?.(null);
     useJamStore.setState({
       code: null,
       isHost: false,
+      isConnecting: false,
       participants: [],
       queue: [],
       shareUrl: null,
       jamDeepLink: null,
     });
-    stopRealtimeSync();
-    showToast.info("A sessão de Jam foi encerrada pelo Host.");
+    showToast.info(translate("jam.closed"));
   });
 
   es.addEventListener("sync", (e) => {
+    if (!isCurrent()) return;
     try {
       const event = JSON.parse(e.data) as JamSyncEvent;
       // Se quem enviou foi este próprio cliente, ignora
@@ -549,36 +649,39 @@ async function startRealtimeSync(code: string, token: string) {
 
   es.onerror = () => {
     // Se a conexão cair ou fechar, reconecta com token renovado evitando loop cego
-    if (es.readyState === EventSource.CLOSED) {
-      void getValidAccessToken().then((freshToken) => {
-        const currentCode = useJamStore.getState().code;
-        if (currentCode && freshToken) {
-          startRealtimeSync(currentCode, freshToken);
-        } else if (!freshToken) {
-          useJamStore.getState().leaveJam();
-        }
-      });
-    }
+    if (!isCurrent() || es.readyState !== EventSource.CLOSED) return;
+    void getValidAccessToken().then((freshToken) => {
+      if (!isCurrent()) return;
+      if (freshToken) {
+        void startRealtimeSync(code, freshToken);
+      } else {
+        void useJamStore.getState().leaveJam();
+      }
+    });
   };
 
   // Polling de contingência a cada 4 segundos (garante consistência mesmo se a rede falhar)
   pollIntervalTimer = setInterval(async () => {
-    const { code, isHost } = useJamStore.getState();
-    if (!code || isHost) return;
+    if (!isCurrent() || useJamStore.getState().isHost) return;
 
     try {
-      const res = await fetch(`${getApiBaseUrl()}/v1/jam/${code}`);
+      const accessToken = getAuthSession()?.accessToken;
+      const res = await fetch(`${getApiBaseUrl()}/v1/jam/${code}`, {
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      });
+      if (!isCurrent() || useJamStore.getState().isHost) return;
       if (res.status === 404) {
         useJamStore.getState().leaveJam();
-        showToast.info("A sessão de Jam não existe mais.");
+        showToast.info(translate("jam.expired"));
         return;
       }
       if (res.ok) {
         const data = (await res.json()) as { ok: boolean; room: JamRoomState };
+        if (!isCurrent() || useJamStore.getState().isHost) return;
         if (data.room) {
           useJamStore.setState({
             allowGuestControl: data.room.allowGuestControl ?? true,
-            queue: (data.room.queue || []).map(toClientTrack),
+            queue: (data.room.queue || []).map(toJamClientTrack),
             participants: data.room.participants,
           });
 
@@ -587,7 +690,7 @@ async function startRealtimeSync(code: string, token: string) {
             const currentPos = usePlayerStore.getState().positionMs;
             const status = usePlayerStore.getState().status;
 
-            const clientTrack = toClientTrack(data.room.currentTrack);
+            const clientTrack = toJamClientTrack(data.room.currentTrack);
             const now = Date.now() + getServerTimeOffset();
             const elapsed =
               data.room.status === "playing"
@@ -699,12 +802,14 @@ function syncRemoteTrack(
     return;
   }
 
-  const clientTrack = toClientTrack(track);
+  const syncCode = useJamStore.getState().code;
+  const syncVersion = roomVersion;
+  const syncTrackId = track.id;
 
   void playerEngine
     .playTrack(
-      clientTrack,
-      [clientTrack],
+      track,
+      [track],
       "jam",
       null,
       undefined,
@@ -712,6 +817,13 @@ function syncRemoteTrack(
       targetPos,
     )
     .then(() => {
+      if (
+        !syncCode ||
+        !isCurrentRoom(syncCode, syncVersion) ||
+        usePlayerStore.getState().currentTrack?.id !== syncTrackId
+      ) {
+        return;
+      }
       if (status === "paused") {
         playerRuntime?.pause();
       }
@@ -746,7 +858,7 @@ function handleRemoteSync(event: JamSyncEvent) {
 
   if (event.action === "TRACK_CHANGE" && event.track) {
     syncRemoteTrack(
-      toClientTrack(event.track),
+      toJamClientTrack(event.track),
       event.status,
       event.positionMs,
       event.updatedAt,
@@ -756,7 +868,7 @@ function handleRemoteSync(event: JamSyncEvent) {
 
   if (event.track && (!currentTrack || currentTrack.id !== event.track.id)) {
     syncRemoteTrack(
-      toClientTrack(event.track),
+      toJamClientTrack(event.track),
       event.status,
       event.positionMs,
       event.updatedAt,
@@ -855,19 +967,26 @@ if (typeof window !== "undefined") {
     const { code, isHost } = useJamStore.getState();
     if (!code || isHost) return;
 
-    void fetch(`${getApiBaseUrl()}/v1/jam/${code}`)
+    const version = roomVersion;
+    const isCurrentGuest = () =>
+      isCurrentRoom(code, version) && !useJamStore.getState().isHost;
+    const accessToken = getAuthSession()?.accessToken;
+    void fetch(`${getApiBaseUrl()}/v1/jam/${code}`, {
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    })
       .then((res) => {
+        if (!isCurrentGuest()) return null;
         if (res.status === 404) {
           useJamStore.getState().leaveJam();
           return null;
         }
         return res.ok ? res.json() : null;
       })
-      .then((data: any) => {
-        if (!data?.room) return;
+      .then((data: { room?: JamRoomState } | null) => {
+        if (!isCurrentGuest() || !data?.room) return;
         useJamStore.setState({
           allowGuestControl: data.room.allowGuestControl ?? true,
-          queue: (data.room.queue || []).map(toClientTrack),
+          queue: (data.room.queue || []).map(toJamClientTrack),
           participants: data.room.participants,
         });
 
@@ -876,7 +995,7 @@ if (typeof window !== "undefined") {
           const currentPos = usePlayerStore.getState().positionMs;
           const status = usePlayerStore.getState().status;
 
-          const clientTrack = toClientTrack(data.room.currentTrack);
+          const clientTrack = toJamClientTrack(data.room.currentTrack);
           const now = Date.now() + getServerTimeOffset();
           const elapsed =
             data.room.status === "playing"

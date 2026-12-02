@@ -39,10 +39,7 @@ export function SpotifyTab({ searchQuery }: { searchQuery?: string }) {
     }
 
     if (syncingLikes || useImportStore.getState().isPolling) {
-      toast(
-        "Sincronização já está em andamento...",
-        "info",
-      );
+      toast(t("settings.spotify.sync_in_progress"), "info");
       return;
     }
 

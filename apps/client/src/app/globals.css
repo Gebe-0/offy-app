@@ -1,6 +1,43 @@
 @import "tailwindcss";
 @import "@fontsource-variable/inter/opsz.css";
 @import "@fontsource-variable/inter/opsz-italic.css";
+@import "@fontsource-variable/pixelify-sans";
+@import "@fontsource-variable/playfair/wght-italic.css";
+@import "@fontsource/libre-barcode-128-text";
+@import "@fontsource/rubik-broken-fax";
+@import "@fontsource/comic-neue/400.css";
+
+/* SF Pro variable cut to Latin, Cyrillic and punctuation, width pinned to
+   100; weight 1-1000 and optical size 17-28 stay, so text sizes get the Text
+   design and large headings the Display one, as on macOS */
+@font-face {
+  font-family: "SF Pro";
+  src: url("../assets/fonts/SF-Pro.woff2") format("woff2");
+  font-weight: 1 1000;
+  font-style: normal;
+  font-display: swap;
+}
+
+@property --fade-l {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-r {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 14px;
+}
+@property --fade-t {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-b {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *, .dark, .dark *));
 
@@ -34,8 +71,13 @@
   --accent-tertiary: #ff7d7d;
   --accent-warning: #d97706;
 
-  --btn-primary-bg: #18181b;
-  --btn-primary-text: #ffffff;
+  /* the logo's pistachio, deeper on light so fills stand out from the white surfaces;
+     brand-text is the deep shade for the logo, icons and text */
+  --accent-brand: #c4e8a8;
+  --accent-brand-text: #86b864;
+
+  --btn-primary-bg: var(--accent-brand);
+  --btn-primary-text: #10140d;
 
   /* design tokens, see docs/DESIGN.md */
   --fill-subtle: rgba(0, 0, 0, 0.03);
@@ -78,8 +120,12 @@
   --accent-tertiary: #ff7d7d;
   --accent-warning: #d97706;
 
-  --btn-primary-bg: #18181b;
-  --btn-primary-text: #ffffff;
+  /* the logo's pistachio, deeper on light (see :root) */
+  --accent-brand: #c4e8a8;
+  --accent-brand-text: #86b864;
+
+  --btn-primary-bg: var(--accent-brand);
+  --btn-primary-text: #10140d;
 
   /* design tokens, see docs/DESIGN.md */
   --fill-subtle: rgba(0, 0, 0, 0.03);
@@ -122,8 +168,11 @@
     --accent-tertiary: #ff9b9b;
     --accent-warning: #ffde9e;
 
-    --btn-primary-bg: #d9d9dd;
-    --btn-primary-text: #000000;
+    --accent-brand: #dcf4ca;
+    --accent-brand-text: #dcf4ca;
+
+    --btn-primary-bg: var(--accent-brand);
+    --btn-primary-text: #10140d;
 
     --fill-subtle: rgba(255, 255, 255, 0.04);
     --fill: rgba(255, 255, 255, 0.07);
@@ -163,8 +212,11 @@
   --accent-tertiary: #ff9b9b;
   --accent-warning: #ffde9e;
 
-  --btn-primary-bg: #d9d9dd;
-  --btn-primary-text: #000000;
+  --accent-brand: #dcf4ca;
+  --accent-brand-text: #dcf4ca;
+
+  --btn-primary-bg: var(--accent-brand);
+  --btn-primary-text: #10140d;
 
   --fill-subtle: rgba(255, 255, 255, 0.04);
   --fill: rgba(255, 255, 255, 0.07);
@@ -199,6 +251,8 @@
   --color-accent-secondary: var(--accent-secondary);
   --color-accent-tertiary: var(--accent-tertiary);
   --color-accent-warning: var(--accent-warning);
+  --color-accent-brand: var(--accent-brand);
+  --color-accent-brand-text: var(--accent-brand-text);
 
   --color-btn-primary-bg: var(--btn-primary-bg);
   --color-btn-primary-text: var(--btn-primary-text);
@@ -228,13 +282,19 @@
   --text-title: 15px;
   --text-heading: 18px;
 
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-sf);
   --font-mono: var(--font-geist-mono);
   --font-montserrat: var(--font-montserrat-family);
+  --font-medeo-pixel: "Medeo Pixel", "Pixelify Sans Variable", monospace;
+  --font-pixelify: "Pixelify Sans Variable", monospace;
+  --font-playfair: "Playfair Variable", serif;
+  --font-barcode: "Libre Barcode 128 Text", monospace;
+  --font-broken-fax: "Rubik Broken Fax", sans-serif;
+  --font-comic: "Comic Sans MS", "Comic Neue", cursive;
 }
 
 .font-roboto-flex-heading {
-  font-family: var(--font-inter), sans-serif;
+  font-family: var(--font-sf);
   font-weight: 700;
 }
 
@@ -247,6 +307,10 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  font-optical-sizing: auto;
+  font-kerning: normal;
+  /* no faux bold or italic when a weight is missing */
+  font-synthesis: none;
 }
 
 /* Hide scrollbar for Chrome, Safari and Opera */
@@ -318,8 +382,12 @@ img {
   -webkit-app-region: no-drag;
 }
 
+/* route change: a short rise and fade on the standard curve (docs/DESIGN.md).
+   No blur: a filter on the page would switch off the glass inside it while
+   the animation runs. Kept pages replay it when Activity shows them again,
+   since leaving display: none restarts CSS animations. */
 .page-transition {
-  animation: page-enter 140ms ease-out;
+  animation: page-enter 200ms cubic-bezier(0.22, 1, 0.36, 1);
   transform-origin: top center;
   transform: translateZ(0);
   backface-visibility: hidden;
@@ -329,12 +397,29 @@ img {
   width: 100%;
 }
 
+/* kept pages (home, library) get only the animation, no lasting transform,
+   so nothing inside them changes containing block */
+.page-transition-kept {
+  animation: page-enter 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  height: 100%;
+  width: 100%;
+}
+
 @keyframes page-enter {
   from {
     opacity: 0;
+    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;
+    transform: translateZ(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-transition,
+  .page-transition-kept {
+    animation-duration: 1ms;
   }
 }
 

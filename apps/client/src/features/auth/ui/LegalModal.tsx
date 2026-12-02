@@ -14,7 +14,7 @@ export default function LegalModal({
   onOpenChange,
   initialTab = "terms",
 }: LegalModalProps) {
-  const { locale } = useTranslation();
+  const { locale, t } = useTranslation();
   const isPt = locale === "pt";
   const [tab, setTab] = useState<"terms" | "privacy">(initialTab);
 
@@ -33,20 +33,8 @@ export default function LegalModal({
     >
       <div className="flex flex-col gap-[14px] px-[20px] pb-[20px]">
         <DialogHeader
-          title={
-            isPt
-              ? tab === "terms"
-                ? "Termos de Serviço"
-                : "Política de Privacidade"
-              : tab === "terms"
-                ? "Terms of Service"
-                : "Privacy Policy"
-          }
-          description={
-            isPt
-              ? "Informações legais, direitos do usuário e política de dados do OFFY."
-              : "Legal information, user rights, and data policies for OFFY."
-          }
+          title={tab === "terms" ? t("login.legal_tos") : t("login.legal_pp")}
+          description={t("login.legal_modal.description")}
         />
 
         {/* Abas Alternadoras */}
@@ -60,7 +48,7 @@ export default function LegalModal({
                 : "bg-transparent text-text-secondary hover:text-text-primary"
             }`}
           >
-            {isPt ? "Termos de Serviço" : "Terms of Service"}
+            {t("login.legal_tos")}
           </button>
           <button
             type="button"
@@ -71,7 +59,7 @@ export default function LegalModal({
                 : "bg-transparent text-text-secondary hover:text-text-primary"
             }`}
           >
-            {isPt ? "Política de Privacidade" : "Privacy Policy"}
+            {t("login.legal_pp")}
           </button>
         </div>
 
@@ -337,7 +325,7 @@ export default function LegalModal({
             variant="primary"
             onClick={() => onOpenChange(false)}
           >
-            {isPt ? "Entendido e Fechar" : "Understood & Close"}
+            {t("login.legal_modal.acknowledge")}
           </DialogButton>
         </DialogActions>
       </div>

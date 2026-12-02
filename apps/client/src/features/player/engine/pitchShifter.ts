@@ -8,7 +8,7 @@ import {
 
 const GRAIN_PERIOD = 0.038;
 const NUM_TAPS = 4;
-const GRAPH_VERSION = 3;
+const GRAPH_VERSION = 2;
 const BRANCH_TEARDOWN_MS = 200;
 const IDLE_SUSPEND_MS = 400;
 const REVERB_TAIL_SUSPEND_MS = 3000;
@@ -232,7 +232,6 @@ interface AudioEffectsGraph {
   eqChainGain: GainNode;
   eqBypassGain: GainNode;
   eqConnected: boolean;
-  outputBoostGain: GainNode;
   teardowns: Record<BranchName, ReturnType<typeof setTimeout> | null>;
 }
 
@@ -345,7 +344,7 @@ function setEqStage(
     cancelTeardown(graph, "eq");
     if (!graph.eqConnected) {
       graph.masterOutputGain.connect(graph.eqPreamp);
-      graph.eqChainGain.connect(graph.outputBoostGain);
+      graph.eqChainGain.connect(graph.ctx.destination);
       graph.eqConnected = true;
     }
   }
@@ -366,7 +365,7 @@ function setEqStage(
     if (!graph.eqConnected) return;
     graph.eqConnected = false;
     graph.masterOutputGain.disconnect(graph.eqPreamp);
-    graph.eqChainGain.disconnect(graph.outputBoostGain);
+    graph.eqChainGain.disconnect(graph.ctx.destination);
   });
 }
 
@@ -394,7 +393,6 @@ function disposeStaleGraph(graph: any): void {
     for (const filter of graph.eqFilters ?? []) filter.disconnect();
     graph.eqChainGain?.disconnect();
     graph.eqBypassGain?.disconnect();
-    graph.outputBoostGain?.disconnect();
   } catch {}
 }
 
@@ -463,12 +461,8 @@ function buildGraph(
   }
   eqTail.connect(eqChainGain);
 
-  const outputBoostGain = ctx.createGain();
-  outputBoostGain.gain.value = 1.0;
-
   masterOutputGain.connect(eqBypassGain);
-  eqBypassGain.connect(outputBoostGain);
-  outputBoostGain.connect(ctx.destination);
+  eqBypassGain.connect(ctx.destination);
 
   return {
     version: GRAPH_VERSION,
@@ -490,7 +484,6 @@ function buildGraph(
     eqChainGain,
     eqBypassGain,
     eqConnected: false,
-    outputBoostGain,
     teardowns: { pitch: null, reverb: null, eq: null },
   };
 }
@@ -502,6 +495,21 @@ export class PitchShifterController {
   private audio: HTMLAudioElement | null = null;
   private isConnected = false;
   private suspendTimer: ReturnType<typeof setTimeout> | null = null;
+  private preferredSinkId = "";
+
+  public getContext(): AudioContext | null {
+    return this.context;
+  }
+
+  public setPreferredSinkId(deviceId: string): void {
+    const sinkId = !deviceId || deviceId === "default" ? "" : deviceId;
+    this.preferredSinkId = sinkId;
+    const ctx = this.context as
+      (AudioContext & { setSinkId?: (id: string) => Promise<void> }) | null;
+    if (ctx && typeof ctx.setSinkId === "function") {
+      void ctx.setSinkId(sinkId).catch(() => undefined);
+    }
+  }
 
   public attach(audio: HTMLAudioElement): void {
     if (typeof window === "undefined") return;
@@ -513,32 +521,40 @@ export class PitchShifterController {
         return;
       }
 
-      if (!win.__offy_audio_context) {
-        win.__offy_audio_context = new AudioCtx();
+      if (!win.__liner_audio_context) {
+        win.__liner_audio_context = new AudioCtx();
       }
-      const ctx = win.__offy_audio_context as AudioContext;
+      const ctx = win.__liner_audio_context as AudioContext;
       this.context = ctx;
+      if (this.preferredSinkId) {
+        const sinkCtx = ctx as AudioContext & {
+          setSinkId?: (id: string) => Promise<void>;
+        };
+        if (typeof sinkCtx.setSinkId === "function") {
+          void sinkCtx.setSinkId(this.preferredSinkId).catch(() => undefined);
+        }
+      }
 
       const audioObj = audio as any;
-      let sourceNode = audioObj.__offy_source_node as
+      let sourceNode = audioObj.__liner_source_node as
         MediaElementAudioSourceNode | undefined;
 
       if (!sourceNode) {
         if (
-          win.__offy_media_source_node &&
-          win.__offy_media_source_node.mediaElement === audio
+          win.__liner_media_source_node &&
+          win.__liner_media_source_node.mediaElement === audio
         ) {
-          sourceNode = win.__offy_media_source_node;
-          audioObj.__offy_source_node = sourceNode;
+          sourceNode = win.__liner_media_source_node;
+          audioObj.__liner_source_node = sourceNode;
         } else {
           try {
             sourceNode = ctx.createMediaElementSource(audio);
-            audioObj.__offy_source_node = sourceNode;
-            win.__offy_media_source_node = sourceNode;
+            audioObj.__liner_source_node = sourceNode;
+            win.__liner_media_source_node = sourceNode;
           } catch (sourceErr: any) {
-            if (win.__offy_media_source_node) {
-              sourceNode = win.__offy_media_source_node;
-              audioObj.__offy_source_node = sourceNode;
+            if (win.__liner_media_source_node) {
+              sourceNode = win.__liner_media_source_node;
+              audioObj.__liner_source_node = sourceNode;
             } else {
               throw sourceErr;
             }
@@ -564,26 +580,25 @@ export class PitchShifterController {
           g.eqPreamp &&
           g.eqChainGain &&
           g.eqBypassGain &&
-          g.outputBoostGain &&
           g.eqFilters?.length === EQ_BANDS.length,
         );
       };
 
-      let graph = (audioObj.__offy_pitch_graph || win.__offy_pitch_graph) as
+      let graph = (audioObj.__liner_pitch_graph || win.__liner_pitch_graph) as
         AudioEffectsGraph | undefined;
 
       if (!isCompleteGraph(graph)) {
         if (graph) disposeStaleGraph(graph);
-        delete audioObj.__offy_pitch_graph;
-        delete win.__offy_pitch_graph;
+        delete audioObj.__liner_pitch_graph;
+        delete win.__liner_pitch_graph;
 
         try {
           sourceNode.disconnect();
         } catch {}
 
         graph = buildGraph(ctx, sourceNode);
-        audioObj.__offy_pitch_graph = graph;
-        win.__offy_pitch_graph = graph;
+        audioObj.__liner_pitch_graph = graph;
+        win.__liner_pitch_graph = graph;
       }
 
       this.context = graph.ctx;
@@ -615,8 +630,8 @@ export class PitchShifterController {
 
   private bindPlaybackState(audio: HTMLAudioElement): void {
     const audioObj = audio as any;
-    if (audioObj.__offy_effects_owner === this) return;
-    const previous = audioObj.__offy_effects_listeners as
+    if (audioObj.__liner_effects_owner === this) return;
+    const previous = audioObj.__liner_effects_listeners as
       [string, EventListener][] | undefined;
     for (const [type, listener] of previous ?? []) {
       audio.removeEventListener(type, listener);
@@ -632,8 +647,8 @@ export class PitchShifterController {
     for (const [type, listener] of listeners) {
       audio.addEventListener(type, listener);
     }
-    audioObj.__offy_effects_listeners = listeners;
-    audioObj.__offy_effects_owner = this;
+    audioObj.__liner_effects_listeners = listeners;
+    audioObj.__liner_effects_owner = this;
   }
 
   private wakeContext(): void {
@@ -676,9 +691,9 @@ export class PitchShifterController {
       if (typeof window !== "undefined") {
         const win = window as any;
         const audio =
-          win.__offy_audio ||
+          win.__liner_audio ||
           (typeof document !== "undefined" &&
-            document.getElementById("offy-audio"));
+            document.getElementById("liner-audio"));
         if (audio) {
           this.attach(audio);
         }
@@ -724,13 +739,9 @@ export class PitchShifterController {
         : 0;
     setReverbStage(this.graph, reverbWet, now);
 
+    this.graph.masterOutputGain.gain.setTargetAtTime(Math.min(2, Math.max(1, boostGain)), now, 0.02);
     const eqActive = isEqActive(isEqEnabled, eqGains);
     setEqStage(this.graph, eqActive, eqActive ? eqGains : FLAT_EQ, now);
-
-    const clampedBoost = Number.isFinite(boostGain)
-      ? Math.min(2, Math.max(1, boostGain))
-      : 1;
-    this.graph.outputBoostGain.gain.setTargetAtTime(clampedBoost, now, 0.015);
   }
 }
 

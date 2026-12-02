@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, memo } from "react";
 import { motion } from "framer-motion";
+import { useTranslation } from "@/languages";
 
 export interface TimelineSliderProps {
   positionMs: number;
@@ -38,11 +39,10 @@ export const TimelineSlider = memo(function TimelineSlider({
   showTime = false,
   onScrub,
 }: TimelineSliderProps) {
+  const { t } = useTranslation();
   const [isHovered, setIsHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [scrubPosition, setScrubPosition] = useState<number | null>(null);
-  const [hoverPosition, setHoverPosition] = useState<number | null>(null);
-  const [hoverClientX, setHoverClientX] = useState<number | null>(null);
   const trackRef = useRef<HTMLDivElement>(null);
 
   const duration = Math.max(0, durationMs);
@@ -50,9 +50,14 @@ export const TimelineSlider = memo(function TimelineSlider({
     isDragging && scrubPosition !== null
       ? scrubPosition
       : Math.min(Math.max(0, positionMs), duration || Infinity);
+  // while playing the fill follows whole seconds, each step eased in, instead
+  // of twitching on every position update
+  const shownPosition = isDragging
+    ? currentPosition
+    : Math.floor(currentPosition / 1000) * 1000;
 
   const progress =
-    duration > 0 ? Math.min(1, Math.max(0, currentPosition / duration)) : 0;
+    duration > 0 ? Math.min(1, Math.max(0, shownPosition / duration)) : 0;
   const percentage = progress * 100;
 
   const calculatePositionFromPointer = useCallback(
@@ -156,29 +161,17 @@ export const TimelineSlider = memo(function TimelineSlider({
     <div
       className={`group relative flex ${containerHeights} items-center select-none prevent-seek ${className}`}
       onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => {
-        setIsHovered(false);
-        setHoverPosition(null);
-        setHoverClientX(null);
-      }}
-      onPointerMove={(e) => {
-        const rect = trackRef.current?.getBoundingClientRect();
-        if (!rect || rect.width === 0 || duration <= 0) return;
-        const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
-        const ratio = x / rect.width;
-        setHoverClientX(x);
-        setHoverPosition(ratio * duration);
-      }}
+      onMouseLeave={() => setIsHovered(false)}
     >
       {showTime && (
-        <span className="text-[11px] tabular-nums text-text-tertiary w-[36px] text-right shrink-0 pr-[8px]">
+        <span className="text-[11px] leading-none [text-box:trim-both_cap_alphabetic] tabular-nums text-text-tertiary w-[36px] text-right shrink-0 pr-[8px]">
           {formatPlaybackTime(currentPosition)}
         </span>
       )}
 
       <div
         role="slider"
-        aria-label="Seek"
+        aria-label={t("player.seek")}
         aria-valuemin={0}
         aria-valuemax={duration}
         aria-valuenow={currentPosition}
@@ -187,17 +180,6 @@ export const TimelineSlider = memo(function TimelineSlider({
         onPointerDown={handlePointerDown}
         className="relative flex h-full flex-1 items-center cursor-pointer outline-none"
       >
-        {isHovered &&
-          hoverPosition !== null &&
-          hoverClientX !== null &&
-          duration > 0 && (
-            <div
-              className="pointer-events-none absolute -top-[25px] -translate-x-1/2 z-40 px-[6px] py-[2px] rounded-[5px] bg-[#18181b] border border-white/[0.12] text-[10.5px] font-mono font-bold text-white shadow-md select-none transition-opacity duration-100"
-              style={{ left: `${hoverClientX}px` }}
-            >
-              {formatPlaybackTime(hoverPosition)}
-            </div>
-          )}
         <motion.div
           ref={trackRef}
           initial={false}
@@ -214,8 +196,8 @@ export const TimelineSlider = memo(function TimelineSlider({
           className={`relative w-full rounded-full overflow-hidden origin-center ${baseTrackHeights} ${trackClassName}`}
         >
           <div
-            className={`absolute inset-0 rounded-full transition-transform ease-out ${
-              isDragging ? "duration-0" : "duration-100"
+            className={`absolute inset-0 rounded-full transition-transform ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              isDragging ? "duration-0" : "duration-[600ms]"
             } ${fillClassName || "bg-text-primary"}`}
             style={{
               transform: `translateX(${percentage - 100}%)`,
@@ -226,7 +208,7 @@ export const TimelineSlider = memo(function TimelineSlider({
       </div>
 
       {showTime && (
-        <span className="text-[11px] tabular-nums text-text-tertiary w-[36px] shrink-0 pl-[8px]">
+        <span className="text-[11px] leading-none [text-box:trim-both_cap_alphabetic] tabular-nums text-text-tertiary w-[36px] shrink-0 pl-[8px]">
           {formatPlaybackTime(duration)}
         </span>
       )}

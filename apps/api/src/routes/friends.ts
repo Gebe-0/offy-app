@@ -339,7 +339,7 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
   });
 
   // Listar amigos e pedidos pendentes
-  app.get("/v1/friends", async (request, reply) => {
+  const listFriendsHandler = async (request: any, reply: any) => {
     try {
       const userId = requireUserId(request);
 
@@ -371,7 +371,11 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
         order by fr.created_at desc
       `;
 
+      const friendItems = friends.map((r: any) => ({ user: miniUser(r), since: new Date(r.friends_since).toISOString() }));
       return reply.send({
+        items: friendItems,
+        nextCursor: null,
+        total: friendItems.length,
         friends: friends.map((r: any) => ({
           ...miniUser(r),
           friendsSince: new Date(r.friends_since).toISOString(),
@@ -390,15 +394,19 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
     } catch (error) {
       return sendError(reply, error);
     }
-  });
+  };
+  app.get("/v1/friends", listFriendsHandler);
+  app.get("/v1/me/friends", listFriendsHandler);
 
   // Enviar pedido de amizade
-  app.post("/v1/friends/request", async (request, reply) => {
+  const sendFriendRequestHandler = async (request: any, reply: any) => {
     try {
       const userId = requireUserId(request);
-      const body = (request.body ?? {}) as { targetUserId?: unknown; username?: unknown };
+      const body = (request.body ?? {}) as { targetUserId?: unknown; username?: unknown; userId?: unknown };
       const lookup =
-        typeof body.targetUserId === "string" && body.targetUserId.trim()
+        typeof body.userId === "string" && body.userId.trim()
+          ? body.userId.trim()
+          : typeof body.targetUserId === "string" && body.targetUserId.trim()
           ? body.targetUserId.trim()
           : typeof body.username === "string" && body.username.trim()
             ? body.username.trim()
@@ -442,7 +450,7 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
           update friend_requests set status = 'pending', updated_at = now()
           where id = ${existing[0].id}
         `;
-        return reply.send({ status: "pending_sent", requestId: String(existing[0].id) });
+        return reply.send({ status: "sent", requestId: String(existing[0].id) });
       }
 
       const inserted = await sql`
@@ -450,10 +458,46 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
         values (${userId}, ${targetId}, 'pending')
         returning id
       `;
-      return reply.send({ status: "pending_sent", requestId: String(inserted[0].id) });
+      await sql`insert into user_notifications(user_id, actor_user_id, kind) values (${targetId}, ${userId}, 'friend_request')`;
+      return reply.send({ status: "sent", requestId: String(inserted[0].id) });
     } catch (error) {
       return sendError(reply, error);
     }
+  };
+  app.post("/v1/friends/request", sendFriendRequestHandler);
+  app.post("/v1/me/friend-requests", sendFriendRequestHandler);
+
+  app.get("/v1/me/friend-requests", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const direction = (request.query as { direction?: string }).direction;
+      const incoming = direction !== "outgoing";
+      const rows = incoming
+        ? await sql`select fr.id as request_id, fr.created_at as requested_at, u.* from friend_requests fr join users u on u.id = fr.requester_id where fr.recipient_id = ${userId} and fr.status = 'pending' order by fr.created_at desc`
+        : await sql`select fr.id as request_id, fr.created_at as requested_at, u.* from friend_requests fr join users u on u.id = fr.recipient_id where fr.requester_id = ${userId} and fr.status = 'pending' order by fr.created_at desc`;
+      return reply.send({ items: rows.map((r: any) => ({ requestId: String(r.request_id), createdAt: new Date(r.requested_at).toISOString(), requestedAt: new Date(r.requested_at).toISOString(), user: miniUser(r) })), nextCursor: null, total: rows.length });
+    } catch (error) { return sendError(reply, error); }
+  });
+
+  app.delete("/v1/me/friend-requests/:userId", async (request, reply) => {
+    try {
+      const viewerId = requireUserId(request);
+      const { userId } = request.params as { userId: string };
+      await sql`delete from friend_requests where status = 'pending' and ((requester_id = ${viewerId} and recipient_id::text = ${userId}) or (requester_id::text = ${userId} and recipient_id = ${viewerId}))`;
+      return reply.status(204).send();
+    } catch (error) { return sendError(reply, error); }
+  });
+
+  app.put("/v1/me/friends/:userId", async (request, reply) => {
+    try {
+      const viewerId = requireUserId(request);
+      const { userId } = request.params as { userId: string };
+      const rows = await sql`update friend_requests set status = 'accepted', updated_at = now() where requester_id::text = ${userId} and recipient_id = ${viewerId} and status = 'pending' returning id`;
+      if (!rows[0]) throw new ApiError(404, "REQUEST_NOT_FOUND", "REQUEST_NOT_FOUND");
+      const [requestRow] = await sql`select requester_id from friend_requests where id = ${rows[0].id}`;
+      if (requestRow) await sql`insert into user_notifications(user_id, actor_user_id, kind) values (${requestRow.requester_id}, ${viewerId}, 'friend_accepted')`;
+      return reply.send({ ok: true });
+    } catch (error) { return sendError(reply, error); }
   });
 
   // Aceitar pedido
@@ -503,5 +547,27 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
     } catch (error) {
       return sendError(reply, error);
     }
+  });
+
+  app.delete("/v1/me/friends/:userId", async (request, reply) => {
+    try {
+      const viewerId = requireUserId(request);
+      const { userId } = request.params as { userId: string };
+      await sql`delete from friend_requests where status = 'accepted' and ((requester_id = ${viewerId} and recipient_id::text = ${userId}) or (requester_id::text = ${userId} and recipient_id = ${viewerId}))`;
+      return reply.status(204).send();
+    } catch (error) { return sendError(reply, error); }
+  });
+
+  app.get("/v1/profiles/:ref/friends", async (request, reply) => {
+    try {
+      const viewerId = requireUserId(request);
+      const { ref } = request.params as { ref: string };
+      const [profile] = await sql`select id, is_public from users where id::text = ${ref} or lower(username) = lower(${ref}) limit 1`;
+      if (!profile) throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
+      const targetId = String(profile.id);
+      if (targetId !== viewerId && !profile.is_public) throw new ApiError(403, "PROFILE_PRIVATE", "PROFILE_PRIVATE");
+      const rows = await sql`select u.*, fr.updated_at as friends_since from friend_requests fr join users u on u.id = case when fr.requester_id = ${targetId} then fr.recipient_id else fr.requester_id end where fr.status = 'accepted' and (fr.requester_id = ${targetId} or fr.recipient_id = ${targetId}) order by fr.updated_at desc limit 100`;
+      return reply.send({ items: rows.map((r: any) => ({ user: miniUser(r), since: new Date(r.friends_since).toISOString() })), nextCursor: null, total: rows.length });
+    } catch (error) { return sendError(reply, error); }
   });
 }

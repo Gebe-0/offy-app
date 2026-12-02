@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "@/languages";
 import Dialog from "@/shared/ui/Dialog";
 import {
   DialogActions,
@@ -12,6 +13,7 @@ import { useJamStore } from "../store/jamStore";
 import { CodeInput } from "./CodeInput";
 
 export default function JamModal() {
+  const { t } = useTranslation();
   const {
     isOpen,
     closeModal,
@@ -41,10 +43,10 @@ export default function JamModal() {
     try {
       await navigator.clipboard.writeText(code);
       setCopiedCode(true);
-      showToast.checkmark("Código copiado para a área de transferência!");
+      showToast.checkmark(t("jam.code_copied"));
       setTimeout(() => setCopiedCode(false), 2000);
     } catch {
-      showToast.error("Não foi possível copiar o código.");
+      showToast.error(t("jam.copy_code_failed"));
     }
   };
 
@@ -54,10 +56,10 @@ export default function JamModal() {
     try {
       await navigator.clipboard.writeText(linkToCopy);
       setCopiedLink(true);
-      showToast.checkmark("Link de convite copiado!");
+      showToast.checkmark(t("common.link_copied"));
       setTimeout(() => setCopiedLink(false), 2000);
     } catch {
-      showToast.error("Não foi possível copiar o link.");
+      showToast.error(t("profile.share_failed"));
     }
   };
 
@@ -80,13 +82,13 @@ export default function JamModal() {
     >
       <div className="flex flex-col gap-[16px] px-[20px] pb-[20px]">
         <DialogHeader
-          title={isConnected ? "Sessão Jam Ativa" : "Ouvir Juntos (Jam)"}
+          title={t(isConnected ? "jam.active_title" : "jam.title")}
           description={
             isConnected
               ? isHost
-                ? "Você é o Host da sessão. Controle as permissões e gerencie a reprodução em grupo."
-                : "Você está conectado à sessão. A música é sincronizada em tempo real."
-              : "Ouça suas músicas favoritas sincronizadas com seus amigos em tempo real."
+                ? t("jam.host_description")
+                : t("jam.guest_description")
+              : t("jam.description")
           }
         />
 
@@ -112,7 +114,7 @@ export default function JamModal() {
                     : "bg-transparent text-text-secondary hover:text-text-primary"
                 }`}
               >
-                Criar Sala
+                {t("jam.create_room")}
               </button>
               <button
                 type="button"
@@ -126,20 +128,18 @@ export default function JamModal() {
                     : "bg-transparent text-text-secondary hover:text-text-primary"
                 }`}
               >
-                Entrar com Código
+                {t("jam.join_with_code")}
               </button>
             </div>
 
             {tab === "create" ? (
               <div className="flex flex-col gap-[16px] py-[6px]">
                 <p className="text-[13.5px] text-text-secondary leading-relaxed">
-                  Ao criar uma Jam, um código exclusivo de 6 dígitos será
-                  gerado. Compartilhe o código ou o link direto com seus amigos
-                  para começarem a ouvir juntos.
+                  {t("jam.create_hint")}
                 </p>
                 <DialogActions className="mt-[4px]">
                   <DialogButton type="button" onClick={closeModal}>
-                    Cancelar
+                    {t("common.cancel")}
                   </DialogButton>
                   <DialogButton
                     type="button"
@@ -147,7 +147,7 @@ export default function JamModal() {
                     loading={isConnecting}
                     onClick={() => void createJam()}
                   >
-                    Iniciar Jam
+                    {t("jam.start")}
                   </DialogButton>
                 </DialogActions>
               </div>
@@ -158,7 +158,7 @@ export default function JamModal() {
               >
                 <div className="flex flex-col items-center gap-[8px]">
                   <span className="text-[12px] uppercase font-semibold tracking-wider text-text-secondary">
-                    Digite o código da Jam
+                    {t("jam.enter_code")}
                   </span>
                   <CodeInput
                     value={inputCode}
@@ -174,12 +174,12 @@ export default function JamModal() {
                     disabled={isConnecting}
                   />
                   <span className="text-[12px] text-text-secondary/70">
-                    Insira as 6 letras ou números compartilhados pelo seu amigo
+                    {t("jam.join_hint")}
                   </span>
                 </div>
                 <DialogActions className="mt-[6px]">
                   <DialogButton type="button" onClick={closeModal}>
-                    Cancelar
+                    {t("common.cancel")}
                   </DialogButton>
                   <DialogButton
                     type="submit"
@@ -187,7 +187,7 @@ export default function JamModal() {
                     loading={isConnecting}
                     disabled={inputCode.trim().length !== 6}
                   >
-                    Entrar na Sala
+                    {t("jam.join_room")}
                   </DialogButton>
                 </DialogActions>
               </form>
@@ -199,7 +199,7 @@ export default function JamModal() {
             {/* Box com o código */}
             <div className="flex flex-col items-center justify-center p-[16px] rounded-[16px] bg-fill border border-border-white-alpha-14">
               <span className="text-[11px] uppercase tracking-[0.1em] text-text-secondary mb-[4px]">
-                Código da Jam
+                {t("jam.code")}
               </span>
               <div className="text-[34px] font-mono font-bold tracking-[0.22em] text-emerald-400 my-[4px] pl-[0.22em] select-all">
                 {code}
@@ -210,14 +210,14 @@ export default function JamModal() {
                   onClick={() => void handleCopyCode()}
                   className="flex-1 py-[8px] px-[12px] rounded-[8px] text-[13px] font-medium bg-fill-hover hover:bg-fill-strong transition-colors border-none text-text-primary cursor-pointer"
                 >
-                  {copiedCode ? "Copiado!" : "Copiar Código"}
+                  {t(copiedCode ? "profile.copied" : "youtube_auth.copy_code")}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleCopyLink()}
                   className="flex-1 py-[8px] px-[12px] rounded-[8px] text-[13px] font-medium bg-fill-hover hover:bg-fill-strong transition-colors border-none text-text-primary cursor-pointer"
                 >
-                  {copiedLink ? "Link Copiado!" : "Copiar Link"}
+                  {t(copiedLink ? "common.link_copied" : "jam.copy_link")}
                 </button>
               </div>
             </div>
@@ -227,10 +227,10 @@ export default function JamModal() {
               <div className="flex items-center justify-between p-[12px] rounded-[12px] bg-fill border border-border-white-alpha-14">
                 <div className="flex flex-col gap-[2px]">
                   <span className="text-[13px] font-semibold text-text-primary">
-                    Controle de convidados
+                    {t("jam.guest_control")}
                   </span>
                   <span className="text-[11.5px] text-text-secondary leading-snug">
-                    Permitir que amigos alterem, pausem ou avancem músicas
+                    {t("jam.guest_control_hint")}
                   </span>
                 </div>
                 <ToggleSwitch
@@ -241,16 +241,16 @@ export default function JamModal() {
             ) : (
               <div className="flex items-center justify-between p-[10px] px-[12px] rounded-[10px] bg-fill border border-border-white-alpha-14">
                 <span className="text-[12px] text-text-secondary">
-                  Permissão de controle:
+                  {t("jam.control_permission")}
                 </span>
                 <span
                   className={`text-[12px] font-semibold ${
                     allowGuestControl ? "text-emerald-400" : "text-amber-400"
                   }`}
                 >
-                  {allowGuestControl
-                    ? "Liberado para todos"
-                    : "Apenas o Host controla"}
+                  {t(
+                    allowGuestControl ? "jam.control_everyone" : "jam.control_host_only",
+                  )}
                 </span>
               </div>
             )}
@@ -259,11 +259,11 @@ export default function JamModal() {
             <div className="flex flex-col gap-[8px]">
               <div className="flex items-center justify-between px-[2px]">
                 <span className="text-[12px] font-semibold text-text-secondary uppercase tracking-wider">
-                  Participantes ({participants.length})
+                  {t("jam.participants", { count: participants.length })}
                 </span>
                 {currentTrack && (
                   <span className="text-[11.5px] text-emerald-400 font-medium truncate max-w-[220px]">
-                    Tocando: {currentTrack.title}
+                    {t("jam.now_playing", { title: currentTrack.title })}
                   </span>
                 )}
               </div>
@@ -277,21 +277,21 @@ export default function JamModal() {
                       {p.avatarUrl ? (
                         <img
                           src={p.avatarUrl}
-                          alt={p.displayName || "Membro"}
+                          alt={p.displayName || t("jam.member")}
                           className="w-[30px] h-[30px] rounded-full object-cover"
                         />
                       ) : (
                         <div className="w-[30px] h-[30px] rounded-full bg-fill-hover flex items-center justify-center text-[12px] font-bold text-text-primary">
-                          {(p.displayName || "M").slice(0, 1).toUpperCase()}
+                          {(p.displayName || t("jam.member")).slice(0, 1).toUpperCase()}
                         </div>
                       )}
                       <span className="text-[13px] font-medium text-text-primary">
-                        {p.displayName || "Membro"}
+                        {p.displayName || t("jam.member")}
                       </span>
                     </div>
                     {p.isHost && (
                       <span className="text-[10px] uppercase font-bold tracking-wider px-[7px] py-[2px] rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25">
-                        Host
+                        {t("jam.host")}
                       </span>
                     )}
                   </div>
@@ -302,7 +302,7 @@ export default function JamModal() {
             {/* Ações */}
             <DialogActions className="mt-[6px]">
               <DialogButton type="button" onClick={closeModal}>
-                Fechar
+                {t("common.close")}
               </DialogButton>
               <DialogButton
                 type="button"
@@ -312,7 +312,7 @@ export default function JamModal() {
                   closeModal();
                 }}
               >
-                {isHost ? "Encerrar Jam" : "Sair da Jam"}
+                {t(isHost ? "jam.end" : "jam.leave")}
               </DialogButton>
             </DialogActions>
           </div>

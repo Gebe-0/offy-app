@@ -1,5 +1,7 @@
-import { memo } from "react";
+import { memo, useEffect, useRef, useState } from "react";
+import logo from "@/assets/logo.svg";
 import CoverImage from "@/features/covers/ui/CoverImage";
+import { loadCoverElement } from "@/features/covers/lib/coverArt";
 import { useTranslation } from "@/languages";
 import { useCoverFluidColors } from "../hooks/useCoverFluidColors";
 
@@ -10,13 +12,30 @@ export interface DailyMixCoverProps {
   onLoad?: () => void;
 }
 
+const BAYER_4X4 = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+];
+
+const DITHER_CELL = 5;
+
+const mixLabelVariation = (xopq: number) =>
+  `'wght' 649, 'XOPQ' ${xopq}, 'YTAS' 739, 'YTDE' -224, 'YTLC' 494, 'YTUC' 667, 'wdth' 151, 'opsz' 144`;
+
 const mixLabelStyle: React.CSSProperties = {
   fontFamily: "var(--font-roboto-flex), sans-serif",
   fontWeight: 649,
-  fontVariationSettings:
-    "'wght' 649, 'XOPQ' 100, 'YTAS' 739, 'YTDE' -224, 'YTLC' 494, 'YTUC' 667, 'wdth' 151, 'opsz' 144",
+  fontVariationSettings: mixLabelVariation(100),
   lineHeight: 0.8,
   letterSpacing: "-0.04em",
+};
+
+// Lower XOPQ compensates for scaleX so the curved stem matches the weight of МИК.
+const stretchedCStyle: React.CSSProperties = {
+  fontVariationSettings: mixLabelVariation(74),
+  transform: "scaleX(1.37)",
 };
 
 const mixNumberStyle: React.CSSProperties = {
@@ -28,6 +47,93 @@ const mixNumberStyle: React.CSSProperties = {
   letterSpacing: "-0.02em",
 };
 
+function drawDitheredCover(
+  canvas: HTMLCanvasElement,
+  img: HTMLImageElement,
+): boolean {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+
+  const w = Math.max(1, Math.round(canvas.clientWidth || 175));
+  const h = Math.max(1, Math.round(canvas.clientHeight || 175));
+  const imgW = img.naturalWidth || img.width;
+  const imgH = img.naturalHeight || img.height;
+  if (!imgW || !imgH) return false;
+
+  const offscreen = document.createElement("canvas");
+  offscreen.width = w;
+  offscreen.height = h;
+  const octx = offscreen.getContext("2d", { willReadFrequently: true });
+  if (!octx) return false;
+
+  // object-cover crop
+  const imgAspect = imgW / imgH;
+  const boxAspect = w / h;
+  let drawW = w;
+  let drawH = h;
+  let drawX = 0;
+  let drawY = 0;
+  if (boxAspect > imgAspect) {
+    drawH = w / imgAspect;
+    drawY = (h - drawH) / 2;
+  } else {
+    drawW = h * imgAspect;
+    drawX = (w - drawW) / 2;
+  }
+
+  octx.drawImage(img, drawX, drawY, drawW, drawH);
+
+  let pixels: Uint8ClampedArray;
+  try {
+    pixels = octx.getImageData(0, 0, w, h).data;
+  } catch {
+    return false;
+  }
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  ctx.fillStyle = "#0b0b0b";
+  ctx.fillRect(0, 0, w, h);
+
+  const cols = Math.floor(w / DITHER_CELL);
+  const rows = Math.floor(h / DITHER_CELL);
+  const offsetX = (w - cols * DITHER_CELL) / 2 + DITHER_CELL / 2;
+  const offsetY = (h - rows * DITHER_CELL) / 2 + DITHER_CELL / 2;
+
+  for (let gy = 0; gy < rows; gy++) {
+    const py = offsetY + gy * DITHER_CELL;
+    const sampleY = Math.min(h - 1, Math.max(0, Math.floor(py)));
+    const bayerRow = BAYER_4X4[gy & 3]!;
+
+    for (let gx = 0; gx < cols; gx++) {
+      const px = offsetX + gx * DITHER_CELL;
+      const sampleX = Math.min(w - 1, Math.max(0, Math.floor(px)));
+      const idx = (sampleY * w + sampleX) * 4;
+      const r = pixels[idx]!;
+      const g = pixels[idx + 1]!;
+      const b = pixels[idx + 2]!;
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+
+      const threshold = (bayerRow[gx & 3]! + 0.5) / 16;
+      // Keep midtones/highlights crisp and let shadows break up evenly via Bayer threshold
+      if (lum < 0.08 && lum <= threshold * 0.25) continue;
+
+      const boost = lum > threshold * 0.65 ? 1 : 0.72;
+      const dotR = (0.85 + lum * 1.4) * boost;
+
+      ctx.fillStyle = `rgb(${r},${g},${b})`;
+      ctx.beginPath();
+      ctx.arc(px, py, dotR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  return true;
+}
+
 function DailyMixCover({
   coverUrl,
   mixNumber,
@@ -35,27 +141,56 @@ function DailyMixCover({
   onLoad,
 }: DailyMixCoverProps) {
   const { color1, logoColor } = useCoverFluidColors(coverUrl);
-  const { locale } = useTranslation();
-  const labelLines = locale === "ru" ? ["МИ", "КС"] : ["MIX"];
+  const { locale, t } = useTranslation();
+  const isRu = locale === "ru";
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [ditherReady, setDitherReady] = useState(false);
+
+  useEffect(() => {
+    setDitherReady(false);
+    if (!coverUrl) return;
+    let active = true;
+
+    void loadCoverElement(coverUrl).then((element) => {
+      if (!active || !element) return;
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const ok = drawDitheredCover(canvas, element);
+      if (active) setDitherReady(ok);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [coverUrl]);
 
   return (
     <div
       className={`relative isolate aspect-square w-full overflow-hidden rounded-control select-none ${
-        coverUrl && imageLoaded ? "" : "bg-border-alpha-14"
+        coverUrl && (imageLoaded || ditherReady) ? "" : "bg-border-alpha-14"
       }`}
     >
       {coverUrl && (
         <CoverImage
           src={coverUrl}
-          alt="Mix Cover"
+          alt={t("home.dailyMixCover")}
           fill
           sizes="175px"
           className={`object-cover transition-all duration-300 group-hover:brightness-[1.15] ${
-            imageLoaded ? "opacity-100" : "opacity-0"
+            imageLoaded && !ditherReady ? "opacity-100" : "opacity-0"
           }`}
           onLoad={onLoad}
         />
       )}
+
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 h-full w-full transition-all duration-300 group-hover:brightness-[1.15] ${
+          ditherReady ? "opacity-100" : "opacity-0"
+        }`}
+      />
 
       <div
         className="absolute inset-0 pointer-events-none transition-opacity duration-500"
@@ -64,24 +199,32 @@ function DailyMixCover({
         }}
       />
 
-      <svg
-        viewBox="0 0 593 518"
-        className="absolute top-[12px] left-[12px] w-[22px] h-[19px] pointer-events-none transition-colors duration-500"
-        style={{ fill: logoColor }}
-      >
-        <path
-          d="M 226 19 L 186 52 L 159 98 L 152 125 L 151 156 L 161 199 L 176 197 L 201 183 L 253 116 L 283 102 L 308 104 L 321 112 L 331 124 L 337 138 L 339 162 L 329 194 L 310 216 L 285 226 L 262 225 L 193 209 L 147 208 L 99 219 L 60 241 L 35 265 L 21 285 L 4 330 L 3 379 L 10 405 L 21 428 L 37 450 L 65 475 L 88 488 L 120 498 L 152 499 L 174 494 L 238 458 L 259 452 L 278 452 L 296 457 L 356 495 L 405 513 L 457 513 L 509 494 L 533 477 L 552 458 L 569 434 L 587 387 L 589 342 L 579 303 L 558 267 L 525 237 L 486 219 L 462 214 L 437 214 L 434 225 L 433 254 L 439 278 L 449 295 L 482 330 L 492 359 L 490 376 L 483 391 L 472 404 L 457 413 L 438 417 L 415 414 L 385 401 L 326 366 L 282 356 L 258 358 L 231 366 L 175 399 L 155 407 L 126 404 L 102 382 L 97 366 L 101 338 L 117 316 L 141 301 L 182 294 L 216 300 L 279 319 L 315 320 L 334 316 L 371 297 L 394 275 L 415 245 L 426 221 L 437 177 L 437 130 L 427 91 L 402 50 L 365 19 L 322 3 L 275 2 Z"
-          fillRule="evenodd"
-        />
-      </svg>
+      <span
+        aria-hidden="true"
+        className="absolute top-[12px] left-[12px] size-[22px] pointer-events-none transition-colors duration-500"
+        style={{ backgroundColor: logoColor, mask: `url("${logo}") center / contain no-repeat` }}
+      />
 
       <div
         className="absolute bottom-[8px] left-[10px] flex flex-col text-white text-[44px] pointer-events-none select-none"
         style={mixLabelStyle}
       >
-        {labelLines.map((line) => (
-          <span key={line}>{line}</span>
-        ))}
+        {isRu ? (
+          <>
+            <span>МИ</span>
+            <span>
+              К
+              <span
+                className="inline-block origin-left"
+                style={stretchedCStyle}
+              >
+                С
+              </span>
+            </span>
+          </>
+        ) : (
+          <span>{t("home.dailyMixArtworkLabel")}</span>
+        )}
       </div>
 
       <span

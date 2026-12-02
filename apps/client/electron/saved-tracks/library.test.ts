@@ -78,6 +78,16 @@ describe("SavedTrackLibrary", () => {
     ).rejects.toThrow();
   });
 
+  it("keeps the original audio when committing a replacement index fails", async () => {
+    const library = new SavedTrackLibrary(root);
+    const first = await library.saveTrack({ meta, audio, mimeType: "audio/mp4" });
+    await fs.mkdir(path.join(root, "library.json.tmp"));
+
+    await expect(library.saveTrack({ meta, audio, mimeType: "audio/webm" })).rejects.toThrow();
+    expect(await new SavedTrackLibrary(root).list()).toEqual([first]);
+    await expect(fs.readFile(path.join(root, "audio", first!.audioFile))).resolves.toEqual(Buffer.from(audio));
+  });
+
   it("refuses audio it cannot name", async () => {
     const library = new SavedTrackLibrary(root);
     expect(

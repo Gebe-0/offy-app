@@ -18,15 +18,15 @@ export function useAboutAppVersion() {
   const [lastCheckedTime, setLastCheckedTime] = useState<string | null>(null);
 
   useEffect(() => {
-    if (window.offyElectron) {
-      window.offyElectron
+    if (window.linerElectron) {
+      window.linerElectron
         .getAppVersion?.()
         .then((ver) => {
           if (ver) setAppVersion(ver);
         })
         .catch(() => {});
 
-      window.offyElectron
+      window.linerElectron
         .bundleGetStatus?.()
         .then((status) => {
           if (status) {

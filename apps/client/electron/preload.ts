@@ -15,7 +15,7 @@ import { startPoTokenWorker } from "./youtube/potoken-preload";
 import type { TvSession as YoutubeTvSession } from "./youtube/tv-session";
 import type { SolveResult as YoutubeSolveResult } from "./youtube/n-solver";
 import type { MainNetResult } from "./netdiag";
-import type { NetProbeResult } from "./netprobe/types";
+import type { NetProbeOptions, NetProbeResult } from "./netprobe/types";
 import type {
   LocalImportResult,
   LocalLibraryUsage,
@@ -26,6 +26,7 @@ import type {
   SavedLyricsState,
   SavedTrackInput,
   SavedTrackRecord,
+  SavedTracksPartUsage,
 } from "./saved-tracks/types";
 import type {
   StoredSpotifySession,
@@ -129,9 +130,12 @@ export interface OffyElectronApi {
   close: () => Promise<void>;
   isMaximized: () => Promise<boolean>;
   isFullScreen: () => Promise<boolean>;
+  getRememberWindowBounds: () => Promise<boolean>;
+  setRememberWindowBounds: (enabled: boolean) => Promise<boolean>;
   onWindowStateChange: (cb: (state: WindowState) => void) => () => void;
   onWindowRestored?: (cb: () => void) => () => void;
   onWindowMinimized?: (cb: () => void) => () => void;
+  notePresence?: () => void;
   dragStart: () => void;
   dragMove: (deltaX: number, deltaY: number) => void;
   dragEnd: () => void;
@@ -158,6 +162,7 @@ export interface OffyElectronApi {
     error?: string;
   }>;
   syncServerTime: (dateHeaderOrMs: string | number) => Promise<number>;
+  setEdgeKey?: (key: string | null) => void;
   getServerTimeOffset: () => Promise<number>;
   signCoverUrl: (payload: string) => Promise<string>;
   signRawPayload: (payload: number[] | Uint8Array) => Promise<string>;
@@ -180,7 +185,7 @@ export interface OffyElectronApi {
   };
   onDeeplink: (cb: (target: DeeplinkTarget) => void) => () => void;
   diagnoseNetwork: (hosts: string[]) => Promise<MainNetResult>;
-  probeNetwork: () => Promise<NetProbeResult>;
+  probeNetwork: (options?: NetProbeOptions) => Promise<NetProbeResult>;
   openDownloads: (customPath?: string) => Promise<boolean>;
   openExportFolder: (customPath?: string) => Promise<boolean>;
   setAppIcon: (
@@ -251,6 +256,10 @@ export interface OffyElectronApi {
   getOverlayInitialState: () => Promise<any>;
   updateOverlaySettings: (settings: any) => void;
   pauseOverlayShortcuts: (paused: boolean) => void;
+  getShortcutStatus?: () => Promise<Record<string, string>>;
+  onShortcutStatus?: (
+    cb: (status: Record<string, string>) => void,
+  ) => () => void;
   onOverlaySettingsChanged: (cb: (settings: any) => void) => () => void;
   onOverlayVisibility: (cb: (visible: boolean) => void) => () => void;
   setOverlayAuthenticated?: (authenticated: boolean) => void;
@@ -274,6 +283,7 @@ export interface OffyElectronApi {
   savedTracksRemove: (trackIds: string[]) => Promise<number>;
   savedTracksRemoveAll: () => Promise<number>;
   savedTracksUsage: () => Promise<SavedLibraryUsage>;
+  savedTracksUsageOf: (trackIds: string[]) => Promise<SavedTracksPartUsage>;
   savedTracksOpenFolder: () => Promise<boolean>;
   savedTracksGetLyrics: (trackId: string) => Promise<unknown | null>;
   savedTracksSetLyrics: (
@@ -302,6 +312,10 @@ const api: OffyElectronApi = {
   close: () => ipcRenderer.invoke("window:close"),
   isMaximized: () => ipcRenderer.invoke("window:is-maximized"),
   isFullScreen: () => ipcRenderer.invoke("window:is-fullscreen"),
+  getRememberWindowBounds: () =>
+    ipcRenderer.invoke("window:get-remember-bounds"),
+  setRememberWindowBounds: (enabled) =>
+    ipcRenderer.invoke("window:set-remember-bounds", enabled),
   onWindowStateChange: (cb) => {
     const listener = (_event: unknown, state: WindowState) => cb(state);
     ipcRenderer.on("window:state-changed", listener);
@@ -323,6 +337,7 @@ const api: OffyElectronApi = {
       ipcRenderer.removeListener("window:minimized", listener);
     };
   },
+  notePresence: () => ipcRenderer.send("window:presence"),
   dragStart: () => {
     ipcRenderer.send("window:drag-start");
   },
@@ -337,6 +352,9 @@ const api: OffyElectronApi = {
     ipcRenderer.invoke("signer:sign-monitor-request", input),
   syncServerTime: (dateHeaderOrMs) =>
     ipcRenderer.invoke("signer:sync-time", dateHeaderOrMs),
+  setEdgeKey: (key) => {
+    ipcRenderer.send("edge:set-key", key);
+  },
   getServerTimeOffset: () => ipcRenderer.invoke("signer:get-time-offset"),
   signCoverUrl: (payload) =>
     ipcRenderer.invoke("signer:sign-cover-url", payload),
@@ -360,7 +378,7 @@ const api: OffyElectronApi = {
     set: (next) => ipcRenderer.invoke("youtube-auth:set-session", next),
   },
   diagnoseNetwork: (hosts) => ipcRenderer.invoke("net:diagnose", hosts),
-  probeNetwork: () => ipcRenderer.invoke("net:probe"),
+  probeNetwork: (options) => ipcRenderer.invoke("net:probe", options),
   openDownloads: (customPath) =>
     ipcRenderer.invoke("shell:open-downloads", customPath),
   openExportFolder: (customPath) =>
@@ -509,6 +527,15 @@ const api: OffyElectronApi = {
   pauseOverlayShortcuts: (paused) => {
     ipcRenderer.send("overlay:pause-shortcuts", paused);
   },
+  getShortcutStatus: () => ipcRenderer.invoke("shortcuts:get-status"),
+  onShortcutStatus: (cb) => {
+    const listener = (_event: unknown, status: Record<string, string>) =>
+      cb(status);
+    ipcRenderer.on("shortcuts:status", listener);
+    return () => {
+      ipcRenderer.removeListener("shortcuts:status", listener);
+    };
+  },
   onOverlaySettingsChanged: (cb) => {
     const listener = (_event: unknown, settings: any) => cb(settings);
     ipcRenderer.on("overlay:settings-changed", listener);
@@ -550,6 +577,8 @@ const api: OffyElectronApi = {
     ipcRenderer.invoke("saved-tracks:remove", trackIds),
   savedTracksRemoveAll: () => ipcRenderer.invoke("saved-tracks:remove-all"),
   savedTracksUsage: () => ipcRenderer.invoke("saved-tracks:usage"),
+  savedTracksUsageOf: (trackIds) =>
+    ipcRenderer.invoke("saved-tracks:usage-of", trackIds),
   savedTracksOpenFolder: () => ipcRenderer.invoke("saved-tracks:open-folder"),
   savedTracksGetLyrics: (trackId) =>
     ipcRenderer.invoke("saved-tracks:lyrics-get", trackId),
@@ -575,4 +604,5 @@ if (location.hostname === "www.youtube.com") {
   location.hostname === "127.0.0.1"
 ) {
   contextBridge.exposeInMainWorld("offyElectron", api);
+  contextBridge.exposeInMainWorld("linerElectron", api);
 }

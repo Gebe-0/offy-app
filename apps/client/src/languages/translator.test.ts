@@ -107,7 +107,7 @@ describe("createTranslatorSync with plurals", () => {
     expect(tUk("common.tracks", { count: 10 })).toBe("10 треків");
   });
 
-  it("falls back to English when key is missing in target locale", () => {
+  it("uses OFFY as the app name in the Russian locale", () => {
     const tRu = createTranslatorSync("ru");
     expect(tRu("common.app.name")).toBe("OFFY");
   });

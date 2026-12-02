@@ -45,12 +45,10 @@ export default function YoutubeSignInNotice() {
           <div className="relative flex min-w-0 flex-1 flex-col">
             <TrackBadge />
             <h2 className="mt-[14px] text-heading font-[600] leading-[1.25] tracking-[-0.01em] text-text-primary">
-              {t("youtube_auth.title") ||
-                "Sign in to YouTube to keep listening"}
+              {t("youtube_auth.title")}
             </h2>
             <p className="mt-[8px] text-label leading-[1.45] text-text-secondary">
-              {t("youtube_auth.description") ||
-                "YouTube blocks audio streams without sign-in (BotGuard check). Signing in with your Google/YouTube account confirms you are a real listener and lifts the limits."}
+              {t("youtube_auth.description")}
             </p>
             <div className="mt-[16px] flex flex-wrap gap-[8px]">
               <button
@@ -64,8 +62,8 @@ export default function YoutubeSignInNotice() {
                 )}
               >
                 {failed
-                  ? t("youtube_auth.retry") || "Try again"
-                  : t("youtube_auth.waiting") || "Waiting for sign-in…"}
+                  ? t("youtube_auth.retry")
+                  : t("youtube_auth.waiting")}
               </button>
               <button
                 type="button"
@@ -76,7 +74,7 @@ export default function YoutubeSignInNotice() {
                   "dark:bg-white/[0.1] dark:hover:bg-white/[0.15]",
                 )}
               >
-                {t("youtube_auth.not_now") || "Not now"}
+                {t("youtube_auth.not_now")}
               </button>
             </div>
           </div>

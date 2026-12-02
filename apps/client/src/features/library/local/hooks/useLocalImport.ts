@@ -44,7 +44,7 @@ export function useLocalImport() {
 
   const importFiles = useCallback(
     async (files: File[]) => {
-      const bridge = window.offyElectron;
+      const bridge = window.linerElectron;
       if (!bridge) return;
       const paths = files
         .map((file) => bridge.pathForFile(file))

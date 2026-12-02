@@ -88,24 +88,14 @@ export async function registerLyricsRoutes(app: FastifyInstance): Promise<void> 
       if (!title) throw new ApiError(404, "TRACK_NOT_FOUND", "TRACK_NOT_FOUND");
 
       const cached = await readCache(trackId);
-      if (cached) {
+      const wantsStream = (request.headers.accept ?? "").includes("text/event-stream");
+      if (cached && !wantsStream) {
         return reply.send({ provider: cached.best.provider, cached: true, candidate: cached.best });
       }
 
-      const found: LyricsCandidate[] = [];
-
-      const result = await runLyricsChain(
-        { title, artist, durationMs, videoId: trackId },
-        {
-          signal: AbortSignal.timeout(20_000),
-          onFound: (candidate) => {
-            found.push(candidate);
-          },
-        },
-      );
-
-      const best = result.best;
-
+      for (const [name, value] of Object.entries(reply.getHeaders())) {
+        if (value !== undefined) reply.raw.setHeader(name, String(value));
+      }
       reply.hijack();
       reply.raw.writeHead(200, {
         "content-type": "text/event-stream",
@@ -128,6 +118,21 @@ export async function registerLyricsRoutes(app: FastifyInstance): Promise<void> 
         },
       });
 
+      const found: LyricsCandidate[] = cached ? [...(cached.found ?? [])] : [];
+
+      const result = cached ? { best: cached.best, missed: [] } : await runLyricsChain(
+        { title, artist, durationMs, videoId: trackId },
+        {
+          signal: AbortSignal.timeout(20_000),
+          onFound: (candidate) => {
+            found.push(candidate);
+          },
+        },
+      );
+
+      const best = result.best;
+      if (cached && best && !found.some((candidate) => candidate.provider === best.provider)) found.push(best);
+
       for (const candidate of found) {
         emit({
           type: "provider",
@@ -146,7 +151,7 @@ export async function registerLyricsRoutes(app: FastifyInstance): Promise<void> 
       if (best) {
         emit({
           type: "done",
-          cached: false,
+          cached: Boolean(cached),
           best: { provider: best.provider, quality: best.quality.total, syncLevel: best.syncLevel },
         });
       } else {
@@ -155,7 +160,7 @@ export async function registerLyricsRoutes(app: FastifyInstance): Promise<void> 
 
       reply.raw.end();
 
-      if (best && canCacheGlobally) {
+      if (!cached && best && canCacheGlobally) {
         await writeCache(trackId, { best, found }).catch(() => undefined);
       }
       return reply;

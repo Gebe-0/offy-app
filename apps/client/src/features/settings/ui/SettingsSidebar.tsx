@@ -1,10 +1,9 @@
-import type { ComponentType } from "react";
+﻿import type { ComponentType } from "react";
 import { Search2Line, CloseCircleFill } from "@mingcute/react";
 import { Book2, QuestionCircle } from "@solar-icons/react";
 import { useScrollFade } from "@/shared/hooks";
 import TextInput from "@/shared/ui/TextInput";
 import { useTranslation } from "@/languages";
-import { showToast } from "@/shared/ui";
 import { SettingsUserFooter } from "./SettingsUserFooter";
 import {
   NavItem,
@@ -37,6 +36,8 @@ export function SettingsSidebar<T extends string>({
 }: SettingsSidebarProps<T>) {
   const { t } = useTranslation();
   const { attach, onScroll, style } = useScrollFade<HTMLElement>();
+  const openExternal = (url: string) =>
+    window.open(url, "_blank", "noopener,noreferrer");
 
   return (
     <aside className="flex min-h-0 w-[240px] shrink-0 flex-col font-sans">
@@ -54,6 +55,7 @@ export function SettingsSidebar<T extends string>({
               <button
                 type="button"
                 onClick={() => onSearchChange("")}
+                aria-label={t("track_search.clear")}
                 className="flex cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-text-tertiary hover:text-text-primary"
               >
                 <CloseCircleFill size={14} />
@@ -77,7 +79,10 @@ export function SettingsSidebar<T extends string>({
           </p>
         ) : (
           groups.map((group) => (
-            <div key={group.labelKey} className="flex flex-col gap-[1px]">
+            <div
+              key={group.labelKey}
+              className="flex shrink-0 flex-col gap-[1px]"
+            >
               <GroupLabel>{t(`settings.groups.${group.labelKey}`)}</GroupLabel>
               {group.ids.map((id) => (
                 <NavItem
@@ -93,29 +98,21 @@ export function SettingsSidebar<T extends string>({
           ))
         )}
 
-        <div className="flex flex-col gap-[1px]">
+        <div className="flex shrink-0 flex-col gap-[1px]">
           <GroupLabel>{t("settings.groups.help")}</GroupLabel>
           <NavItem
             icon={Book2}
             label={t("settings.docs")}
-            onClick={() => {
-              const url =
-                "https://github.com/Gebe-0/offy-app/blob/main/DOCUMENTATION.md";
-              window.open(url, "_blank", "noopener,noreferrer");
-            }}
+            onClick={() =>
+              openExternal(
+                "https://github.com/Gebe-0/offy-app/blob/main/README.md",
+              )
+            }
           />
           <NavItem
             icon={QuestionCircle}
             label={t("settings.support")}
-            onClick={() => {
-              void navigator.clipboard?.writeText("@arlw_").catch(() => {});
-              showToast.checkmark(
-                "Discord copiado: @arlw_! Abrindo suporte...",
-              );
-              const url =
-                "https://github.com/Gebe-0/offy-app/blob/main/DOCUMENTATION.md#10-suporte-e-comunidade";
-              window.open(url, "_blank", "noopener,noreferrer");
-            }}
+            onClick={() => openExternal("https://github.com/Gebe-0/offy-app/issues")}
           />
         </div>
       </nav>

@@ -27,7 +27,7 @@ export default function QrTile({ value }: QrTileProps) {
             <QrCode
               value={value}
               className="size-full"
-              label={t("youtube_auth.qr_label") || "Sign-in QR code"}
+              label={t("youtube_auth.qr_label")}
             />
           </motion.div>
         )}

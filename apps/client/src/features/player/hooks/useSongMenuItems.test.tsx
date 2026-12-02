@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createRoot, Root } from "react-dom/client";
 import { act } from "react";
 import { useSongMenuItems, SongMenuContext } from "./useSongMenuItems";
+import { useHiddenStore } from "../store/hiddenStore";
 import { showToast } from "@/shared/ui";
 import type { DropdownMenuItem } from "@/shared/ui/DropdownMenu";
 
@@ -11,8 +12,7 @@ import type { DropdownMenuItem } from "@/shared/ui/DropdownMenu";
 
 vi.mock("@/features/library", () => ({
   usePlaylistsList: () => ({ data: { playlists: [] } }),
-  useLikeTrack: () => ({ mutate: vi.fn() }),
-  useUnlikeTrack: () => ({ mutate: vi.fn() }),
+  useToggleTrackLike: () => vi.fn(),
   useIsTrackLiked: () => false,
   useModalStore: {
     getState: () => ({
@@ -88,7 +88,7 @@ describe("useSongMenuItems", () => {
       id: "track-123",
       title: "Tarde o temprano",
       artists: "Nsqk",
-      coverUrl: "https://covers.offy.app/test.jpg",
+      coverUrl: "https://covers.tryliner.fun/test.jpg",
     });
 
     const items = getResult();
@@ -113,7 +113,7 @@ describe("useSongMenuItems", () => {
       id: "track-456",
       title: "SANGRE !",
       artists: "Nsqk",
-      coverUrl: "https://covers.offy.app/test2.jpg",
+      coverUrl: "https://covers.tryliner.fun/test2.jpg",
       playlistId: "playlist-1",
       playlistItemId: "item-1",
     });
@@ -138,7 +138,7 @@ describe("useSongMenuItems", () => {
       id: "album-789",
       title: "ROY",
       artists: "Nsqk",
-      coverUrl: "https://covers.offy.app/album.jpg",
+      coverUrl: "https://covers.tryliner.fun/album.jpg",
       searchType: "album",
     });
 
@@ -178,5 +178,20 @@ describe("useSongMenuItems", () => {
       coverUrl: "",
     })();
     expect(elsewhere.map((item) => item.id)).not.toContain("remove-from-queue");
+  });
+
+  it("offers hiding the song and the artist separately when signed in", () => {
+    useHiddenStore.setState({ userId: "user-1", items: [] });
+    const getResult = renderHookHelper({
+      id: "track-123",
+      title: "Tarde o temprano",
+      artists: "Nsqk",
+      coverUrl: "https://covers.tryliner.fun/test.jpg",
+    });
+
+    const ids = getResult().map((item) => item.id);
+    expect(ids).toContain("hide-song");
+    expect(ids).toContain("hide-artist");
+    useHiddenStore.setState({ userId: null, items: [] });
   });
 });

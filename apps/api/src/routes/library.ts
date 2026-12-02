@@ -17,7 +17,7 @@ function snapshotOf(body: unknown): Track | null {
 }
 
 export async function registerLibraryRoutes(app: FastifyInstance): Promise<void> {
-  app.get("/v1/me/library/tracks", async (request, reply) => {
+  const getLikedTracksHandler = async (request: any, reply: any) => {
     try {
       const userId = requireUserId(request);
       const query = request.query as Record<string, unknown>;
@@ -53,12 +53,13 @@ export async function registerLibraryRoutes(app: FastifyInstance): Promise<void>
     } catch (error) {
       return sendError(reply, error);
     }
-  });
+  };
 
-  app.put("/v1/me/library/tracks/:id", async (request, reply) => {
+  const likeTrackHandler = async (request: any, reply: any) => {
     try {
       const userId = requireUserId(request);
-      const { id } = request.params as { id: string };
+      const params = request.params as { id?: string; trackId?: string };
+      const id = params.id ?? params.trackId ?? "";
       const track = snapshotOf(request.body);
       await ensureTrack(sql, id, track);
       await sql`
@@ -69,20 +70,63 @@ export async function registerLibraryRoutes(app: FastifyInstance): Promise<void>
     } catch (error) {
       return sendError(reply, error);
     }
-  });
+  };
 
-  app.delete("/v1/me/library/tracks/:id", async (request, reply) => {
+  const unlikeTrackHandler = async (request: any, reply: any) => {
     try {
       const userId = requireUserId(request);
-      const { id } = request.params as { id: string };
+      const params = request.params as { id?: string; trackId?: string };
+      const id = params.id ?? params.trackId ?? "";
       await sql`delete from likes where user_id = ${userId} and track_id = ${id}`;
       return reply.status(204).send();
     } catch (error) {
       return sendError(reply, error);
     }
+  };
+
+  app.get("/v1/me/library/tracks", getLikedTracksHandler);
+  app.get("/v1/me/likes", getLikedTracksHandler);
+
+  app.put("/v1/me/library/tracks/:id", likeTrackHandler);
+  app.put("/v1/me/likes/:trackId", likeTrackHandler);
+
+  app.delete("/v1/me/library/tracks/:id", unlikeTrackHandler);
+  app.delete("/v1/me/likes/:trackId", unlikeTrackHandler);
+
+  app.get("/v1/me/hidden", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const rows = await sql`select id, kind, track_id, snapshot, created_at from hidden_recommendations where user_id = ${userId} order by created_at desc`;
+      return reply.send({ items: rows.map((r: any) => ({ id: String(r.id), kind: r.kind, track: r.snapshot, createdAt: iso(r.created_at) })) });
+    } catch (error) {
+      return sendError(reply, error);
+    }
   });
 
-  app.get("/v1/me/library/:type", async (request, reply) => {
+  app.post("/v1/me/hidden", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const body = (request.body ?? {}) as { kind?: unknown; trackId?: unknown; waveBatchId?: unknown; track?: unknown };
+      const kind = body.kind === "artist" ? "artist" : body.kind === "track" ? "track" : null;
+      const trackId = typeof body.trackId === "string" ? body.trackId.trim().slice(0, 128) : "";
+      const snapshot = snapshotOf({ track: body.track });
+      if (!kind || !trackId || !snapshot) throw new ApiError(400, "INVALID_HIDDEN_ITEM", "INVALID_HIDDEN_ITEM");
+      await ensureTrack(sql, trackId, snapshot);
+      const [row] = await sql`insert into hidden_recommendations(user_id, kind, track_id, wave_batch_id, snapshot) values (${userId}, ${kind}, ${trackId}, ${typeof body.waveBatchId === "string" ? body.waveBatchId.slice(0, 128) : null}, ${sql.json(snapshot as any)}) on conflict(user_id, track_id) do update set kind = excluded.kind, wave_batch_id = excluded.wave_batch_id, snapshot = excluded.snapshot returning id, kind, snapshot, created_at`;
+      return reply.send({ id: String(row.id), kind: row.kind, track: row.snapshot, createdAt: iso(row.created_at) });
+    } catch (error) { return sendError(reply, error); }
+  });
+
+  app.delete("/v1/me/hidden/:hiddenId", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const { hiddenId } = request.params as { hiddenId: string };
+      await sql`delete from hidden_recommendations where id::text = ${hiddenId} and user_id = ${userId}`;
+      return reply.status(204).send();
+    } catch (error) { return sendError(reply, error); }
+  });
+
+  const getSavedHandler = async (request: any, reply: any) => {
     try {
       const userId = requireUserId(request);
       const { type } = request.params as { type: string };
@@ -107,15 +151,16 @@ export async function registerLibraryRoutes(app: FastifyInstance): Promise<void>
             savedAt: iso(row.saved_at),
             [singularKind]: entity,
             ...entity,
+            snapshot: entity,
           };
         }),
       });
     } catch (error) {
       return sendError(reply, error);
     }
-  });
+  };
 
-  app.put("/v1/me/library/:type/:id", async (request, reply) => {
+  const putSavedHandler = async (request: any, reply: any) => {
     try {
       const userId = requireUserId(request);
       const { type, id } = request.params as { type: string; id: string };
@@ -134,9 +179,9 @@ export async function registerLibraryRoutes(app: FastifyInstance): Promise<void>
     } catch (error) {
       return sendError(reply, error);
     }
-  });
+  };
 
-  app.delete("/v1/me/library/:type/:id", async (request, reply) => {
+  const deleteSavedHandler = async (request: any, reply: any) => {
     try {
       const userId = requireUserId(request);
       const { type, id } = request.params as { type: string; id: string };
@@ -146,5 +191,14 @@ export async function registerLibraryRoutes(app: FastifyInstance): Promise<void>
     } catch (error) {
       return sendError(reply, error);
     }
-  });
+  };
+
+  app.get("/v1/me/library/:type", getSavedHandler);
+  app.get("/v1/me/saved/:type", getSavedHandler);
+
+  app.put("/v1/me/library/:type/:id", putSavedHandler);
+  app.put("/v1/me/saved/:type/:id", putSavedHandler);
+
+  app.delete("/v1/me/library/:type/:id", deleteSavedHandler);
+  app.delete("/v1/me/saved/:type/:id", deleteSavedHandler);
 }

@@ -78,13 +78,10 @@ export default function SpotifyPlaylistsModal({
           title={
             <div className="flex items-center gap-[8px]">
               <SpotifyFill size={22} className="text-[#1ED760]" />
-              <span>{t("settings.spotify.my_playlists") || "Playlists do Spotify"}</span>
+              <span>{t("settings.spotify.my_playlists")}</span>
             </div>
           }
-          description={
-            t("settings.spotify.my_playlists_desc") ||
-            "Selecione uma playlist para importar com 1 clique para o OFFY."
-          }
+          description={t("settings.spotify.my_playlists_desc")}
         />
 
         {!signedIn ? (
@@ -94,11 +91,10 @@ export default function SpotifyPlaylistsModal({
             </div>
             <div className="flex flex-col gap-[4px]">
               <p className="text-[14px] font-medium text-text-primary m-0">
-                {t("settings.spotify.connect_account") || "Conecte sua conta do Spotify"}
+                {t("settings.spotify.connect_account")}
               </p>
               <p className="text-[12px] text-text-tertiary m-0">
-                {t("settings.spotify.connect_account_hint") ||
-                  "Faça login para ver e importar suas playlists e músicas curtidas."}
+                {t("settings.spotify.connect_account_hint")}
               </p>
             </div>
             <button
@@ -108,7 +104,7 @@ export default function SpotifyPlaylistsModal({
               className="mt-[6px] flex items-center justify-center gap-[8px] px-[20px] py-[8px] rounded-item bg-text-primary/85 text-bg-primary hover:bg-text-primary font-medium text-[13px] transition-colors cursor-pointer border-none"
             >
               <SpotifyFill size={18} />
-              <span>{t("settings.spotify.sign_in") || "Entrar"}</span>
+              <span>{t("settings.spotify.sign_in")}</span>
             </button>
           </div>
         ) : (
@@ -118,7 +114,7 @@ export default function SpotifyPlaylistsModal({
                 size="sm"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t("library.search_playlists") || "Buscar playlists..."}
+                placeholder={t("library.search_playlists")}
                 icon={<Search2Line size={16} />}
                 rightSlot={
                   searchQuery ? (
@@ -145,10 +141,10 @@ export default function SpotifyPlaylistsModal({
                     </div>
                     <div className="flex flex-col min-w-0">
                       <span className="text-[13px] font-medium text-text-primary truncate">
-                        {t("settings.spotify.liked_songs") || "Músicas Curtidas"}
+                        {t("settings.spotify.liked_songs")}
                       </span>
                       <span className="text-[11px] text-text-tertiary truncate">
-                        Spotify • {t("settings.spotify.collection") || "Coleção"}
+                        Spotify • {t("settings.spotify.collection")}
                       </span>
                     </div>
                   </div>
@@ -158,11 +154,11 @@ export default function SpotifyPlaylistsModal({
                     onClick={() =>
                       handleSelect(
                         "https://open.spotify.com/collection/tracks",
-                        t("settings.spotify.liked_songs") || "Músicas Curtidas (Spotify)",
+                        t("settings.spotify.liked_songs"),
                       )
                     }
                     className="flex h-[32px] w-[32px] items-center justify-center rounded-control bg-fill hover:bg-[#1ED760] text-text-secondary hover:text-black transition-colors border-none cursor-pointer shrink-0 disabled:opacity-50"
-                    title={t("common.import") || "Importar"}
+                    title={t("common.import")}
                   >
                     <AddLine size={18} />
                   </button>
@@ -171,11 +167,11 @@ export default function SpotifyPlaylistsModal({
 
               {loading ? (
                 <div className="flex items-center justify-center py-[30px] text-text-tertiary text-[13px]">
-                  {t("common.loading") || "Carregando playlists..."}
+                  {t("common.loading")}
                 </div>
               ) : filteredPlaylists.length === 0 ? (
                 <div className="flex items-center justify-center py-[24px] text-text-tertiary text-[13px]">
-                  {t("settings.spotify.no_playlists") || "Nenhuma playlist encontrada."}
+                  {t("settings.spotify.no_playlists")}
                 </div>
               ) : (
                 filteredPlaylists.map((item) => (
@@ -196,8 +192,7 @@ export default function SpotifyPlaylistsModal({
                           {item.title}
                         </span>
                         <span className="text-[11px] text-text-tertiary truncate">
-                          {t("common.tracks", { count: item.trackCount }) ||
-                            `${item.trackCount} músicas`}
+                          {t("common.tracks", { count: item.trackCount })}
                         </span>
                       </div>
                     </div>
@@ -206,7 +201,7 @@ export default function SpotifyPlaylistsModal({
                       disabled={importingUrl !== null}
                       onClick={() => handleSelect(item.spotifyUrl, item.title)}
                       className="flex h-[32px] w-[32px] items-center justify-center rounded-control bg-fill hover:bg-[#1ED760] text-text-secondary hover:text-black transition-colors border-none cursor-pointer shrink-0 disabled:opacity-50"
-                      title={t("common.import") || "Importar"}
+                      title={t("common.import")}
                     >
                       <AddLine size={18} />
                     </button>

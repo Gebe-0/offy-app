@@ -26,7 +26,7 @@ describe("WindowControls", () => {
     mockIsMaximized = vi.fn().mockResolvedValue(false);
     stateListener = null;
 
-    (window as any).offyElectron = {
+    (window as any).linerElectron = {
       minimize: mockMinimize,
       toggleMaximize: mockToggleMaximize,
       close: mockClose,
@@ -45,7 +45,7 @@ describe("WindowControls", () => {
     await act(async () => {
       root.unmount();
     });
-    delete (window as any).offyElectron;
+    delete (window as any).linerElectron;
     if (container.parentNode) {
       container.parentNode.removeChild(container);
     }
@@ -153,7 +153,7 @@ describe("WindowControls", () => {
   });
 
   it("disables minimize button when running on Hyprland", async () => {
-    (window as any).offyElectron.isHyprland = true;
+    (window as any).linerElectron.isHyprland = true;
 
     await act(async () => {
       root.render(<WindowControls />);

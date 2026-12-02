@@ -2,7 +2,7 @@ import { createMinter, readChallenge, type MinterEntry } from "./botguard";
 
 const TV_USER_AGENT =
   "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)";
-const TV_HEADERS = { "x-offy-user-agent": TV_USER_AGENT };
+const TV_HEADERS = { "x-liner-user-agent": TV_USER_AGENT };
 const TV_API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw";
 
 export interface TvSession {
@@ -13,7 +13,7 @@ export interface TvSession {
   playerId: string;
 }
 
-interface CachedSession {
+export interface CachedSession {
   session: TvSession;
   expiresAt: number;
 }
@@ -98,8 +98,8 @@ async function createSession(): Promise<CachedSession> {
   return { session, expiresAt: entry.expiresAt };
 }
 
-export async function getTvSession(): Promise<TvSession> {
-  if (cached && Date.now() < cached.expiresAt) return cached.session;
+export async function getTvSession(): Promise<CachedSession> {
+  if (cached && Date.now() < cached.expiresAt) return cached;
   pending ??= createSession()
     .then((next) => {
       cached = next;
@@ -108,5 +108,5 @@ export async function getTvSession(): Promise<TvSession> {
     .finally(() => {
       pending = null;
     });
-  return (await pending).session;
+  return pending;
 }

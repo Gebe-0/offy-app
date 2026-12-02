@@ -18,6 +18,8 @@ services:
   api:
     build: .
     restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy
@@ -32,6 +34,11 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       MIN_CLIENT_VERSION: ${MIN_CLIENT_VERSION:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:-https://api.cloudfy.shop}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-}
     expose:
       - "8080"
     healthcheck:

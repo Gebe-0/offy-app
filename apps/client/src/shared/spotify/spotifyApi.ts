@@ -35,15 +35,9 @@ export async function fetchUserSpotifyLikedTracks(): Promise<{
   tracks: SpotifyTrackItem[];
   total: number;
 }> {
-  if (typeof window === "undefined" || !window.offyElectron?.spotifyAuth) {
-    return { tracks: [], total: 0 };
-  }
-  try {
-    return await window.offyElectron.spotifyAuth.getLikedTracks();
-  } catch (err) {
-    console.error("fetchUserSpotifyLikedTracks failed:", err);
-    return { tracks: [], total: 0 };
-  }
+  const spotify = typeof window !== "undefined" && window.offyElectron?.spotifyAuth;
+  if (!spotify) throw new Error("Spotify account access requires the desktop app.");
+  return spotify.getLikedTracks();
 }
 
 export async function fetchSpotifyTracksWithAccount(

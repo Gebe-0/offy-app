@@ -36,7 +36,7 @@ describe("useWindowDrag", () => {
     mockDragMove = vi.fn();
     mockToggleMaximize = vi.fn();
 
-    (window as any).offyElectron = {
+    (window as any).linerElectron = {
       dragMove: mockDragMove,
       toggleMaximize: mockToggleMaximize,
     };
@@ -46,7 +46,7 @@ describe("useWindowDrag", () => {
     await act(async () => {
       root.unmount();
     });
-    delete (window as any).offyElectron;
+    delete (window as any).linerElectron;
     if (container.parentNode) {
       container.parentNode.removeChild(container);
     }
@@ -299,7 +299,7 @@ describe("useWindowDrag", () => {
 
   describe("on linux", () => {
     beforeEach(() => {
-      (window as any).offyElectron.platform = "linux";
+      (window as any).linerElectron.platform = "linux";
     });
 
     it("hands the drag to the compositor instead of moving the window manually", async () => {

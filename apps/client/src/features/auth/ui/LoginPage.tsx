@@ -1,26 +1,28 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
+import { dismissToast, showToast } from "@/shared/ui";
 import Button from "@/shared/ui/Button";
 import TextInput from "@/shared/ui/TextInput";
-import { EyeLine, EyeCloseLine, ArrowLeftLine } from "@mingcute/react";
+import {
+  EyeLine,
+  EyeCloseLine,
+  ArrowLeftLine,
+  MailSendLine,
+} from "@mingcute/react";
 import WindowControls from "@/features/navigation/ui/WindowControls";
 import LoginBrandPanel from "./LoginBrandPanel";
-import LoginBackdrop from "./LoginBackdrop";
 import LegalModal from "./LegalModal";
-import ForgotPasswordPanel from "./ForgotPasswordPanel";
-import { showToast } from "@/shared/ui";
+import { ProviderSignInButtons } from "./ProviderSignInButtons";
 import { useWindowState } from "@/features/navigation/hooks/useWindowState";
 import {
-  authErrorMessage,
   getAuthErrorCode,
   useAuthStore,
 } from "../store/authStore";
 import { useTranslation } from "@/languages";
-import { HumanCheckNotice } from "@/features/human-check";
 import { cn } from "@/shared/lib";
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { EMAIL_RE, requestResetLink } from "../lib/passwordReset";
+import { useUsernameAvailability } from "../hooks/useUsernameAvailability";
 const USERNAME_RE = /^[a-z0-9_]{3,30}$/;
 
 export default function LoginPage() {
@@ -29,7 +31,10 @@ export default function LoginPage() {
   const login = useAuthStore((state) => state.login);
   const register = useAuthStore((state) => state.register);
   const { t } = useTranslation();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
+  const [legalTab, setLegalTab] = useState<"terms" | "privacy" | null>(null);
+  // minutes the link stays open, once the reset request was taken
+  const [resetSentMinutes, setResetSentMinutes] = useState<number | null>(null);
   const [registerStep, setRegisterStep] = useState<1 | 2>(1);
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("");
@@ -43,20 +48,46 @@ export default function LoginPage() {
   const [errorField, setErrorField] = useState<
     "username" | "displayName" | null
   >(null);
-  const [legalOpen, setLegalOpen] = useState(false);
-  const [legalTab, setLegalTab] = useState<"terms" | "privacy">("terms");
-  const [forgotMode, setForgotMode] = useState(false);
 
-  const selectMode = (next: "login" | "register") => {
+  useEffect(() => {
+    if (!error) return;
+    dismissToast("network-timeout-toast");
+    dismissToast("network-error-toast");
+    dismissToast("server-error-500");
+    dismissToast("server-error-502");
+    dismissToast("server-error-503");
+    showToast(error, "error", { id: "auth-error-toast" });
+    const timer = window.setTimeout(() => {
+      setError("");
+      setErrorField(null);
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, [error]);
+  const usernameStatus = useUsernameAvailability(
+    username,
+    mode === "register" && registerStep === 2,
+  );
+  const usernameTaken = usernameStatus === "taken";
+  const usernameHasError =
+    usernameTaken || (Boolean(error) && errorField !== "displayName");
+  const usernameMessageId =
+    (error && errorField !== "displayName") || usernameTaken
+      ? "auth-form-error"
+      : "auth-username-hint";
+
+  const selectMode = (next: "login" | "register" | "forgot") => {
     if (submitting || next === mode) return;
     setMode(next);
     setRegisterStep(1);
+    setResetSentMinutes(null);
     setError("");
     setConfirmPassword("");
   };
 
-  const resolveErrorMessage = (nextError: unknown): string => {
-    const code = getAuthErrorCode(nextError);
+  const resolveErrorMessage = (nextError: unknown): string =>
+    resolveErrorCode(getAuthErrorCode(nextError));
+
+  const resolveErrorCode = (code: string): string => {
     if (code === "server_unavailable")
       return t("login.errors.server_unavailable");
     if (code === "server_error") return t("login.errors.server_error");
@@ -74,10 +105,9 @@ export default function LoginPage() {
       return t("login.errors.update_required");
     if (code === "human_check_failed")
       return t("login.errors.human_check_failed");
-    const fallback = t("login.errors.unknown_error");
-    return fallback !== "login.errors.unknown_error"
-      ? fallback
-      : authErrorMessage(nextError);
+    if (code === "rate_limited") return t("common.error_too_many");
+    if (code === "update_required") return t("login.errors.update_required");
+    return t("common.error_something_wrong");
   };
 
   const handleStep1Continue = () => {
@@ -121,6 +151,27 @@ export default function LoginPage() {
     if (submitting) return;
     setErrorField(null);
 
+    if (mode === "forgot") {
+      if (resetSentMinutes !== null) return;
+      if (!EMAIL_RE.test(email.trim().toLowerCase())) {
+        setError(t("login.errors.email_invalid"));
+        return;
+      }
+      setSubmitting(true);
+      setError("");
+      try {
+        const outcome = await requestResetLink(email);
+        if (outcome.kind === "sent")
+          setResetSentMinutes(outcome.expiresInMinutes);
+        else if (outcome.kind === "invalid_email")
+          setError(t("login.errors.email_invalid"));
+        else setError(resolveErrorCode(outcome.code));
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
     if (mode === "login") {
       const normalizedEmail = email.trim().toLowerCase();
       if (!EMAIL_RE.test(normalizedEmail)) {
@@ -160,6 +211,11 @@ export default function LoginPage() {
       setError(t("login.errors.username_invalid"));
       return;
     }
+    if (usernameTaken) {
+      setErrorField("username");
+      setError(t("login.errors.username_taken"));
+      return;
+    }
     if (!cleanDisplayName) {
       setErrorField("displayName");
       setError(t("login.errors.display_name_required"));
@@ -193,84 +249,61 @@ export default function LoginPage() {
   };
 
   const heading =
-    mode === "login"
-      ? t("login.auth_title_login")
-      : registerStep === 1
-        ? t("login.auth_title_register")
-        : t("login.profile_setup_title");
+    mode === "forgot"
+      ? resetSentMinutes !== null
+        ? t("login.reset_sent_title")
+        : t("login.reset_title")
+      : mode === "login"
+        ? t("login.auth_title_login")
+        : registerStep === 1
+          ? t("login.auth_title_register")
+          : t("login.profile_setup_title");
   const subheading =
-    mode === "login"
-      ? t("login.auth_subtitle_login")
-      : registerStep === 1
-        ? t("login.auth_subtitle_register")
-        : t("login.profile_setup_subtitle");
+    mode === "forgot"
+      ? resetSentMinutes !== null
+        ? t("login.reset_sent_subtitle", { minutes: resetSentMinutes })
+        : t("login.reset_subtitle")
+      : mode === "login"
+        ? t("login.auth_subtitle_login")
+        : registerStep === 1
+          ? t("login.auth_subtitle_register")
+          : t("login.profile_setup_subtitle");
 
   return (
     <main
       className={cn(
-        "relative flex h-full w-full items-center justify-center overflow-hidden bg-bg-primary",
+        "relative flex h-full w-full overflow-hidden bg-bg-canvas dark:bg-[#050506]",
         isEdgeToEdge
           ? "rounded-none border-0"
-          : "rounded-item border border-border-primary",
+          : "rounded-item border border-black/[0.06] dark:border-white/[0.06]",
       )}
     >
-      <LoginBackdrop edgeToEdge={isEdgeToEdge} />
-
       <WindowControls variant="glass" isFullscreen />
 
-      <section className="relative z-10 mx-4 my-auto grid max-h-[calc(100%-48px)] w-full max-w-[780px] grid-cols-[300px_1fr] gap-[8px] overflow-y-auto rounded-panel border border-border-primary bg-bg-panel p-[8px]">
-        <LoginBrandPanel title={heading} subtitle={subheading} />
+      <section className="relative z-10 grid h-full w-full grid-cols-1 md:grid-cols-[1.05fr_1fr]">
+        <LoginBrandPanel />
 
-        <div className="flex w-full flex-col px-[28px] pb-[22px] pt-[26px]">
-          <div className="flex flex-col pb-6">
-            {forgotMode ? (
-              <div className="w-full">
-                <h2 className="text-[18px] font-[600] text-text-primary">
-                  {t("login.forgot_title")}
-                </h2>
-                <ForgotPasswordPanel
-                  initialEmail={email}
-                  onCancel={() => setForgotMode(false)}
-                  onSuccess={(resetEmail) => {
-                    setEmail(resetEmail);
-                    setPassword("");
-                    setError("");
-                    setMode("login");
-                    setForgotMode(false);
-                    showToast.success(t("login.forgot_success"));
-                  }}
-                />
-              </div>
-            ) : (
+        <div className="flex h-full w-full flex-col justify-between overflow-y-auto px-[28px] py-[28px]">
+          <div className="mx-auto my-auto flex w-full max-w-[360px] flex-col py-4">
+            <div className="mb-[20px]">
+              <h1 className="m-0 text-[24px] font-[650] leading-[1.15] tracking-[-0.03em] text-text-primary">
+                {heading}
+              </h1>
+              <p className="m-0 mt-[6px] text-[13px] leading-[1.45] text-text-tertiary">
+                {subheading}
+              </p>
+            </div>
             <div className="w-full">
-              <div className="flex gap-[8px]">
-                {(
-                  [
-                    { id: "login", label: t("login.btn_sign_in") },
-                    { id: "register", label: t("login.btn_create_account") },
-                  ] as const
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => selectMode(item.id)}
-                    className={`h-[38px] flex-1 cursor-pointer rounded-[10px] border-none text-[13.5px] font-[500] transition-colors duration-150 ${
-                      mode === item.id
-                        ? "bg-btn-primary-bg text-btn-primary-text"
-                        : "bg-bg-elevated text-text-secondary hover:text-text-primary"
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-              <form
-                noValidate
-                onSubmit={submit}
-                className="mt-[22px] flex flex-col"
-              >
+              {mode === "login" ||
+              (mode === "register" && registerStep === 1) ? (
+                <ProviderSignInButtons
+                  disabled={submitting}
+                  onSignedIn={() => navigate("/", { replace: true })}
+                />
+              ) : null}
+              <form noValidate onSubmit={submit} className="flex flex-col">
                 <AnimatePresence initial={false}>
-                  {mode === "login" || registerStep === 1 ? (
+                  {mode !== "register" || registerStep === 1 ? (
                     <motion.div
                       key="step-credentials"
                       initial={{ height: 0, opacity: 0 }}
@@ -282,77 +315,135 @@ export default function LoginPage() {
                       }}
                       className="overflow-hidden flex flex-col"
                     >
-                      <label
-                        className="mb-[7px] text-caption font-[500] text-text-secondary"
-                        htmlFor="auth-email"
-                      >
-                        {t("login.label_email")}
-                      </label>
-                      <TextInput
-                        id="auth-email"
-                        autoFocus
-                        type="email"
-                        inputMode="email"
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        autoComplete="email"
-                        placeholder={t("login.placeholder_email")}
-                        value={email}
-                        hasError={Boolean(error)}
-                        aria-invalid={Boolean(error)}
-                        aria-describedby={error ? "auth-form-error" : undefined}
-                        onChange={(event) => {
-                          setEmail(event.target.value);
-                          if (error) setError("");
-                        }}
-                        disabled={submitting}
-                      />
-
-                      <label
-                        className="mb-[7px] mt-[15px] text-caption font-[500] text-text-secondary"
-                        htmlFor="auth-password"
-                      >
-                        {t("login.label_password")}
-                      </label>
-                      <TextInput
-                        id="auth-password"
-                        type={showPassword ? "text" : "password"}
-                        autoComplete={
-                          mode === "login" ? "current-password" : "new-password"
-                        }
-                        placeholder={
-                          mode === "login"
-                            ? t("login.placeholder_password")
-                            : t("login.placeholder_password_new")
-                        }
-                        value={password}
-                        hasError={Boolean(error)}
-                        aria-invalid={Boolean(error)}
-                        aria-describedby={error ? "auth-form-error" : undefined}
-                        onChange={(event) => {
-                          setPassword(event.target.value);
-                          if (error) setError("");
-                        }}
-                        disabled={submitting}
-                        rightSlot={
-                          <button
-                            type="button"
-                            aria-label={
-                              showPassword
-                                ? t("login.hide_password")
-                                : t("login.show_password")
-                            }
-                            onClick={() => setShowPassword((v) => !v)}
-                            className="flex h-7 w-7 items-center justify-center rounded-item text-text-tertiary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-text-secondary cursor-pointer"
+                      {mode === "forgot" && resetSentMinutes !== null ? (
+                        <div className="flex items-start gap-[12px] rounded-item bg-fill px-[14px] py-[12px]">
+                          <MailSendLine
+                            size={20}
+                            className="mt-[1px] shrink-0 text-text-primary"
+                          />
+                          <div className="flex min-w-0 flex-col gap-[3px]">
+                            <span className="text-body font-[600] text-text-primary">
+                              {t("login.reset_sent_card_title")}
+                            </span>
+                            <span className="truncate text-body text-text-secondary">
+                              {email.trim()}
+                            </span>
+                            <span className="text-caption leading-[1.4] text-text-tertiary">
+                              {t("login.reset_sent_card_hint")}
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <label
+                            className="mb-[7px] text-caption font-[500] text-text-secondary"
+                            htmlFor="auth-email"
                           >
-                            {showPassword ? (
-                              <EyeCloseLine className="h-4 w-4" />
-                            ) : (
-                              <EyeLine className="h-4 w-4" />
-                            )}
-                          </button>
-                        }
-                      />
+                            {t("login.label_email")}
+                          </label>
+                          <TextInput
+                            id="auth-email"
+                            autoFocus
+                            type="email"
+                            inputMode="email"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            autoComplete="email"
+                            placeholder={t("login.placeholder_email")}
+                            value={email}
+                            hasError={Boolean(error)}
+                            aria-invalid={Boolean(error)}
+                            aria-describedby={
+                              error ? "auth-form-error" : undefined
+                            }
+                            onChange={(event) => {
+                              setEmail(event.target.value);
+                              if (error) setError("");
+                            }}
+                            className="border-0 bg-fill dark:bg-white/[0.05]"
+                            disabled={submitting || resetSentMinutes !== null}
+                          />
+                        </>
+                      )}
+
+                      <AnimatePresence initial={false}>
+                        {mode !== "forgot" && (
+                          <motion.div
+                            key="password"
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: "auto", opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{
+                              duration: 0.18,
+                              ease: [0.22, 1, 0.36, 1],
+                            }}
+                            className="overflow-hidden flex flex-col"
+                          >
+                            <div className="mb-[7px] mt-[15px] flex items-center justify-between">
+                              <label
+                                className="text-caption font-[500] text-text-secondary"
+                                htmlFor="auth-password"
+                              >
+                                {t("login.label_password")}
+                              </label>
+                              {mode === "login" && (
+                                <button
+                                  type="button"
+                                  onClick={() => selectMode("forgot")}
+                                  disabled={submitting}
+                                  className="cursor-pointer rounded-xs border-none bg-transparent p-0 text-caption font-[500] text-text-tertiary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-text-primary"
+                                >
+                                  {t("login.forgot_password")}
+                                </button>
+                              )}
+                            </div>
+                            <TextInput
+                              id="auth-password"
+                              type={showPassword ? "text" : "password"}
+                              autoComplete={
+                                mode === "login"
+                                  ? "current-password"
+                                  : "new-password"
+                              }
+                              placeholder={
+                                mode === "login"
+                                  ? t("login.placeholder_password")
+                                  : t("login.placeholder_password_new")
+                              }
+                              value={password}
+                              hasError={Boolean(error)}
+                              aria-invalid={Boolean(error)}
+                              aria-describedby={
+                                error ? "auth-form-error" : undefined
+                              }
+                              onChange={(event) => {
+                                setPassword(event.target.value);
+                                if (error) setError("");
+                              }}
+                              className="border-0 bg-fill dark:bg-white/[0.05]"
+                              disabled={submitting}
+                              rightSlot={
+                                <button
+                                  type="button"
+                                  aria-label={
+                                    showPassword
+                                      ? t("login.hide_password")
+                                      : t("login.show_password")
+                                  }
+                                  onClick={() => setShowPassword((v) => !v)}
+                                  className="flex h-7 w-7 items-center justify-center rounded-item text-text-tertiary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-text-secondary cursor-pointer"
+                                >
+                                  {showPassword ? (
+                                    <EyeCloseLine className="h-4 w-4" />
+                                  ) : (
+                                    <EyeLine className="h-4 w-4" />
+                                  )}
+                                </button>
+                              }
+                            />
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
 
                       <AnimatePresence initial={false}>
                         {mode === "register" && (
@@ -387,6 +478,7 @@ export default function LoginPage() {
                                 setConfirmPassword(event.target.value);
                                 if (error) setError("");
                               }}
+                              className="border-0 bg-fill dark:bg-white/[0.05]"
                               disabled={submitting}
                               rightSlot={
                                 <button
@@ -445,17 +537,9 @@ export default function LoginPage() {
                             @
                           </span>
                         }
-                        hasError={
-                          Boolean(error) && errorField !== "displayName"
-                        }
-                        aria-invalid={
-                          Boolean(error) && errorField !== "displayName"
-                        }
-                        aria-describedby={
-                          error && errorField !== "displayName"
-                            ? "auth-form-error"
-                            : "auth-username-hint"
-                        }
+                        hasError={usernameHasError}
+                        aria-invalid={usernameHasError}
+                        aria-describedby={usernameMessageId}
                         onChange={(event) => {
                           setUsername(
                             event.target.value
@@ -464,22 +548,30 @@ export default function LoginPage() {
                           );
                           if (error) setError("");
                         }}
+                        className="border-0 bg-fill dark:bg-white/[0.05]"
                         disabled={submitting}
                       />
-                      {error && errorField === "username" ? (
+                      {(error && errorField === "username") || usernameTaken ? (
                         <span
                           id="auth-form-error"
                           role="alert"
                           className="mt-1 text-[11px] font-[500] text-accent-primary"
                         >
-                          {error}
+                          {error && errorField === "username"
+                            ? error
+                            : t("login.errors.username_taken")}
                         </span>
                       ) : (
                         <span
                           id="auth-username-hint"
+                          aria-live="polite"
                           className="mt-1 text-[11px] text-text-tertiary"
                         >
-                          {t("login.username_hint")}
+                          {usernameStatus === "checking"
+                            ? t("login.username_checking")
+                            : usernameStatus === "available"
+                              ? t("login.username_available")
+                              : t("login.username_hint")}
                         </span>
                       )}
 
@@ -494,6 +586,8 @@ export default function LoginPage() {
                         type="text"
                         autoComplete="name"
                         placeholder={t("login.placeholder_display_name")}
+                        // the api refuses a longer display name (400)
+                        maxLength={64}
                         value={displayName}
                         hasError={Boolean(error) && errorField !== "username"}
                         aria-invalid={
@@ -504,33 +598,87 @@ export default function LoginPage() {
                           setDisplayName(event.target.value);
                           if (error) setError("");
                         }}
+                        className="border-0 bg-fill dark:bg-white/[0.05]"
                         disabled={submitting}
                       />
                     </motion.div>
                   )}
                 </AnimatePresence>
 
-                <div className="min-h-[22px] py-[6px]">
-                  <AnimatePresence mode="wait" initial={false}>
-                    {error && errorField !== "username" && (
-                      <motion.p
-                        key={error}
-                        id="auth-form-error"
-                        role="alert"
-                        initial={{ opacity: 0, y: -3 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0 }}
-                        className="m-0 text-caption font-[500] leading-[1.4] text-accent-primary"
-                      >
-                        {error}
-                      </motion.p>
-                    )}
-                  </AnimatePresence>
+                <div className="h-[14px]">
+                  {mode === "forgot" && resetSentMinutes !== null && (
+                    <p role="status" className="sr-only">
+                      {subheading}
+                    </p>
+                  )}
                 </div>
 
                 {/* Submit / Action buttons */}
                 <AnimatePresence initial={false}>
-                  {mode === "login" ? (
+                  {mode === "forgot" ? (
+                    resetSentMinutes !== null ? (
+                      <motion.div
+                        key="reset-sent-footer"
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{
+                          duration: 0.18,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                        className="overflow-hidden"
+                      >
+                        <Button
+                          type="button"
+                          onClick={() => selectMode("login")}
+                          className="mt-[2px] w-full"
+                        >
+                          {t("login.btn_back_to_sign_in")}
+                        </Button>
+                      </motion.div>
+                    ) : (
+                      <motion.div
+                        key="reset-footer"
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{
+                          duration: 0.18,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                        className="overflow-hidden"
+                      >
+                        <div className="mt-[2px] flex items-center gap-[10px]">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={submitting}
+                            onClick={() => selectMode("login")}
+                            className="w-[110px] shrink-0"
+                          >
+                            <ArrowLeftLine className="h-4 w-4" />
+                            <span className="relative -left-[1.5px] top-[1px]">
+                              {t("login.btn_back")}
+                            </span>
+                          </Button>
+                          <Button
+                            type="submit"
+                            disabled={submitting}
+                            className="flex-1"
+                          >
+                            {submitting ? (
+                              <>
+                                <span className="h-[14px] w-[14px] animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                <span>{t("login.btn_sending_link")}</span>
+                              </>
+                            ) : (
+                              t("login.btn_send_link")
+                            )}
+                          </Button>
+                        </div>
+                      </motion.div>
+                    )
+                  ) : mode === "login" ? (
                     <motion.div
                       key="login-footer"
                       initial={{ opacity: 0, height: 0 }}
@@ -556,16 +704,6 @@ export default function LoginPage() {
                           t("login.btn_sign_in")
                         )}
                       </Button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setError("");
-                          setForgotMode(true);
-                        }}
-                        className="mt-[12px] w-full cursor-pointer border-none bg-transparent text-center text-[12.5px] font-[500] text-text-tertiary transition-colors hover:text-text-primary"
-                      >
-                        {t("login.forgot_link")}
-                      </button>
                     </motion.div>
                   ) : registerStep === 1 ? (
                     <motion.div
@@ -617,7 +755,7 @@ export default function LoginPage() {
                         </Button>
                         <Button
                           type="submit"
-                          disabled={submitting}
+                          disabled={submitting || usernameTaken}
                           className="flex-1"
                         >
                           {submitting ? (
@@ -634,8 +772,31 @@ export default function LoginPage() {
                   )}
                 </AnimatePresence>
               </form>
+              {mode === "login" ? (
+                <p className="mt-[12px] mb-0 text-center text-caption text-text-tertiary">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => selectMode("register")}
+                    className="cursor-pointer border-0 bg-transparent p-0 text-caption font-[500] text-text-secondary transition-colors hover:text-text-primary hover:underline underline-offset-2"
+                  >
+                    {t("login.btn_create_account")}
+                  </button>
+                </p>
+              ) : mode === "register" ? (
+                <p className="mt-[12px] mb-0 text-center text-caption text-text-tertiary">
+                  {t("login.have_account")}{" "}
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => selectMode("login")}
+                    className="cursor-pointer border-0 bg-transparent p-0 text-caption font-[500] text-text-secondary transition-colors hover:text-text-primary hover:underline underline-offset-2"
+                  >
+                    {t("login.have_account_action")}
+                  </button>
+                </p>
+              ) : null}
             </div>
-            )}
           </div>
 
           {/* Bottom: legal warning */}
@@ -643,22 +804,16 @@ export default function LoginPage() {
             {t("login.legal")}{" "}
             <button
               type="button"
-              onClick={() => {
-                setLegalTab("terms");
-                setLegalOpen(true);
-              }}
-              className="p-0 border-none bg-transparent cursor-pointer text-text-secondary underline underline-offset-2 hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-text-primary rounded-xs transition-colors"
+              onClick={() => setLegalTab("terms")}
+              className="border-0 bg-transparent p-0 text-[11px] text-text-secondary underline underline-offset-2 hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-text-primary rounded-xs transition-colors cursor-pointer"
             >
               {t("login.legal_tos")}
             </button>{" "}
             {t("login.legal_and")}{" "}
             <button
               type="button"
-              onClick={() => {
-                setLegalTab("privacy");
-                setLegalOpen(true);
-              }}
-              className="p-0 border-none bg-transparent cursor-pointer text-text-secondary underline underline-offset-2 hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-text-primary rounded-xs transition-colors"
+              onClick={() => setLegalTab("privacy")}
+              className="border-0 bg-transparent p-0 text-[11px] text-text-secondary underline underline-offset-2 hover:text-text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-text-primary rounded-xs transition-colors cursor-pointer"
             >
               {t("login.legal_pp")}
             </button>
@@ -666,11 +821,13 @@ export default function LoginPage() {
           </p>
         </div>
       </section>
-      <HumanCheckNotice />
+
       <LegalModal
-        open={legalOpen}
-        onOpenChange={setLegalOpen}
-        initialTab={legalTab}
+        open={legalTab !== null}
+        onOpenChange={(open) => {
+          if (!open) setLegalTab(null);
+        }}
+        initialTab={legalTab ?? "terms"}
       />
     </main>
   );

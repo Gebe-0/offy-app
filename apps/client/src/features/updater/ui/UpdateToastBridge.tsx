@@ -38,7 +38,7 @@ export default function UpdateToastBridge() {
         desc = `${version ? `${version} · ` : ""}${downloadProgress.percent}% (${currentMb} / ${totalMb} MB)`;
       }
 
-      toast(t("updater.downloading_title") || "Downloading update…", "loader", {
+      toast(t("updater.downloading_title"), "loader", {
         id: TOAST_ID,
         description: desc,
         duration: 999999,
@@ -48,15 +48,14 @@ export default function UpdateToastBridge() {
     }
 
     if (status === "downloaded") {
-      toast(t("updater.downloaded_title") || "Update downloaded", "checkmark", {
+      toast(t("updater.downloaded_title"), "checkmark", {
         id: TOAST_ID,
-        description:
-          t("updater.downloaded_desc", {
-            version: updateInfo?.version || "",
-          }) || "Restart OFFY to complete installation.",
+        description: t("updater.downloaded_desc", {
+          version: updateInfo?.version || "",
+        }),
         duration: 999999,
         action: {
-          label: t("updater.install_button") || "Install",
+          label: t("updater.install_button"),
           onClick: () => {
             void installUpdate();
           },
@@ -67,17 +66,7 @@ export default function UpdateToastBridge() {
     }
 
     if (status === "error" && error) {
-      if (
-        error.includes("app-update.yml") ||
-        error.includes("latest.yml") ||
-        error.includes("404") ||
-        error.includes("HttpError") ||
-        error.includes("ENOENT")
-      ) {
-        reset();
-        return;
-      }
-      toast(t("updater.error_title") || "Update failed", "error", {
+      toast(t("updater.error_title"), "error", {
         id: TOAST_ID,
         description: error,
         duration: 6000,

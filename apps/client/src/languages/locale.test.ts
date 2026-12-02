@@ -48,13 +48,13 @@ describe("locale", () => {
   });
 
   it("migrates legacy 'ua' stored value to 'uk'", () => {
-    localStorage.setItem("offy_locale", "ua");
+    localStorage.setItem("liner_locale", "ua");
     expect(getStoredLocale()).toBe("uk");
-    expect(localStorage.getItem("offy_locale")).toBe("uk");
+    expect(localStorage.getItem("liner_locale")).toBe("uk");
   });
 
   it("falls back to browser locale on invalid stored value", () => {
-    localStorage.setItem("offy_locale", "nl");
+    localStorage.setItem("liner_locale", "nl");
     expect(getStoredLocale()).toBe("en");
   });
 });

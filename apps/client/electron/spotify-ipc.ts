@@ -643,12 +643,14 @@ export function registerSpotifyIpc(): {
         );
 
         const tracksNode = json?.data?.me?.library?.tracks;
-        if (!tracksNode) break;
+        if (!Array.isArray(tracksNode?.items) || json?.errors?.length) {
+          throw new Error("Spotify did not return a valid liked tracks page.");
+        }
 
         if (typeof tracksNode.totalCount === "number") {
           total = tracksNode.totalCount;
         }
-        const items = Array.isArray(tracksNode.items) ? tracksNode.items : [];
+        const items = tracksNode.items;
         if (items.length === 0) break;
 
         for (const item of items) {
@@ -695,12 +697,12 @@ export function registerSpotifyIpc(): {
         }
 
         offset += items.length;
-        if (items.length < limit || (total > 0 && offset >= total)) break;
+        if (total > 0 ? offset >= total : items.length < limit) break;
       }
+      if (offset < total) throw new Error("Spotify returned an incomplete liked tracks collection.");
       return { tracks: allTracks, total: total || allTracks.length };
-    } catch (err) {
-      console.error("[spotify] fetchLikedTracksInternal failed:", err);
-      return { tracks: allTracks, total: allTracks.length };
+    } catch {
+      throw new Error("Could not load your Spotify liked songs. Try reconnecting your Spotify account.");
     }
   }
 

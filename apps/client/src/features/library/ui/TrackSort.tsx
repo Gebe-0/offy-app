@@ -103,7 +103,7 @@ export const TrackSortMenu = memo(function TrackSortMenu({
 
   const labels: Record<TrackSortOption, string> = {
     default: t("track_sort.default"),
-    added: t("track_sort.added") || "By date added",
+    added: t("track_sort.added"),
     title: t("track_sort.title"),
     duration: t("track_sort.duration"),
     popularity: t("track_sort.popularity"),
