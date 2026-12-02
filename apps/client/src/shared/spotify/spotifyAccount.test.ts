@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { fetchUserSpotifyLikedTracks } from "./spotifyApi";
 import { parseSpotifyUrl } from "@/features/library/services/import/sources/spotify/spotifyUrl";
 import { isSpotifySignedIn } from "./spotifyAccount";
 import { extractSpDc } from "../../../electron/spotify-ipc";
@@ -24,6 +25,18 @@ describe("Spotify Integration", () => {
     );
     expect(result.type).toBe("playlist");
     expect(result.id).toBe("37i9dQZF1DXcBWIGoYBM5M");
+  });
+
+  it("propagates a failed Spotify likes request instead of reporting an empty library", async () => {
+    const failure = new Error("Spotify likes synchronization failed");
+    vi.stubGlobal("window", {
+      offyElectron: { spotifyAuth: { getLikedTracks: vi.fn().mockRejectedValue(failure) } },
+    });
+    try {
+      await expect(fetchUserSpotifyLikedTracks()).rejects.toBe(failure);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("checks signed in state when empty", () => {

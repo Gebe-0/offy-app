@@ -25,14 +25,13 @@ export default function SpotifyAccountCard() {
 
   const title = signedIn
     ? (account?.name ?? "")
-    : t("settings.spotify.signed_out_title") || "Não conectado";
+    : t("settings.spotify.signed_out_title");
   const subtitle = signedIn
     ? (account?.email ??
       (account?.product
         ? `Spotify ${account.product.charAt(0).toUpperCase() + account.product.slice(1)}`
         : "Conectado"))
-    : t("settings.spotify.signed_out_description") ||
-      "Conecte sua conta do Spotify para sincronizar playlists e curtidas";
+    : t("settings.spotify.signed_out_description");
 
   return (
     <AccountCard
@@ -56,7 +55,7 @@ export default function SpotifyAccountCard() {
               "bg-text-primary/70 text-bg-primary/85 hover:bg-text-primary/85",
             )}
           >
-            {t("settings.spotify.sign_out") || "Desconectar"}
+            {t("settings.spotify.sign_out")}
           </button>
         ) : (
           <button
@@ -68,7 +67,7 @@ export default function SpotifyAccountCard() {
               "bg-text-primary/85 text-bg-primary hover:bg-text-primary",
             )}
           >
-            {t("settings.spotify.sign_in") || "Entrar"}
+            {t("settings.spotify.sign_in")}
           </button>
         )
       }

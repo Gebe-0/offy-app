@@ -3,7 +3,7 @@ import { sql } from "../db.js";
 import { checkRateLimit } from "../rateLimit.js";
 import { isSafeHttpsUrl } from "../tracks.js";
 
-export type ShareEntityType = "track" | "playlist" | "album" | "artist" | "home";
+export type ShareEntityType = "track" | "playlist" | "album" | "artist" | "profile" | "home";
 
 export interface EntityMeta {
   title: string;
@@ -163,6 +163,15 @@ async function resolveEntityMeta(
       meta.badge = "Artista";
       meta.title = decodeURIComponent(id);
       meta.subtitle = "Perfil de artista no OFFY";
+    } else if (type === "profile") {
+      meta.badge = "Perfil";
+      const rows = await sql`select username, display_name, avatar_url from users where id::text = ${id} or lower(username) = lower(${id}) limit 1`;
+      if (rows[0]) {
+        meta.title = String(rows[0].display_name || rows[0].username);
+        meta.subtitle = `@${rows[0].username}`;
+        meta.coverUrl = isSafeHttpsUrl(rows[0].avatar_url) ? rows[0].avatar_url : null;
+        resolvedFromDb = true;
+      }
     }
   } catch {
     // Fallback gracioso
@@ -566,7 +575,7 @@ export async function registerShareRoutes(app: FastifyInstance): Promise<void> {
     return reply.send(html);
   };
 
-  for (const type of ["track", "playlist", "album", "artist"] as const) {
+  for (const type of ["track", "playlist", "album", "artist", "profile"] as const) {
     app.get(`/${type}`, (req, rep) => handler(type, req, rep));
     app.get(`/${type}/:id`, (req, rep) => handler(type, req, rep));
   }

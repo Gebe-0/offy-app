@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { app, ipcMain, shell } from "electron";
+import { app, shell } from "electron";
+import { handleTrusted } from "../ipc-guard.js";
 import { SavedTrackLibrary } from "./library.js";
 import type {
   SavedLyricsState,
@@ -101,23 +102,33 @@ export function createSavedTrackLibrary() {
   return new SavedTrackLibrary(savedTracksRoot());
 }
 
-export function setupSavedTracks(library: SavedTrackLibrary) {
-  ipcMain.handle("saved-tracks:list", () => library.list());
+export function setupSavedTracks(
+  library: SavedTrackLibrary,
+  allowSender: NonNullable<Parameters<typeof handleTrusted>[2]>,
+) {
+  const handle = (channel: string, handler: Parameters<typeof handleTrusted>[1]) =>
+    handleTrusted(channel, handler, allowSender);
 
-  ipcMain.handle("saved-tracks:save", (_event, input: unknown) => {
+  handle("saved-tracks:list", () => library.list());
+
+  handle("saved-tracks:save", (_event, input: unknown) => {
     const parsed = toInput(input);
     return parsed ? library.saveTrack(parsed) : null;
   });
 
-  ipcMain.handle("saved-tracks:remove", (_event, trackIds: unknown) =>
+  handle("saved-tracks:remove", (_event, trackIds: unknown) =>
     library.remove(stringList(trackIds)),
   );
 
-  ipcMain.handle("saved-tracks:remove-all", () => library.removeAll());
+  handle("saved-tracks:remove-all", () => library.removeAll());
 
-  ipcMain.handle("saved-tracks:usage", () => library.usage());
+  handle("saved-tracks:usage", () => library.usage());
 
-  ipcMain.handle("saved-tracks:open-folder", async () => {
+  handle("saved-tracks:usage-of", (_event, trackIds: unknown) =>
+    library.usageOf(stringList(trackIds)),
+  );
+
+  handle("saved-tracks:open-folder", async () => {
     try {
       const root = savedTracksRoot();
       await mkdir(root, { recursive: true });
@@ -127,11 +138,11 @@ export function setupSavedTracks(library: SavedTrackLibrary) {
     }
   });
 
-  ipcMain.handle("saved-tracks:lyrics-get", (_event, trackId: unknown) =>
+  handle("saved-tracks:lyrics-get", (_event, trackId: unknown) =>
     typeof trackId === "string" ? library.readLyrics(trackId) : null,
   );
 
-  ipcMain.handle(
+  handle(
     "saved-tracks:lyrics-set",
     (_event, trackId: unknown, state: unknown, lyrics: unknown) => {
       if (typeof trackId !== "string") return false;

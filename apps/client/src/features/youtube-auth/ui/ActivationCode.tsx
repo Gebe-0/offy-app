@@ -35,7 +35,7 @@ export default function ActivationCode({ code }: ActivationCodeProps) {
       type="button"
       onClick={copy}
       disabled={!code}
-      aria-label={t("youtube_auth.copy_code") || "Copy code"}
+      aria-label={t("youtube_auth.copy_code")}
       className={cn(
         "flex h-[32px] w-full shrink-0 items-center justify-center gap-[6px] rounded-[9px] px-[10px] whitespace-nowrap",
         "bg-black/[0.12] hover:bg-black/[0.16] dark:bg-black/45 dark:hover:bg-black/55",

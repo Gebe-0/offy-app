@@ -3,11 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { playerEngine } from "@/features/player/engine/playerEngine";
 import { usePlayerStore } from "@/features/player/store/playerStore";
 import { useLyricsStore } from "@/features/lyrics";
-import {
-  useIsTrackLiked,
-  useLikeTrack,
-  useUnlikeTrack,
-} from "@/features/library/hooks";
+import { useIsTrackLiked, useToggleTrackLike } from "@/features/library/hooks";
 import {
   isWindowVisible,
   onWindowVisibilityChange,
@@ -49,7 +45,7 @@ function findActiveLineIndex(lines: LyricLine[], positionMs: number): number {
 function currentAudioPositionMs(): number {
   const audioEl =
     typeof document !== "undefined"
-      ? (document.getElementById("offy-audio") as HTMLAudioElement | null)
+      ? (document.getElementById("liner-audio") as HTMLAudioElement | null)
       : null;
   return audioEl && !Number.isNaN(audioEl.currentTime) && !audioEl.seeking
     ? Math.round(audioEl.currentTime * 1000)
@@ -135,7 +131,7 @@ function toTrackInfo(track: Track | null): TouchBarTrackInfo | null {
 export function useTouchBarSync() {
   const navigate = useNavigate();
   const location = useLocation();
-  const isMac = window.offyElectron?.platform === "darwin";
+  const isMac = window.linerElectron?.platform === "darwin";
   const status = usePlayerStore((s) => s.status);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const durationMs = usePlayerStore((s) => s.durationMs);
@@ -146,17 +142,15 @@ export function useTouchBarSync() {
   const syncedLines = useLyricsStore((s) => s.syncedLines);
   const offsetMs = useLyricsStore((s) => s.offsetMs);
   const isLiked = useIsTrackLiked(currentTrack?.id);
-  const likeMutation = useLikeTrack();
-  const unlikeMutation = useUnlikeTrack();
-  const isTogglingLikeRef = useRef(false);
+  const toggleLike = useToggleTrackLike();
   const lastStateSentRef = useRef<string>("");
   const lastLinesSentRef = useRef<LyricLine[] | null>(null);
   const [syncRequestTick, setSyncRequestTick] = useState(0);
   const [activeIndex, setActiveIndex] = useState(-1);
 
   useEffect(() => {
-    if (!window.offyElectron?.onTouchBarRequestSync) return;
-    const cleanup = window.offyElectron.onTouchBarRequestSync(() => {
+    if (!window.linerElectron?.onTouchBarRequestSync) return;
+    const cleanup = window.linerElectron.onTouchBarRequestSync(() => {
       lastStateSentRef.current = "";
       lastLinesSentRef.current = null;
       setSyncRequestTick((t) => t + 1);
@@ -165,9 +159,9 @@ export function useTouchBarSync() {
   }, []);
 
   useEffect(() => {
-    if (!window.offyElectron?.onTouchBarAction) return;
+    if (!window.linerElectron?.onTouchBarAction) return;
 
-    const cleanup = window.offyElectron.onTouchBarAction(
+    const cleanup = window.linerElectron.onTouchBarAction(
       (action: TouchBarAction) => {
         switch (action.type) {
           case "togglePlay":
@@ -228,17 +222,7 @@ export function useTouchBarSync() {
             }
             break;
           case "like":
-            if (currentTrack && !isTogglingLikeRef.current) {
-              isTogglingLikeRef.current = true;
-              const onSettled = () => {
-                isTogglingLikeRef.current = false;
-              };
-              if (isLiked) {
-                unlikeMutation.mutate(currentTrack.id, { onSettled });
-              } else {
-                likeMutation.mutate(currentTrack.id, { onSettled });
-              }
-            }
+            if (currentTrack) toggleLike(currentTrack.id);
             break;
           case "navigate":
             if (action.payload?.route) {
@@ -250,14 +234,7 @@ export function useTouchBarSync() {
     );
 
     return cleanup;
-  }, [
-    currentTrack,
-    isLiked,
-    likeMutation,
-    unlikeMutation,
-    navigate,
-    location.pathname,
-  ]);
+  }, [currentTrack, toggleLike, navigate, location.pathname]);
 
   useEffect(() => {
     if (!isMac || syncedLines.length === 0) {
@@ -283,16 +260,16 @@ export function useTouchBarSync() {
   }, [isMac, status, syncedLines]);
 
   useEffect(() => {
-    if (isMac || !window.offyElectron?.touchbarUpdateState) return;
+    if (isMac || !window.linerElectron?.touchbarUpdateState) return;
     const track = toTrackInfo(currentTrack);
     const key = JSON.stringify([status, track]);
     if (key === lastStateSentRef.current) return;
     lastStateSentRef.current = key;
-    window.offyElectron.touchbarUpdateState({ status, track });
+    window.linerElectron.touchbarUpdateState({ status, track });
   }, [isMac, status, currentTrack, syncRequestTick]);
 
   useEffect(() => {
-    if (!isMac || !window.offyElectron?.touchbarUpdateState) return;
+    if (!isMac || !window.linerElectron?.touchbarUpdateState) return;
 
     let activeLine: TouchBarActiveLine | null = null;
     let nextLyricText = "";
@@ -404,7 +381,7 @@ export function useTouchBarSync() {
         : [];
     }
 
-    window.offyElectron.touchbarUpdateState(payload);
+    window.linerElectron.touchbarUpdateState(payload);
   }, [
     isMac,
     status,

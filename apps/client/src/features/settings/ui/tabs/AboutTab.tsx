@@ -20,7 +20,7 @@ export function AboutTab({ searchQuery }: { searchQuery?: string }) {
     if (!searchQuery?.trim()) return true;
     const q = searchQuery.toLowerCase().trim();
     const searchableKeys = [
-      "settings.about.offy",
+      "common.app.name",
       "settings.about.tagline",
       "settings.about.updates_title",
       "settings.about.build_info",
@@ -48,7 +48,7 @@ export function AboutTab({ searchQuery }: { searchQuery?: string }) {
             draggable={false}
           />
           <span className="font-montserrat text-[22px] font-[700] leading-none text-text-primary">
-            {t("settings.about.offy") || "OFFY"}
+            {t("common.app.name")}
           </span>
         </div>
         <span className="inline-flex h-[34px] items-center gap-[8px] rounded-full bg-fill-hover px-[14px] text-label font-[600] text-text-primary select-none">
@@ -60,8 +60,12 @@ export function AboutTab({ searchQuery }: { searchQuery?: string }) {
       <div className="relative mt-auto flex flex-col items-start gap-[10px] pt-[40px]">
         <span className="text-body text-text-secondary select-none">
           {bundleInfo?.isOta
-            ? `Client ${bundleInfo.bundleVersion}${bundleInfo.sha256 ? ` (${bundleInfo.sha256.slice(0, 7)})` : ""} · Core ${appVersion}`
-            : `Client ${appVersion} (native)`}
+            ? t("settings.about.client_build", {
+                clientVersion: bundleInfo.bundleVersion,
+                checksum: bundleInfo.sha256 ? ` (${bundleInfo.sha256.slice(0, 7)})` : "",
+                coreVersion: appVersion,
+              })
+            : t("settings.about.native_build", { version: appVersion })}
           {lastCheckedTime ? ` · ${lastCheckedTime}` : ""}
         </span>
         <button

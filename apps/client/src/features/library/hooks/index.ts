@@ -4,6 +4,8 @@ export {
   type LibraryPlaylistSummary,
   type LibraryPlaylistDetail,
 } from "./usePlaylists";
+export { usePlaylistVisibility } from "./usePlaylistVisibility";
+export { useCopyPlaylist } from "./useCopyPlaylist";
 export { useExternalItems, type EntityType } from "./useExternalItems";
 export {
   useLikedTracks,
@@ -11,6 +13,9 @@ export {
   applyOptimisticLike,
   applyOptimisticUnlike,
   reloadLikedTracks,
+  isTrackLikedNow,
+  setTrackLiked,
+  toggleTrackLike,
 } from "./useLikedTracks";
 export { useYoutubeLibraryItems } from "./useYoutubeLibraryItems";
 export { useSpotifyLibraryItems } from "./useSpotifyLibraryItems";
@@ -25,4 +30,5 @@ export {
   useRemoveExternalItem,
   useLikeTrack,
   useUnlikeTrack,
+  useToggleTrackLike,
 } from "./useLibraryMutations";

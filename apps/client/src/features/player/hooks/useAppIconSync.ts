@@ -14,7 +14,7 @@ const FULL_BLEED: IconLayout = {
   canvas: 512,
   inset: 0,
   radius: 112,
-  logo: { x: 101, y: 121, width: 310, height: 270 },
+  logo: { x: 112, y: 144, width: 288, height: 224 },
   shadow: false,
 };
 
@@ -22,7 +22,7 @@ const MAC_DOCK: IconLayout = {
   canvas: 1024,
   inset: 100,
   radius: 185,
-  logo: { x: 252, y: 284, width: 520, height: 454 },
+  logo: { x: 280.25, y: 331.75, width: 463.5, height: 360.5 },
   shadow: true,
 };
 
@@ -85,13 +85,13 @@ export function useAppIconSync() {
     let active = true;
 
     const layout =
-      window.offyElectron?.platform === "darwin" ? MAC_DOCK : FULL_BLEED;
+      window.linerElectron?.platform === "darwin" ? MAC_DOCK : FULL_BLEED;
 
     void renderIconDataUrl(isLight, layout).then((dataUrl) => {
       if (!active || !dataUrl) return;
 
-      if (window.offyElectron?.setAppIcon) {
-        window.offyElectron.setAppIcon(dataUrl, {
+      if (window.linerElectron?.setAppIcon) {
+        window.linerElectron.setAppIcon(dataUrl, {
           isDefault: true,
         });
       }

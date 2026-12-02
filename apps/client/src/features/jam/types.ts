@@ -1,4 +1,7 @@
+import type { Track as CatalogTrack } from "@/shared/contracts";
 import type { Track } from "@/shared/types";
+
+export type JamTrack = Track | CatalogTrack;
 
 export interface JamParticipant {
   userId: string;
@@ -14,18 +17,18 @@ export interface JamRoomState {
   hostId: string;
   hostName: string;
   createdAt: number;
-  currentTrack: Track | null;
+  currentTrack: JamTrack | null;
   status: "playing" | "paused" | "idle";
   positionMs: number;
   updatedAt: number;
   allowGuestControl: boolean;
-  queue: Track[];
+  queue: JamTrack[];
   participants: JamParticipant[];
 }
 
 export interface JamSyncEvent {
   action: "PLAY" | "PAUSE" | "SEEK" | "TRACK_CHANGE" | "SKIP_NEXT" | "SKIP_PREV";
-  track?: Track;
+  track?: JamTrack;
   status: "playing" | "paused" | "idle";
   positionMs: number;
   updatedAt: number;

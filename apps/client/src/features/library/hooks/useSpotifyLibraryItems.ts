@@ -37,12 +37,17 @@ export function useSpotifyLibraryItems(): LibraryItemViewModel[] {
   );
 
   useEffect(
-    () => onSpotifyAuthChanged(() => setSignedIn(isSpotifySignedIn())),
+    () =>
+      onSpotifyAuthChanged(() => {
+        cachedPlaylists = null;
+        setSignedIn(isSpotifySignedIn());
+      }),
     [],
   );
 
   useEffect(() => {
     if (!signedIn || !syncLibrary) {
+      if (!signedIn) cachedPlaylists = null;
       setPlaylists([]);
       return;
     }

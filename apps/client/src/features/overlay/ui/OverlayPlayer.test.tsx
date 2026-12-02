@@ -24,7 +24,7 @@ describe("OverlayPlayer animation loop", () => {
   let initialState: Record<string, unknown>;
 
   async function mount() {
-    window.offyElectron = {
+    window.linerElectron = {
       platform: "win32",
       getOverlayInitialState: () => Promise.resolve(initialState),
       onOverlayState: (cb: (state: unknown) => void) => {
@@ -78,7 +78,7 @@ describe("OverlayPlayer animation loop", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
-    delete window.offyElectron;
+    delete window.linerElectron;
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -111,6 +111,27 @@ describe("OverlayPlayer animation loop", () => {
     expect(shown).toBeGreaterThan(10);
     expect(hiddenAgain).toBe(0);
     expect(pushState).not.toBeNull();
+  });
+
+  it("paints the liked heart in the accent it receives", async () => {
+    initialState = { ...playingState, isLiked: true, accent: "#FF4545" };
+    await mount();
+    const heart = () =>
+      container.querySelector<HTMLElement>('[aria-label="Unlike"]');
+    expect(heart()?.style.color).toBe("rgb(255, 69, 69)");
+    await act(async () =>
+      pushState?.({ ...playingState, isLiked: true, accent: "#8D76FF" }),
+    );
+    expect(heart()?.style.color).toBe("rgb(141, 118, 255)");
+  });
+
+  it("ticks when the window was revealed before the page listened for it", async () => {
+    // the visibility event went out before mount; only the initial state knows
+    initialState = { ...playingState, visible: true };
+    await mount();
+    rafCalls = 0;
+    await advance(1_000);
+    expect(rafCalls).toBeGreaterThan(10);
   });
 
   it("starts from the position extrapolated since the state was sampled", async () => {

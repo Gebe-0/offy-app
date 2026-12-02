@@ -1,7 +1,17 @@
 import { useCallback, useState } from "react";
 import { api } from "@/shared/api";
-import { notifyLibraryChanged, evictPlaylistFromCache } from "./usePlaylists";
-import { applyOptimisticLike, applyOptimisticUnlike } from "./useLikedTracks";
+import {
+  notifyLibraryChanged,
+  evictPlaylistFromCache,
+  rememberCreatedPlaylist,
+} from "./usePlaylists";
+import {
+  forgetSavedItem,
+  rememberSavedItem,
+  reloadSavedItems,
+  type SavedItemInput,
+} from "./useExternalItems";
+import { setTrackLiked, toggleTrackLike } from "./useLikedTracks";
 
 type Options = {
   onSuccess?: (...args: any[]) => void;
@@ -68,8 +78,11 @@ export function useReorderPlaylistTracks() {
 
 export function useCreatePlaylist() {
   return useMutation(
-    ({ title, description }: { title: string; description?: string }) =>
-      api.createPlaylist({ title, description }),
+    async ({ title, description }: { title: string; description?: string }) => {
+      const playlist = await api.createPlaylist({ title, description });
+      rememberCreatedPlaylist(playlist);
+      return playlist;
+    },
   );
 }
 
@@ -80,82 +93,73 @@ export function useDeletePlaylist() {
   });
 }
 
+export type SaveExternalItemInput = SavedItemInput;
+
 export function useSaveExternalItem() {
-  return useMutation(
-    ({
-      type,
-      id,
-      snapshot,
-    }: {
-      type: "album" | "artist" | "playlist";
-      id: string;
-      snapshot?: Record<string, unknown>;
-    }) =>
-      api.saveCollection(
-        `${type}s` as "albums" | "artists" | "playlists",
-        id,
-        snapshot,
-      ),
-  );
+  return useMutation(async (input: SaveExternalItemInput) => {
+    rememberSavedItem(input);
+    try {
+      return input.type === "artist"
+        ? await api.saveCollection("artists", input.id, input.snapshot)
+        : await api.saveCollection(`${input.type}s`, input.id, input.snapshot);
+    } catch (error) {
+      reloadSavedItems(input.type);
+      throw error;
+    }
+  });
+}
+
+type RemoveExternalItemInput = {
+  type: "album" | "artist" | "playlist";
+  id: string;
+  isOwned?: boolean;
+};
+
+async function removeExternalItem({
+  type,
+  id,
+  isOwned,
+}: RemoveExternalItemInput) {
+  if (type === "playlist") {
+    evictPlaylistFromCache(id);
+    if (isOwned === false) {
+      return api.removeCollection("playlists", id);
+    }
+    try {
+      const res = await api.deletePlaylist(id);
+      await api.removeCollection("playlists", id).catch(() => {});
+      return res;
+    } catch (err: unknown) {
+      if (isOwned === true) {
+        throw err;
+      }
+      return api.removeCollection("playlists", id);
+    }
+  }
+  return api.removeCollection(`${type}s` as "albums" | "artists", id);
 }
 
 export function useRemoveExternalItem() {
-  return useMutation(
-    async ({
-      type,
-      id,
-      isOwned,
-    }: {
-      type: "album" | "artist" | "playlist";
-      id: string;
-      isOwned?: boolean;
-    }) => {
-      if (type === "playlist") {
-        evictPlaylistFromCache(id);
-        if (isOwned === false) {
-          return api.removeCollection("playlists", id);
-        }
-        try {
-          const res = await api.deletePlaylist(id);
-          // purge any saved collection reference in case it was both created and saved
-          await api.removeCollection("playlists", id).catch(() => {});
-          return res;
-        } catch (err: unknown) {
-          if (isOwned === true) {
-            throw err;
-          }
-          // fall back to removing from saved collections if playlist was not owned
-          return api.removeCollection("playlists", id);
-        }
-      }
-      return api.removeCollection(`${type}s` as "albums" | "artists", id);
-    },
-  );
+  return useMutation(async (input: RemoveExternalItemInput) => {
+    forgetSavedItem(input.type, input.id);
+    try {
+      return await removeExternalItem(input);
+    } catch (error) {
+      reloadSavedItems(input.type);
+      throw error;
+    }
+  });
 }
 
 type TrackMutationInput = string | { trackId: string; [key: string]: unknown };
 const trackIdFrom = (input: TrackMutationInput) =>
   typeof input === "string" ? input : input.trackId;
 
-export function useLikeTrack() {
-  const [isPending, setIsPending] = useState(false);
-
-  const mutateAsync = useCallback(async (input: TrackMutationInput) => {
-    const trackId = trackIdFrom(input);
-    setIsPending(true);
-    const rollback = applyOptimisticLike(trackId);
-    try {
-      const result = await api.likeTrack(trackId);
-      notifyLibraryChanged();
-      return result;
-    } catch (err) {
-      rollback();
-      throw err;
-    } finally {
-      setIsPending(false);
-    }
-  }, []);
-
+function useTrackLikeMutation(liked: boolean) {
+  const mutateAsync = useCallback(
+    (input: TrackMutationInput) => setTrackLiked(trackIdFrom(input), liked),
+    [liked],
+  );
   const mutate = useCallback(
     (input: TrackMutationInput, options?: Options) => {
       void mutateAsync(input)
@@ -165,38 +169,33 @@ export function useLikeTrack() {
     },
     [mutateAsync],
   );
+  return { mutate, mutateAsync, isPending: false };
+}
 
-  return { mutate, mutateAsync, isPending };
+export function useLikeTrack() {
+  return useTrackLikeMutation(true);
 }
 
 export function useUnlikeTrack() {
-  const [isPending, setIsPending] = useState(false);
+  return useTrackLikeMutation(false);
+}
 
-  const mutateAsync = useCallback(async (input: TrackMutationInput) => {
-    const trackId = trackIdFrom(input);
-    setIsPending(true);
-    const rollback = applyOptimisticUnlike(trackId);
-    try {
-      const result = await api.unlikeTrack(trackId);
-      notifyLibraryChanged();
-      return result;
-    } catch (err) {
-      rollback();
-      throw err;
-    } finally {
-      setIsPending(false);
-    }
-  }, []);
-
-  const mutate = useCallback(
-    (input: TrackMutationInput, options?: Options) => {
-      void mutateAsync(input)
-        .then((value) => options?.onSuccess?.(value))
-        .catch((error) => options?.onError?.(error))
-        .finally(() => options?.onSettled?.());
+export function useToggleTrackLike() {
+  return useCallback(
+    (
+      trackId: string,
+      options?: {
+        onSuccess?: (liked: boolean) => void;
+        onError?: (error: unknown) => void;
+      },
+    ): boolean => {
+      const { liked, settled } = toggleTrackLike(trackId);
+      settled.then(
+        () => options?.onSuccess?.(liked),
+        (error) => options?.onError?.(error),
+      );
+      return liked;
     },
-    [mutateAsync],
+    [],
   );
-
-  return { mutate, mutateAsync, isPending };
 }

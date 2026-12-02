@@ -9,14 +9,12 @@ import {
 
 const playerState: {
   volume: number;
-  audioBoostEnabled: boolean;
   positionMs: number;
   durationMs: number;
   currentTrack: { id: string } | null;
   status: "idle" | "loading" | "playing" | "paused" | "error";
 } = {
   volume: 1,
-  audioBoostEnabled: false,
   positionMs: 10_000,
   durationMs: 60_000,
   currentTrack: null,
@@ -34,12 +32,12 @@ vi.mock("@/features/player", () => ({
     }),
   },
   usePlayerStore: { getState: () => playerState },
-  getMaxVolumeLevel: (boost: boolean) => (boost ? 2 : 1),
   toVolumeGain: (level: number) => level,
   toVolumeLevel: (gain: number) => gain,
 }));
 
 import { playerEngine } from "@/features/player";
+import { useShortcutsStore } from "@/features/shortcuts";
 
 function baseOptions(
   overrides: Partial<GlobalShortcutsOptions> = {},
@@ -312,6 +310,43 @@ describe("useGlobalShortcuts", () => {
     mounted = mount(baseOptions());
     press("ArrowRight", { repeat: true });
     expect(playerEngine.seek).toHaveBeenCalledTimes(1);
+  });
+
+  describe("volume hotkey settings", () => {
+    afterEach(() => {
+      useShortcutsStore.setState({ volumeStep: 0.05, volumeHoldRepeats: true });
+    });
+
+    it("changes volume once per press when holding is set to one step", () => {
+      useShortcutsStore.setState({ volumeHoldRepeats: false });
+      playerState.volume = 0.5;
+      mounted = mount(baseOptions());
+
+      press("ArrowUp");
+      press("ArrowUp", { repeat: true });
+      press("ArrowUp", { repeat: true });
+      expect(playerEngine.setVolume).toHaveBeenCalledTimes(1);
+
+      const held = press("ArrowUp", { repeat: true });
+      expect(held.defaultPrevented).toBe(true);
+    });
+
+    it("keeps changing volume while held by default", () => {
+      playerState.volume = 0.5;
+      mounted = mount(baseOptions());
+      press("ArrowDown");
+      press("ArrowDown", { repeat: true });
+      press("ArrowDown", { repeat: true });
+      expect(playerEngine.setVolume).toHaveBeenCalledTimes(3);
+    });
+
+    it("uses the chosen volume step", () => {
+      useShortcutsStore.setState({ volumeStep: 0.1 });
+      playerState.volume = 0.5;
+      mounted = mount(baseOptions());
+      press("ArrowUp");
+      expect(playerEngine.setVolume).toHaveBeenLastCalledWith(0.6);
+    });
   });
 
   describe("Escape priority", () => {

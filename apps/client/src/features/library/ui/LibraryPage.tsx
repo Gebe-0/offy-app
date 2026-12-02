@@ -20,15 +20,11 @@ import { useLikesCover } from "../hooks/useLikesCover";
 import { useTranslation } from "@/languages";
 import { useModalStore } from "../store/modalStore";
 import { useImportStore } from "../store/importStore";
-import { usePageBackdrop } from "@/shared/lib";
 import ImportingPlaylistCard from "./ImportingPlaylistCard";
-import OfflineMixCard from "./OfflineMixCard";
 import { LocalFilesCard } from "../local";
 import { CachedSongsCard, useCachedTracksStore } from "../cached";
-import { WifiOffLine } from "@mingcute/react";
-import { useOfflineModeStore } from "@/features/connectivity";
-import { goOnline } from "@/features/connectivity/engine/offlineController";
-import { useSavedTracks } from "../saved/hooks/useSavedTracks";
+import { pinnedFirst, useSidebarPrefsStore } from "../store/sidebarPrefsStore";
+import { SidebarVisibilityMenu } from "./SidebarVisibilityMenu";
 
 const PAGE_SIZE = 24;
 
@@ -148,17 +144,18 @@ function LikesPlaylistCard({
   );
 }
 
+// one rhythm for the page: 24px around it and between the controls and the items
+const PAGE_HEADER_CLASS = "px-[24px] pt-[24px]";
+
 function OnlineLibraryPage() {
   const navigate = useNavigate();
   const { t } = useTranslation();
-  const likesCover = useLikesCover();
-  usePageBackdrop(likesCover, { blur: 56, dim: 0.22 });
   const [activeTab, setActiveTab] = useState<LibraryTab>("all");
   const [stateByTab, setStateByTab] = useState<LibraryState>(initialState);
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [viewMode, setViewMode] = useState<LibraryViewMode>(() => {
     if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("offy_library_view_mode");
+      const saved = localStorage.getItem("liner_library_view_mode");
       if (saved === "grid" || saved === "list") {
         return saved;
       }
@@ -168,7 +165,7 @@ function OnlineLibraryPage() {
 
   const handleViewModeChange = useCallback((newMode: LibraryViewMode) => {
     setViewMode(newMode);
-    localStorage.setItem("offy_library_view_mode", newMode);
+    localStorage.setItem("liner_library_view_mode", newMode);
   }, []);
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -206,6 +203,15 @@ function OnlineLibraryPage() {
     (state) => state.visibleOnline,
   );
   const showCachedSongs = cachedVisibleOnline;
+  const pinnedIds = useSidebarPrefsStore((state) => state.pinnedPlaylistIds);
+  const sidebarShowsCached = useSidebarPrefsStore((state) => state.showCached);
+  const sidebarShowsLocal = useSidebarPrefsStore((state) => state.showLocal);
+  const setSidebarShowsCached = useSidebarPrefsStore(
+    (state) => state.setShowCached,
+  );
+  const setSidebarShowsLocal = useSidebarPrefsStore(
+    (state) => state.setShowLocal,
+  );
   const { data: likedCount, isLoading: likedCountLoading } =
     useLikedTrackCount();
   const openCreatePlaylist = useModalStore((state) => state.openCreatePlaylist);
@@ -221,6 +227,7 @@ function OnlineLibraryPage() {
       coverUrls: playlist.coverUrls,
       kind: "playlist" as const,
       isOwned: true,
+      isPublic: playlist.isPublic,
       href: `/library/playlist?id=${encodeURIComponent(playlist.id)}`,
       addedAt:
         playlist.updatedAt || playlist.createdAt || new Date().toISOString(),
@@ -268,23 +275,17 @@ function OnlineLibraryPage() {
     } else {
       return [];
     }
-    const seenIds = new Set<string>();
-    const deduplicatedSource = source.filter((item) => {
-      const key = `${item.kind}:${item.id}`;
-      if (seenIds.has(key)) return false;
-      seenIds.add(key);
-      return true;
-    });
     const filtered =
       debouncedQuery.length === 0
-        ? deduplicatedSource
-        : deduplicatedSource.filter((item) => {
+        ? source
+        : source.filter((item) => {
             const haystack = `${item.title} ${item.subtitle}`.toLowerCase();
             return haystack.includes(debouncedQuery);
           });
 
-    return sortByRecent(filtered);
+    return pinnedFirst(sortByRecent(filtered), pinnedIds, (item) => item.id);
   }, [
+    pinnedIds,
     activeTab,
     debouncedQuery,
     playlistItems,
@@ -406,14 +407,11 @@ function OnlineLibraryPage() {
         ref={scrollContainerRef}
         className="h-full w-full overflow-y-auto bg-transparent pb-(--page-inset-bottom)"
       >
-        <div className="relative z-20 bg-transparent">
-          <div className="px-[12px] pt-[36px] pb-[10px]">
-            <h1 className="text-[26px] font-bold text-text-primary tracking-tight m-0 leading-tight">
-              {t("library.title")}
-            </h1>
-          </div>
+        <header className={`relative z-20 ${PAGE_HEADER_CLASS}`}>
+          {/* no visible title: the tabs open the page; screen readers still get its name */}
+          <h1 className="sr-only">{t("library.title")}</h1>
 
-          <div className="flex flex-wrap items-center justify-between gap-[10px] px-[12px] pb-[10px]">
+          <div className="flex flex-wrap items-center justify-between gap-[12px]">
             <LibraryTabs activeTab={activeTab} onChange={setActiveTab} />
             <LibraryControls
               activeTab={activeTab}
@@ -432,11 +430,12 @@ function OnlineLibraryPage() {
               }
             />
           </div>
-        </div>
+        </header>
 
-        <div className="px-[12px] pt-[4px] pb-[20px]">
+        {/* the grid and the list end with their own 24px */}
+        <div className="px-[24px] pt-[24px]">
           {activeTab === "playlists" && playlistsError ? (
-            <div className="mb-[10px] text-caption text-accent-secondary">
+            <div className="mb-[16px] text-caption text-accent-secondary">
               {t("playlist.error_loading")}
             </div>
           ) : null}
@@ -473,16 +472,22 @@ function OnlineLibraryPage() {
                           />,
                           ...(showCachedSongs
                             ? [
-                                <CachedSongsCard
+                                <SidebarVisibilityMenu
                                   key="cached-songs-card"
-                                  viewMode={viewMode}
-                                />,
+                                  shown={sidebarShowsCached}
+                                  onChange={setSidebarShowsCached}
+                                >
+                                  <CachedSongsCard viewMode={viewMode} />
+                                </SidebarVisibilityMenu>,
                               ]
                             : []),
-                          <LocalFilesCard
+                          <SidebarVisibilityMenu
                             key="local-files-card"
-                            viewMode={viewMode}
-                          />,
+                            shown={sidebarShowsLocal}
+                            onChange={setSidebarShowsLocal}
+                          >
+                            <LocalFilesCard viewMode={viewMode} />
+                          </SidebarVisibilityMenu>,
                           ...(isImporting && importJob
                             ? [
                                 <ImportingPlaylistCard
@@ -505,74 +510,6 @@ function OnlineLibraryPage() {
   );
 }
 
-function OfflineLibraryPage() {
-  const navigate = useNavigate();
-  const { t } = useTranslation();
-  const likesCover = useLikesCover();
-  usePageBackdrop(likesCover, { blur: 56, dim: 0.22 });
-  const source = useOfflineModeStore((state) => state.source);
-  const checking = useOfflineModeStore((state) => state.checking);
-  const { tracks: savedLikes, isLoading: savedLoading } = useSavedTracks();
-
-  return (
-    <div className="relative h-full w-full overflow-hidden">
-      <div className="h-full w-full overflow-y-auto bg-transparent pb-(--page-inset-bottom)">
-        <div className="px-[12px] pt-[36px] pb-[10px]">
-          <h1
-            className="text-[26px] font-bold text-text-primary tracking-tight m-0 leading-tight"
-            style={{ fontFamily: "var(--font-inter), sans-serif" }}
-          >
-            {t("library.title")}
-          </h1>
-          <div
-            className="mt-[10px] flex flex-wrap items-center gap-[10px] text-body text-text-secondary"
-            style={{ fontFamily: "var(--font-inter), sans-serif" }}
-          >
-            <span className="flex items-center gap-[8px]">
-              <WifiOffLine size={15} className="text-text-tertiary" />
-              {t(
-                source === "manual"
-                  ? "offline.library_status_manual"
-                  : "offline.library_status_auto",
-              )}
-            </span>
-            <button
-              type="button"
-              disabled={checking}
-              onClick={() => void goOnline()}
-              className="h-[28px] rounded-[9px] border-0 bg-fill-hover px-[12px] text-[12.5px] font-[500] text-text-primary transition-colors hover:bg-black/[0.1] disabled:cursor-default disabled:opacity-60 dark:hover:bg-white/[0.15] cursor-pointer"
-            >
-              {checking
-                ? t("connectivity.retrying")
-                : t(
-                    source === "manual"
-                      ? "offline.go_online"
-                      : "offline.reconnect",
-                  )}
-            </button>
-          </div>
-        </div>
-
-        <div className="px-[12px] pt-[14px] pb-[20px]">
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-[24px] pb-[24px]">
-            <OfflineMixCard />
-            {savedLikes.length > 0 || savedLoading ? (
-              <LikesPlaylistCard
-                count={savedLikes.length}
-                isLoading={savedLoading}
-                onClick={() => navigate("/library/saved")}
-              />
-            ) : null}
-            <CachedSongsCard />
-            <LocalFilesCard />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function LibraryPage() {
-  const offline = useOfflineModeStore((state) => state.offline);
-  return offline ? <OfflineLibraryPage /> : <OnlineLibraryPage />;
+  return <OnlineLibraryPage />;
 }

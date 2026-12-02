@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Play,
@@ -9,6 +9,7 @@ import {
   VolumeCross,
   Widget5,
   MaximizeSquare,
+  UndoLeftRound,
 } from "@solar-icons/react";
 import {
   Search2Line,
@@ -21,7 +22,7 @@ import {
   ExternalLinkLine,
 } from "@mingcute/react";
 import { useTranslation } from "@/languages";
-import { Dialog, Button, Tooltip, useToast } from "@/shared/ui";
+import { ConfirmPill, useToast } from "@/shared/ui";
 import {
   useShortcutsStore,
   normalizeShortcutToEnglish,
@@ -31,11 +32,36 @@ import {
   type GlobalShortcutsSettings,
   type MainAppShortcutsSettings,
   type MiniplayerShortcutsSettings,
-  ResetIcon,
+  type GlobalShortcutState,
+  type VolumeStep,
+  VOLUME_STEP_OPTIONS,
+  formatAcceleratorForDisplay,
+  subscribeToGlobalShortcutStatus,
 } from "@/features/shortcuts";
 import { ShortcutRecorder } from "@/features/shortcuts/ui/ShortcutRecorder";
+import { SegmentedControl, SettingRow, SettingSection } from "../controls";
+import { useElementSize } from "@/shared/hooks/useElementSize";
+
+type VolumeStepOption = `${number}`;
+
+function toStepOption(step: VolumeStep): VolumeStepOption {
+  return String(Math.round(step * 100)) as VolumeStepOption;
+}
+
+function fromStepOption(option: VolumeStepOption): VolumeStep {
+  const step = Number(option) / 100;
+  return (
+    VOLUME_STEP_OPTIONS.find((candidate) => candidate === step) ??
+    VOLUME_STEP_OPTIONS[2]
+  );
+}
 
 type ScopeFilter = "mainApp" | "miniplayer" | "global";
+
+const LIST_RESIZE_TRANSITION = "height 260ms cubic-bezier(0.32, 0.72, 0, 1)";
+const TOOLBAR_GAP_PX = 12;
+const TOOLS_GAP_PX = 8;
+const SEARCH_MIN_WIDTH_PX = 170;
 
 const OPTIONAL_GLOBAL_ICONS: Record<
   OptionalGlobalAction,
@@ -63,7 +89,22 @@ export function ShortcutsTab({
   const [activeScope, setActiveScope] = useState<ScopeFilter>("mainApp");
   const [localSearchQuery, setLocalSearchQuery] = useState("");
   const [recordingId, setRecordingId] = useState<string | null>(null);
-  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const listSize = useElementSize<HTMLDivElement>();
+  const listHeight = listSize.size?.height;
+  const [listResizing, setListResizing] = useState(false);
+  const previousListHeight = useRef(listHeight);
+
+  useEffect(() => {
+    const previous = previousListHeight.current;
+    previousListHeight.current = listHeight;
+    if (
+      previous !== undefined &&
+      listHeight !== undefined &&
+      previous !== listHeight
+    ) {
+      setListResizing(true);
+    }
+  }, [listHeight]);
 
   useEffect(() => {
     if (!recordingId) return;
@@ -81,9 +122,6 @@ export function ShortcutsTab({
   const mainApp = useShortcutsStore((state) => state.mainApp);
   const miniplayer = useShortcutsStore((state) => state.miniplayer);
 
-  const setGlobalShortcut = useShortcutsStore(
-    (state) => state.setGlobalShortcut,
-  );
   const setMainAppShortcut = useShortcutsStore(
     (state) => state.setMainAppShortcut,
   );
@@ -92,15 +130,54 @@ export function ShortcutsTab({
   );
   const resetShortcut = useShortcutsStore((state) => state.resetShortcut);
   const resetAll = useShortcutsStore((state) => state.resetAll);
+  const restoreAll = useShortcutsStore((state) => state.restoreAll);
+  const commitGlobalShortcut = useShortcutsStore(
+    (state) => state.commitGlobalShortcut,
+  );
+  const globalStatus = useShortcutsStore((state) => state.globalStatus);
+  const rejectedGlobal = useShortcutsStore((state) => state.rejectedGlobal);
+  const clearRejectedGlobal = useShortcutsStore(
+    (state) => state.clearRejectedGlobal,
+  );
+  const volumeStep = useShortcutsStore((state) => state.volumeStep);
+  const setVolumeStep = useShortcutsStore((state) => state.setVolumeStep);
+  const volumeHoldRepeats = useShortcutsStore(
+    (state) => state.volumeHoldRepeats,
+  );
+  const setVolumeHoldRepeats = useShortcutsStore(
+    (state) => state.setVolumeHoldRepeats,
+  );
+
+  useEffect(() => subscribeToGlobalShortcutStatus(), []);
+
+  useEffect(() => {
+    if (!rejectedGlobal) return;
+    const keys = formatAcceleratorForDisplay(rejectedGlobal.shortcut);
+    const message =
+      rejectedGlobal.reason === "taken"
+        ? t("settings.shortcuts.taken_not_saved", { shortcut: keys }) ||
+          `${keys} is taken by the system or another app. Pick another one.`
+        : t("settings.shortcuts.invalid_not_saved", { shortcut: keys }) ||
+          `${keys} can't be used as a global shortcut. Pick another one.`;
+    toast(message, "error");
+    clearRejectedGlobal();
+  }, [rejectedGlobal, clearRejectedGlobal, t, toast]);
 
   const handleConfirmResetAll = useCallback(() => {
+    const { global, mainApp, miniplayer } = useShortcutsStore.getState();
+    const previous = { global, mainApp, miniplayer };
     resetAll();
-    setIsResetModalOpen(false);
     toast(
-      isRu ? "Все горячие клавиши сброшены" : "All shortcuts have been reset",
+      t("settings.shortcuts.reset_all_success"),
       "info",
+      {
+        action: {
+          label: t("common.undo") || "Undo",
+          onClick: () => restoreAll(previous),
+        },
+      },
     );
-  }, [resetAll, toast, isRu]);
+  }, [resetAll, restoreAll, toast, t]);
 
   // Labels for Global Actions
   const globalLabels: Record<
@@ -401,6 +478,7 @@ export function ShortcutsTab({
     onReset: () => void;
     validateCandidate: (candidate: string) => { conflictWith: string } | null;
     clearable?: boolean;
+    status?: GlobalShortcutState;
   }
 
   const allItems: ShortcutRowItem[] = useMemo(() => {
@@ -658,7 +736,8 @@ export function ShortcutsTab({
         icon: Widget5,
         value: global.toggleOverlay,
         defaultValue: DEFAULT_SHORTCUTS.global.toggleOverlay,
-        onChange: (val) => setGlobalShortcut("toggleOverlay", val),
+        status: globalStatus.toggleOverlay,
+        onChange: (val) => commitGlobalShortcut("toggleOverlay", val),
         onReset: () => resetShortcut("global", "toggleOverlay"),
         validateCandidate: validateGlobalCandidate("toggleOverlay"),
       },
@@ -670,7 +749,8 @@ export function ShortcutsTab({
         icon: HeartFill,
         value: global.quickLikeSong,
         defaultValue: DEFAULT_SHORTCUTS.global.quickLikeSong,
-        onChange: (val) => setGlobalShortcut("quickLikeSong", val),
+        status: globalStatus.quickLikeSong,
+        onChange: (val) => commitGlobalShortcut("quickLikeSong", val),
         onReset: () => resetShortcut("global", "quickLikeSong"),
         validateCandidate: validateGlobalCandidate("quickLikeSong"),
       },
@@ -683,7 +763,8 @@ export function ShortcutsTab({
         value: global[action],
         defaultValue: DEFAULT_SHORTCUTS.global[action],
         clearable: true,
-        onChange: (val) => setGlobalShortcut(action, val),
+        status: global[action] ? globalStatus[action] : undefined,
+        onChange: (val) => commitGlobalShortcut(action, val),
         onReset: () => resetShortcut("global", action),
         validateCandidate: validateGlobalCandidate(action),
       })),
@@ -695,7 +776,8 @@ export function ShortcutsTab({
     globalLabels,
     mainAppLabels,
     miniplayerLabels,
-    setGlobalShortcut,
+    globalStatus,
+    commitGlobalShortcut,
     setMainAppShortcut,
     setMiniplayerShortcut,
     resetShortcut,
@@ -742,14 +824,48 @@ export function ShortcutsTab({
     [t, allItems],
   );
 
+  const [resetSpins, setResetSpins] = useState(0);
+  const resetRestLabel =
+    t("settings.shortcuts.reset_all_button") || "Reset defaults";
+  const resetActionLabel =
+    t("settings.shortcuts.reset_all") || "Reset all shortcuts";
+
+  const toolbarSize = useElementSize<HTMLDivElement>();
+  const scopeTabsSize = useElementSize<HTMLDivElement>();
+  const resetLabelSize = useElementSize<HTMLSpanElement>();
+  const compactToolbar = useMemo(() => {
+    if (!toolbarSize.size || !scopeTabsSize.size || !resetLabelSize.size) {
+      return false;
+    }
+    const fullRowWidth =
+      scopeTabsSize.size.width +
+      TOOLBAR_GAP_PX +
+      SEARCH_MIN_WIDTH_PX +
+      TOOLS_GAP_PX +
+      resetLabelSize.size.width;
+    return fullRowWidth > toolbarSize.size.width;
+  }, [toolbarSize.size, scopeTabsSize.size, resetLabelSize.size]);
+
   return (
     <div className="flex flex-col">
       {/* ── Top Bar: Scope Tabs (Left) + Tiny Search Field (Right) ── */}
-      <div className="flex items-center justify-between gap-3 mt-[8px] mb-[6px] w-full min-w-0">
+      <div
+        ref={toolbarSize.attach}
+        className="relative flex flex-nowrap items-center justify-between gap-x-3 mt-[8px] mb-[6px] w-full min-w-0"
+      >
+        <span
+          ref={resetLabelSize.attach}
+          aria-hidden
+          className="invisible pointer-events-none absolute left-0 top-0 grid px-[12px] text-body font-[500] whitespace-nowrap"
+        >
+          <span className="col-start-1 row-start-1">{resetRestLabel}</span>
+          <span className="col-start-1 row-start-1">{resetActionLabel}</span>
+        </span>
         <div
+          ref={scopeTabsSize.attach}
           className="inline-flex h-[34px] items-center rounded-item bg-fill p-[3px] select-none shrink-0"
           role="tablist"
-          aria-label="Shortcut filter scopes"
+          aria-label={t("settings.shortcuts.filter_scopes")}
         >
           {tabs.map((tab) => {
             const isActive = !isSearching && tab.value === activeScope;
@@ -804,8 +920,12 @@ export function ShortcutsTab({
         </div>
 
         {/* Right Tools: Search Field + Small Reset Button */}
-        <div className="relative flex items-center justify-end flex-1 min-w-0 gap-2">
-          <div className="h-[34px] px-3 rounded-[10px] bg-fill flex items-center gap-2 transition-colors w-full max-w-[220px] min-w-[130px] border-none outline-none ring-0">
+        <div className="relative ml-auto flex min-w-0 flex-1 items-center justify-end gap-2">
+          <div
+            className={`h-[34px] min-w-0 flex-1 overflow-hidden px-3 rounded-[10px] bg-fill flex items-center gap-2 transition-colors border-none outline-none ring-0 ${
+              compactToolbar ? "max-w-[260px]" : "max-w-[220px]"
+            }`}
+          >
             <Search2Line size={15} className="text-text-tertiary shrink-0" />
             <input
               type="text"
@@ -821,7 +941,7 @@ export function ShortcutsTab({
               <button
                 type="button"
                 onClick={() => setLocalSearchQuery("")}
-                aria-label="Clear search"
+                aria-label={t("track_search.clear")}
                 className="text-text-tertiary hover:text-text-primary transition-colors border-0 bg-transparent p-0 cursor-pointer flex items-center justify-center shrink-0"
               >
                 <CloseLine size={14} />
@@ -829,149 +949,203 @@ export function ShortcutsTab({
             )}
           </div>
 
-          <Tooltip
-            content={t("settings.shortcuts.reset_all") || "Reset all shortcuts"}
-            side="bottom"
-            sideOffset={6}
-          >
+          {compactToolbar ? (
             <button
               type="button"
-              onClick={() => setIsResetModalOpen(true)}
-              aria-label={
-                t("settings.shortcuts.reset_all") || "Reset all shortcuts"
-              }
-              className="h-[34px] w-[34px] rounded-[10px] bg-fill hover:bg-fill-hover flex items-center justify-center text-text-secondary hover:text-text-primary transition-colors cursor-pointer shrink-0 border-0 p-0 active:scale-[0.95]"
+              onClick={() => {
+                setResetSpins((spins) => spins + 1);
+                handleConfirmResetAll();
+              }}
+              aria-label={resetActionLabel}
+              title={resetActionLabel}
+              className="grid size-[34px] shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-fill p-0 text-text-secondary transition-colors duration-150 hover:bg-fill-hover hover:text-text-primary active:scale-95"
             >
-              <ResetIcon
-                size={14.5}
-                className="-top-[1px]"
-                style={{ top: "-1px" }}
-              />
+              <motion.span
+                className="grid place-items-center"
+                initial={false}
+                animate={{ rotate: resetSpins * -360 }}
+                transition={{ duration: 0.45, ease: [0.32, 0.72, 0, 1] }}
+              >
+                <UndoLeftRound size={17} weight="Linear" />
+              </motion.span>
             </button>
-          </Tooltip>
+          ) : (
+            <ConfirmPill
+              className="h-[34px]"
+              label={resetRestLabel}
+              actionLabel={resetActionLabel}
+              confirmLabel={t("common.confirm") || "Confirm"}
+              onConfirm={handleConfirmResetAll}
+            />
+          )}
         </div>
       </div>
 
       {/* ── Action Rows List with Slide-Up Animation ── */}
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={isSearching ? `search:${effectiveQuery}` : activeScope}
-          initial={{ opacity: 0, y: 7 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -4 }}
-          transition={{ duration: 0.12, ease: "easeOut" }}
-          className="flex flex-wrap gap-[8px] pt-[10px]"
-        >
-          {filteredItems.length === 0 ? (
-            <div className="w-full py-8 text-center text-text-tertiary text-body">
-              {t("search.no_results") || "No matching shortcuts found"}
-            </div>
-          ) : (
-            filteredItems.map((item) => {
-              const Icon = item.icon;
-              const isRowRecording = recordingId === item.id;
-              return (
-                <div
-                  key={item.id}
-                  data-shortcut-row={item.id}
-                  onClick={() => {
-                    setRecordingId((prev) =>
-                      prev === item.id ? null : item.id,
-                    );
-                  }}
-                  className="inline-flex min-h-[50px] items-center gap-[14px] rounded-[14px] bg-fill py-[8px] pl-[12px] pr-[8px] transition-colors group select-none cursor-pointer hover:bg-fill-hover"
-                >
-                  {/* Left: Icon + Title + Scope Badge */}
-                  <div className="flex items-center gap-[10px] min-w-0 pointer-events-none">
-                    <span className="text-text-primary shrink-0 flex items-center justify-center w-[22px] h-[22px]">
-                      <Icon size={20} weight="Bold" />
-                    </span>
-                    <div className="flex flex-col gap-[2px] min-w-0">
-                      <span className="text-label font-[500] leading-tight text-text-primary truncate">
-                        {item.title}
-                      </span>
-                      <span
-                        className={`text-[11px] font-[500] leading-none ${scopeTagStyles[item.scope]}`}
-                      >
-                        {scopeTagLabels[item.scope]}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Right: Shortcut Recorder */}
-                  <ShortcutRecorder
-                    value={item.value}
-                    defaultValue={item.defaultValue}
-                    onChange={(val) => {
-                      item.onChange(val);
-                      setRecordingId(null);
-                    }}
-                    onReset={item.onReset}
-                    isGlobal={item.scope === "global"}
-                    clearable={item.clearable}
-                    validateCandidate={item.validateCandidate}
-                    isRecording={isRowRecording}
-                    onRecordingChange={(rec) =>
-                      setRecordingId(rec ? item.id : null)
-                    }
-                  />
-                </div>
-              );
-            })
-          )}
-        </motion.div>
-      </AnimatePresence>
-
-      {/* ── Global Reset Confirmation Modal ── */}
-      <Dialog
-        open={isResetModalOpen}
-        onOpenChange={setIsResetModalOpen}
-        maxWidth={310}
-        zIndex={250}
-        className="p-[16px]"
+      <div
+        onTransitionEnd={(e) => {
+          if (e.target === e.currentTarget && e.propertyName === "height") {
+            setListResizing(false);
+          }
+        }}
+        style={{
+          height: listHeight,
+          transition: LIST_RESIZE_TRANSITION,
+          overflow: listResizing ? "hidden" : "visible",
+        }}
       >
-        <div className="flex flex-col">
-          {/* Header */}
-          <div className="flex flex-col gap-[3px]">
-            <h3
-              className="text-title font-[600] text-text-primary m-0 leading-tight"
-              style={{
-                letterSpacing: "-0.01em",
-              }}
+        <div ref={listSize.attach} className="relative">
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.div
+              key={isSearching ? `search:${effectiveQuery}` : activeScope}
+              initial={{ opacity: 0, y: 7 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.12, ease: "easeOut" }}
+              className="flex flex-wrap gap-[8px] pt-[10px]"
             >
-              {isRu
-                ? "Все горячие клавиши будут сброшены"
-                : "All shortkeys will be reset"}
-            </h3>
-            <p className="text-caption text-text-tertiary m-0 mt-[4px] leading-snug">
-              {isRu
-                ? "Все комбинации клавиш вернутся к значениям по умолчанию. Это действие нельзя отменить."
-                : "All customized shortcut keys will be restored to their factory defaults. This action cannot be undone."}
-            </p>
-          </div>
+              {filteredItems.length === 0 ? (
+                <div className="w-full py-8 text-center text-text-tertiary text-body">
+                  {t("search.no_results") || "No matching shortcuts found"}
+                </div>
+              ) : (
+                filteredItems.map((item) => {
+                  const Icon = item.icon;
+                  const isRowRecording = recordingId === item.id;
+                  return (
+                    <div
+                      key={item.id}
+                      data-shortcut-row={item.id}
+                      onClick={() => {
+                        setRecordingId((prev) =>
+                          prev === item.id ? null : item.id,
+                        );
+                      }}
+                      className="inline-flex min-h-[50px] items-center gap-[14px] rounded-[14px] bg-fill py-[8px] pl-[12px] pr-[8px] transition-colors group select-none cursor-pointer hover:bg-fill-hover"
+                    >
+                      {/* Left: Icon + Title + Scope Badge */}
+                      <div className="flex items-center gap-[10px] min-w-0 pointer-events-none">
+                        <span className="text-text-primary shrink-0 flex items-center justify-center w-[22px] h-[22px]">
+                          <Icon size={20} weight="Bold" />
+                        </span>
+                        <div className="flex flex-col gap-[2px] min-w-0">
+                          <span className="text-label font-[500] leading-tight text-text-primary truncate">
+                            {item.title}
+                          </span>
+                          {item.status === "taken" ||
+                          item.status === "invalid" ? (
+                            <span
+                              data-shortcut-status={item.status}
+                              className="text-[11px] font-[500] leading-none text-rose-500 dark:text-rose-400"
+                            >
+                              {item.status === "taken"
+                                ? t("settings.shortcuts.taken_by_other_app") ||
+                                  "Taken by the system or another app"
+                                : t("settings.shortcuts.invalid_global") ||
+                                  "Can't be used as a global shortcut"}
+                            </span>
+                          ) : (
+                            <span
+                              className={`text-[11px] font-[500] leading-none ${scopeTagStyles[item.scope]}`}
+                            >
+                              {scopeTagLabels[item.scope]}
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-          {/* Actions: Cancel + Continue */}
-          <div className="flex items-center gap-[8px] mt-[16px]">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setIsResetModalOpen(false)}
-              className="flex-1 !h-[34px] text-body !rounded-item"
-            >
-              {t("common.cancel") || (isRu ? "Отмена" : "Cancel")}
-            </Button>
-
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={handleConfirmResetAll}
-              className="flex-1 !h-[34px] text-body !rounded-item !bg-accent-secondary !text-bg-primary hover:!opacity-90"
-            >
-              {isRu ? "Продолжить" : "Continue"}
-            </Button>
-          </div>
+                      {/* Right: Shortcut Recorder */}
+                      <ShortcutRecorder
+                        value={item.value}
+                        defaultValue={item.defaultValue}
+                        onChange={(val) => {
+                          item.onChange(val);
+                          setRecordingId(null);
+                        }}
+                        onReset={item.onReset}
+                        isGlobal={item.scope === "global"}
+                        clearable={item.clearable}
+                        validateCandidate={item.validateCandidate}
+                        isRecording={isRowRecording}
+                        onRecordingChange={(rec) =>
+                          setRecordingId(rec ? item.id : null)
+                        }
+                      />
+                    </div>
+                  );
+                })
+              )}
+            </motion.div>
+          </AnimatePresence>
         </div>
-      </Dialog>
+      </div>
+
+      {isSearching ? null : (
+        <div className="mt-[18px]">
+          <SettingSection
+            label={t("settings.shortcuts.volume_section") || "Volume hotkeys"}
+          >
+            <SettingRow
+              title={
+                t("settings.shortcuts.volume_hold.title") ||
+                "When the key is held"
+              }
+              description={
+                t("settings.shortcuts.volume_hold.description") ||
+                "Keep changing the volume while a volume key is held, or change it once per press."
+              }
+              titleKey="settings.shortcuts.volume_hold.title"
+              descKey="settings.shortcuts.volume_hold.description"
+              control={
+                <SegmentedControl
+                  ariaLabel={
+                    t("settings.shortcuts.volume_hold.title") ||
+                    "When the key is held"
+                  }
+                  value={volumeHoldRepeats ? "hold" : "press"}
+                  onChange={(next) => setVolumeHoldRepeats(next === "hold")}
+                  options={[
+                    {
+                      value: "hold",
+                      label:
+                        t("settings.shortcuts.volume_hold.hold") ||
+                        "Keep changing",
+                    },
+                    {
+                      value: "press",
+                      label:
+                        t("settings.shortcuts.volume_hold.press") ||
+                        "Once per press",
+                    },
+                  ]}
+                />
+              }
+            />
+            <SettingRow
+              title={t("settings.shortcuts.volume_step.title") || "Volume step"}
+              description={
+                t("settings.shortcuts.volume_step.description") ||
+                "How much one press of a volume key changes the volume."
+              }
+              titleKey="settings.shortcuts.volume_step.title"
+              descKey="settings.shortcuts.volume_step.description"
+              control={
+                <SegmentedControl
+                  ariaLabel={
+                    t("settings.shortcuts.volume_step.title") || "Volume step"
+                  }
+                  value={toStepOption(volumeStep)}
+                  onChange={(next) => setVolumeStep(fromStepOption(next))}
+                  options={VOLUME_STEP_OPTIONS.map((step) => ({
+                    value: toStepOption(step),
+                    label: `${Math.round(step * 100)}%`,
+                  }))}
+                />
+              }
+            />
+          </SettingSection>
+        </div>
+      )}
     </div>
   );
 }

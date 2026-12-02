@@ -5,15 +5,19 @@ import {
   getAuthSession,
   setAuthSession,
   refreshAuthSession,
+  runSignOutTasks,
+  type AuthTokens,
   type AuthUser,
-  type PublicUser,
-  type UpdateProfileInput,
 } from "@/shared/api";
+import { useJamStore } from "@/features/jam/store/jamStore";
 import { playerEngine } from "@/features/player";
 import { queryCache } from "@/shared/cache/queryCache";
-import { clearScreenCache } from "@/shared/cache/screenCache";
+import {
+  clearPersistedScreenCache,
+  clearScreenCache,
+} from "@/shared/cache/screenCache";
 import { useSearchHistoryStore } from "@/features/search/store/searchHistoryStore";
-import { useJamStore } from "@/features/jam/store/jamStore";
+import { prefersSignOutWithLiner, signOutYoutube } from "@/shared/youtube";
 
 export type AuthStatus = "initializing" | "authenticated" | "anonymous";
 export type AuthState = {
@@ -27,8 +31,13 @@ export type AuthState = {
     username: string,
     displayName: string,
   ) => Promise<void>;
-  updateProfile: (patch: UpdateProfileInput) => Promise<PublicUser>;
+  /** merges fields the api just answered into the signed-in user (and the stored session) */
+  patchUser: (patch: Partial<AuthUser>) => void;
+  /** reads `GET /v1/me` again, e.g. after the avatar changed */
+  refreshUser: () => Promise<AuthUser>;
   logout: () => Promise<void>;
+  setUser: (user: AuthUser) => void;
+  acceptTokens: (tokens: AuthTokens) => void;
 };
 
 export const useAuthStore = create<AuthState>((set) => ({
@@ -104,45 +113,62 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
   login: async (email, password) => {
-    await clearPlayback();
+    const result = await api.login(email, password);
     queryCache.clear();
     clearScreenCache();
-    useSearchHistoryStore.getState().clearHistory();
-    const result = await api.login(email, password);
+    clearPersistedScreenCache();
     set({ status: "authenticated", user: result.user });
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("library:changed"));
     }
   },
   register: async (email, password, username, displayName) => {
-    await clearPlayback();
+    const result = await api.register(email, password, username, displayName);
     queryCache.clear();
     clearScreenCache();
-    useSearchHistoryStore.getState().clearHistory();
-    const result = await api.register(email, password, username, displayName);
+    clearPersistedScreenCache();
     set({ status: "authenticated", user: result.user });
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("library:changed"));
     }
   },
-  updateProfile: async (patch) => {
-    const updated = await api.updateProfile(patch);
+  patchUser: (patch) => {
     const current = getAuthSession();
     if (current) {
-      setAuthSession({ ...current, user: { ...current.user, ...updated } });
+      setAuthSession({ ...current, user: { ...current.user, ...patch } });
     }
     set((prev) => ({
-      user: prev.user ? { ...prev.user, ...updated } : updated,
+      user: prev.user ? { ...prev.user, ...patch } : prev.user,
     }));
-    return updated;
+  },
+  refreshUser: async () => {
+    const user = await api.getMe();
+    const current = getAuthSession();
+    if (current) setAuthSession({ ...current, user });
+    set({ user });
+    return user;
+  },
+  acceptTokens: (tokens) => {
+    setAuthSession(tokens);
+    queryCache.clear();
+    clearScreenCache();
+    clearPersistedScreenCache();
+    set({ status: "authenticated", user: tokens.user });
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("library:changed"));
+    }
+  },
+  setUser: (user) => {
+    const current = getAuthSession();
+    if (current) setAuthSession({ ...current, user });
+    set({ user });
   },
   logout: async () => {
     void useJamStore.getState().leaveJam();
     await clearPlayback();
-    useSearchHistoryStore.getState().clearHistory();
     try {
-      window.offyElectron?.closeOverlay?.();
-      window.offyElectron?.sendOverlayAction?.({ type: "closeOverlay" });
+      window.linerElectron?.closeOverlay?.();
+      window.linerElectron?.sendOverlayAction?.({ type: "closeOverlay" });
     } catch {}
     if (
       typeof window !== "undefined" &&
@@ -151,8 +177,12 @@ export const useAuthStore = create<AuthState>((set) => ({
       window.location.hash = "#/";
     }
     await clearAuthSession();
+    if (prefersSignOutWithLiner()) void signOutYoutube().catch(() => {});
     queryCache.clear();
     clearScreenCache();
+    clearPersistedScreenCache();
+    useSearchHistoryStore.getState().clearHistory();
+    await runSignOutTasks(SIGN_OUT_TASKS_TIMEOUT_MS);
     set({ status: "anonymous", user: null });
     if (typeof window !== "undefined") {
       window.dispatchEvent(new Event("library:changed"));
@@ -161,6 +191,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 }));
 
 const PLAYBACK_CLEAR_TIMEOUT_MS = 3_000;
+const SIGN_OUT_TASKS_TIMEOUT_MS = 10_000;
 
 async function clearPlayback(): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -184,10 +215,9 @@ export function getAuthErrorCode(error: unknown): string {
   if (error instanceof HumanCheckCancelledError) return "human_check_cancelled";
   if (!(error instanceof ApiError)) return "server_unavailable";
   if (error.status === 0) return "server_unavailable";
+  if (error.code === "UPDATE_REQUIRED") return "update_required";
   // 5xx and cloudflare 52x: the server is down, not the user's input or connection
   if (error.status >= 500) return "server_error";
-  if (error.code === "UPDATE_REQUIRED" || error.status === 426)
-    return "update_required";
   if (error.code === "INVALID_CREDENTIALS") return "invalid_credentials";
   if (error.code === "EMAIL_ALREADY_USED") return "email_already_used";
   if (error.code === "USERNAME_TAKEN") return "username_taken";

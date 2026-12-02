@@ -14,7 +14,7 @@ export interface TvSolveResult {
 }
 
 function electronApi() {
-  const api = typeof window === "undefined" ? undefined : window.offyElectron;
+  const api = typeof window === "undefined" ? undefined : window.linerElectron;
   if (!api?.youtubeTvSession || !api.youtubeSolveN)
     throw new InnertubeError("YouTube TV playback needs the desktop app.", 501);
   return api;

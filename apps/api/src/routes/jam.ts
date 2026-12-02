@@ -122,8 +122,7 @@ function closeRoom(code: string, room: JamRoom, reason: string) {
   rooms.delete(code);
 }
 
-// Limpeza automática de salas inativas ou abandonadas
-setInterval(() => {
+function cleanupInactiveRooms() {
   const now = Date.now();
   for (const [code, room] of rooms.entries()) {
     const noSubscribersTimeout =
@@ -133,7 +132,7 @@ setInterval(() => {
       closeRoom(code, room, "timeout");
     }
   }
-}, 60 * 1000);
+}
 
 function sanitizeRoom(room: JamRoom) {
   return {
@@ -203,6 +202,12 @@ async function getUserInfo(userId: string) {
 }
 
 export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
+  const cleanupTimer = setInterval(cleanupInactiveRooms, 60 * 1000);
+  cleanupTimer.unref?.();
+  app.addHook("onClose", async () => {
+    clearInterval(cleanupTimer);
+  });
+
   // Criar sala de Jam
   app.post("/v1/jam/create", async (request, reply) => {
     try {
@@ -233,6 +238,21 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
       };
 
       const safeCurrentTrack = validateTrackPayload(body.currentTrack);
+      const rawPos = Number(body.positionMs ?? 0);
+      const safePositionMs =
+        Number.isFinite(rawPos) && rawPos >= 0 ? Math.floor(rawPos) : 0;
+      const safeStatus: "playing" | "paused" | "idle" =
+        body.status === "playing" ||
+        body.status === "paused" ||
+        body.status === "idle"
+          ? body.status
+          : safeCurrentTrack
+            ? "playing"
+            : "idle";
+      const safeAllowGuestControl =
+        typeof body.allowGuestControl === "boolean"
+          ? body.allowGuestControl
+          : true;
 
       const room: JamRoom = {
         code,
@@ -240,10 +260,10 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
         hostName: user.displayName,
         createdAt: Date.now(),
         currentTrack: safeCurrentTrack,
-        status: body.status ?? (safeCurrentTrack ? "playing" : "idle"),
-        positionMs: Math.max(0, Number(body.positionMs ?? 0)),
+        status: safeStatus,
+        positionMs: safePositionMs,
         updatedAt: Date.now(),
-        allowGuestControl: body.allowGuestControl ?? true,
+        allowGuestControl: safeAllowGuestControl,
         queue: [],
         participants: new Map([
           [
@@ -279,7 +299,7 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
       const params = request.params as { code?: string };
       const code = (params.code ?? "").toUpperCase().trim();
 
-      const room = rooms.get(code);
+      let room = rooms.get(code);
       if (!room) {
         throw new ApiError(404, "Sessão Jam não encontrada.", "JAM_NOT_FOUND");
       }
@@ -288,6 +308,14 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const user = await getUserInfo(userId);
+      const latestRoom = rooms.get(code);
+      if (!latestRoom || latestRoom !== room) {
+        throw new ApiError(404, "Sessão Jam não encontrada.", "JAM_NOT_FOUND");
+      }
+      room = latestRoom;
+      if (!room.participants.has(userId) && room.participants.size >= MAX_PARTICIPANTS) {
+        throw new ApiError(403, "Sessão Jam lotada.", "JAM_ROOM_FULL");
+      }
       const isHost = room.hostId === userId;
 
       // Remove de outras salas onde o usuário estava participando

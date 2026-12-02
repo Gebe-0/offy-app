@@ -56,15 +56,15 @@ export interface QueueState {
 
 export interface SessionState {
   volume: number;
+  audioBoostEnabled: boolean;
   repeat: RepeatMode;
   shuffle: boolean;
   audioQuality: AudioQuality;
   miniPlayerStyle: MiniPlayerStyle;
   accentVariant: AccentVariant;
+  audioOutputDeviceId: string;
   pauseOnDeviceChange: boolean;
-  audioBoostEnabled: boolean;
   autoplaySimilar: boolean;
-  crossfadeDuration: number;
   trackDoubleClickBehavior: TrackDoubleClickBehavior;
   defaultPlaybackContext: DefaultPlaybackContext;
   fullscreen: boolean;
@@ -112,6 +112,7 @@ export interface PlayerStore extends PlayerState {
   setPlaybackMode: (mode: "hls" | "mp3" | null) => void;
   setRepeat: (mode: RepeatMode) => void;
   setShuffle: (shuffle: boolean) => void;
+  setAudioBoostEnabled: (value: boolean) => void;
   setVolume: (volume: number) => void;
   setCurrentTrack: (track: Track | null, index: number) => void;
   setQueue: (queue: Track[]) => void;
@@ -120,10 +121,9 @@ export interface PlayerStore extends PlayerState {
   setAudioQuality: (quality: AudioQuality) => void;
   setMiniPlayerStyle: (style: MiniPlayerStyle) => void;
   setAccentVariant: (variant: AccentVariant) => void;
+  setAudioOutputDeviceId: (deviceId: string) => void;
   setPauseOnDeviceChange: (value: boolean) => void;
-  setAudioBoostEnabled: (value: boolean) => void;
   setAutoplaySimilar: (value: boolean) => void;
-  setCrossfadeDuration: (durationSeconds: number) => void;
   setTrackDoubleClickBehavior: (value: TrackDoubleClickBehavior) => void;
   setDefaultPlaybackContext: (value: DefaultPlaybackContext) => void;
   setFullscreen: (value: boolean) => void;
@@ -141,8 +141,8 @@ export interface PlayerStore extends PlayerState {
   resetPlayback: () => void;
 }
 
-const PLAYER_SESSION_STORAGE_KEY = "offy_player_session_v2";
-const PLAYER_RESUME_STORAGE_KEY = "offy_player_resume_v1";
+const PLAYER_SESSION_STORAGE_KEY = "liner_player_session_v2";
+const PLAYER_RESUME_STORAGE_KEY = "liner_player_resume_v1";
 const RESUME_SAVE_INTERVAL_MS = 10_000;
 
 interface ResumePosition {
@@ -189,15 +189,15 @@ export const usePlayerStore = create<PlayerStore>()(
 
       // SessionSlice
       volume: 1,
+      audioBoostEnabled: false,
       repeat: "off",
       shuffle: false,
       audioQuality: "high",
       miniPlayerStyle: "default",
       accentVariant: "default",
+      audioOutputDeviceId: "default",
       pauseOnDeviceChange: true,
-      audioBoostEnabled: false,
       autoplaySimilar: true,
-      crossfadeDuration: 0,
       trackDoubleClickBehavior: "play",
       defaultPlaybackContext: "resume",
       fullscreen: false,
@@ -221,7 +221,12 @@ export const usePlayerStore = create<PlayerStore>()(
       setPlaybackMode: (playbackMode) => set({ playbackMode }),
       setRepeat: (repeat) => set({ repeat }),
       setShuffle: (shuffle) => set({ shuffle }),
-      setVolume: (volume) => set({ volume }),
+      setAudioBoostEnabled: (audioBoostEnabled) =>
+        set((state) => ({ audioBoostEnabled, volume: Math.min(audioBoostEnabled ? 2 : 1, state.volume) })),
+      setVolume: (volume) =>
+        set((state) => ({
+          volume: Number.isFinite(volume) ? Math.min(state.audioBoostEnabled ? 2 : 1, Math.max(0, volume)) : 0,
+        })),
       setCurrentTrack: (currentTrack, currentIndex) => {
         const prev = get().currentTrack;
         const isDifferent = prev?.id !== currentTrack?.id;
@@ -240,22 +245,12 @@ export const usePlayerStore = create<PlayerStore>()(
         set({ miniPlayerStyle }),
       setAccentVariant: (accentVariant: AccentVariant) =>
         set({ accentVariant }),
+      setAudioOutputDeviceId: (audioOutputDeviceId: string) =>
+        set({ audioOutputDeviceId: audioOutputDeviceId || "default" }),
       setPauseOnDeviceChange: (pauseOnDeviceChange: boolean) =>
         set({ pauseOnDeviceChange }),
-      setAudioBoostEnabled: (audioBoostEnabled: boolean) => {
-        const currentVolume = get().volume;
-        if (!audioBoostEnabled && currentVolume > 1) {
-          set({ audioBoostEnabled, volume: 1 });
-          return;
-        }
-        set({ audioBoostEnabled });
-      },
       setAutoplaySimilar: (autoplaySimilar: boolean) =>
         set({ autoplaySimilar }),
-      setCrossfadeDuration: (crossfadeDuration: number) =>
-        set({
-          crossfadeDuration: Math.max(0, Math.min(12, Math.round(crossfadeDuration))),
-        }),
       setTrackDoubleClickBehavior: (
         trackDoubleClickBehavior: TrackDoubleClickBehavior,
       ) => set({ trackDoubleClickBehavior }),
@@ -324,6 +319,10 @@ export const usePlayerStore = create<PlayerStore>()(
           ...current,
           ...((persisted ?? {}) as Partial<PlayerStore>),
         };
+        merged.audioBoostEnabled = merged.audioBoostEnabled === true;
+        merged.volume = Number.isFinite(merged.volume)
+          ? Math.min(merged.audioBoostEnabled ? 2 : 1, Math.max(0, merged.volume))
+          : current.volume;
         const resume = readResumePosition();
         if (resume && merged.currentTrack?.id === resume.trackId) {
           merged.positionMs = resume.positionMs;
@@ -386,14 +385,6 @@ export const usePlayerStore = create<PlayerStore>()(
           if (typeof state.isEqEnabled !== "boolean") {
             state.isEqEnabled = false;
           }
-          if (typeof state.audioBoostEnabled !== "boolean") {
-            state.audioBoostEnabled = false;
-          }
-          if (!state.audioBoostEnabled && state.volume > 1) {
-            state.volume = 1;
-          } else if (state.volume > 2) {
-            state.volume = 2;
-          }
           state.eqGains = normalizeEqGains(state.eqGains);
           state.eqCustomPresets = normalizeEqCustomPresets(
             state.eqCustomPresets,
@@ -415,13 +406,13 @@ export const usePlayerStore = create<PlayerStore>()(
         repeat: state.repeat,
         shuffle: state.shuffle,
         volume: state.volume,
+        audioBoostEnabled: state.audioBoostEnabled,
         audioQuality: state.audioQuality,
         miniPlayerStyle: state.miniPlayerStyle,
         accentVariant: state.accentVariant,
+        audioOutputDeviceId: state.audioOutputDeviceId,
         pauseOnDeviceChange: state.pauseOnDeviceChange,
-        audioBoostEnabled: state.audioBoostEnabled,
         autoplaySimilar: state.autoplaySimilar,
-        crossfadeDuration: state.crossfadeDuration,
         trackDoubleClickBehavior: state.trackDoubleClickBehavior,
         defaultPlaybackContext: state.defaultPlaybackContext,
         playbackRate: state.playbackRate,

@@ -1,4 +1,4 @@
-import { ipcMain } from "electron";
+import { handleTrusted } from "../ipc-guard.js";
 import type { PoTokenService } from "./potoken.js";
 
 const IDENTIFIER = /^[\w=-]{1,128}$/;
@@ -27,15 +27,16 @@ function readSolveRequest(payload: unknown): {
 }
 
 export function registerYoutubeWorkerIpc(service: PoTokenService): void {
-  ipcMain.handle("potoken:mint", (_event, identifier: unknown) => {
+  handleTrusted("potoken:mint", (_event, identifier: unknown) => {
     if (typeof identifier !== "string" || !IDENTIFIER.test(identifier))
       throw new Error("invalid identifier");
     return service.mint(identifier);
   });
-  ipcMain.handle("youtube:tv-session", () =>
-    service.request("tv-session", {}, TV_SESSION_TIMEOUT_MS),
+  handleTrusted("youtube:tv-session", () =>
+    service.getTvSession(TV_SESSION_TIMEOUT_MS),
   );
-  ipcMain.handle("youtube:solve-n", (_event, payload: unknown) =>
-    service.request("solve-n", readSolveRequest(payload), SOLVE_TIMEOUT_MS),
-  );
+  handleTrusted("youtube:solve-n", (_event, payload: unknown) => {
+    const { playerId, values } = readSolveRequest(payload);
+    return service.solveN(playerId, values, SOLVE_TIMEOUT_MS);
+  });
 }

@@ -27,7 +27,7 @@ export interface UseListReorderReturn<T> {
 
 declare global {
   interface Window {
-    __offyWasDragging?: boolean;
+    __linerWasDragging?: boolean;
   }
 }
 
@@ -182,7 +182,7 @@ export function useListReorder<T>({
           draggedItemRef.current = item;
 
           if (typeof window !== "undefined") {
-            window.__offyWasDragging = true;
+            window.__linerWasDragging = true;
           }
 
           setIsDragging(true);
@@ -240,7 +240,7 @@ export function useListReorder<T>({
           setTimeout(() => {
             window.removeEventListener("click", suppressClick, true);
             if (typeof window !== "undefined") {
-              window.__offyWasDragging = false;
+              window.__linerWasDragging = false;
             }
           }, 400);
         }

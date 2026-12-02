@@ -3,6 +3,7 @@ import type {
   LyricsSyncLevel,
 } from "@/shared/contracts/lyrics";
 import type { LyricsProviderOption } from "./lyricsStore";
+import { parseRawLyrics } from "../engine/lyricsParser";
 
 export interface CachedLyricsItem {
   trackId: string;
@@ -12,8 +13,8 @@ export interface CachedLyricsItem {
   timestamp: number;
 }
 
-const STORAGE_INDEX_KEY = "offy_lyrics_v2_index";
-const STORAGE_PREFIX = "offy_lyrics_v2_item_";
+const STORAGE_INDEX_KEY = "liner_lyrics_v2_index";
+const STORAGE_PREFIX = "liner_lyrics_v2_item_";
 const MAX_ENTRIES = 250;
 
 const SYNC_RANK: Record<LyricsSyncLevel, number> = {
@@ -28,15 +29,50 @@ export function isWordLevelSync(syncLevel: LyricsSyncLevel): boolean {
   return syncLevel === "word_level" || syncLevel === "syllable_level";
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// asking again is cheap: the server answers 304 while the text is the one we hold (ETag). A text with
+// timings by line or none can still be upgraded to words, so it is asked again every few hours; a text
+// timed by words or syllables is already the best there is and only changes when someone replaces it
+// by hand, so it is asked again after a week.
+const WORD_LEVEL_TTL_MS = 7 * DAY_MS;
+const UPGRADABLE_TTL_MS = 6 * 60 * 60 * 1000;
+
+/** How long a stored text of this sync level is used before the server is asked again. */
+export function lyricsTtlMs(syncLevel: LyricsSyncLevel): number {
+  return isWordLevelSync(syncLevel) ? WORD_LEVEL_TTL_MS : UPGRADABLE_TTL_MS;
+}
+
 export function isLyricsCandidate(value: unknown): value is LyricsCandidate {
   const lyrics = (value as { lyrics?: { content?: unknown } } | null)?.lyrics;
   return typeof lyrics?.content === "string" && lyrics.content.length > 0;
 }
 
+const LRC_ID_TAG = /^\[[a-z#]+:[^\]]*\]$/i;
+const usableLyricsByCandidate = new WeakMap<LyricsCandidate, boolean>();
+
+function parsesIntoReadableLines(content: string, format?: string): boolean {
+  const { braccatoLyrics } = parseRawLyrics(content, format);
+  return braccatoLyrics.some((line) => {
+    const text = (line.words ?? "").trim();
+    return text.length > 0 && !LRC_ID_TAG.test(text);
+  });
+}
+
+export function hasUsableLyrics(candidate?: LyricsCandidate | null): boolean {
+  const content = candidate?.lyrics?.content;
+  if (typeof content !== "string" || !content.trim()) return false;
+  const known = usableLyricsByCandidate.get(candidate!);
+  if (known !== undefined) return known;
+  const usable = parsesIntoReadableLines(content, candidate!.lyrics.format);
+  usableLyricsByCandidate.set(candidate!, usable);
+  return usable;
+}
+
 export function shouldCacheLyricsCandidate(
   candidate?: LyricsCandidate | null,
 ): boolean {
-  return Boolean(candidate?.lyrics?.content);
+  return hasUsableLyrics(candidate);
 }
 
 export function isProvisionalLyricsCandidate(
@@ -117,17 +153,17 @@ class LyricsCache {
       if (typeof localStorage === "undefined") return;
 
       // purge legacy v1 cache keys on startup
-      const legacyIndexRaw = localStorage.getItem("offy_lyrics_lru_index");
+      const legacyIndexRaw = localStorage.getItem("liner_lyrics_lru_index");
       if (legacyIndexRaw) {
         try {
           const legacyIndex: string[] = JSON.parse(legacyIndexRaw);
           if (Array.isArray(legacyIndex)) {
             for (const id of legacyIndex) {
-              localStorage.removeItem("offy_lyrics_item_" + id);
+              localStorage.removeItem("liner_lyrics_item_" + id);
             }
           }
         } catch {}
-        localStorage.removeItem("offy_lyrics_lru_index");
+        localStorage.removeItem("liner_lyrics_lru_index");
       }
 
       const raw = localStorage.getItem(STORAGE_INDEX_KEY);

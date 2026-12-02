@@ -1,4 +1,5 @@
-import { BrowserWindow, ipcMain, screen, globalShortcut, app } from "electron";
+import { BrowserWindow, screen, globalShortcut, app } from "electron";
+import { confineToApp, handleTrusted, onTrusted } from "./ipc-guard.js";
 import path from "node:path";
 import fs from "node:fs";
 import {
@@ -6,21 +7,33 @@ import {
   type CompositorBridge,
 } from "./compositor/index.js";
 import {
+  MEDIA_SHORTCUT_ACTIONS,
   MediaShortcuts,
+  REPEATABLE_MEDIA_ACTIONS,
+  createHeldKeyFilter,
   mediaActionFromCompositor,
   sanitizeMediaBindings,
   type MediaShortcutAction,
   type MediaShortcutBindings,
+  type ShortcutRegistrationState,
 } from "./mediaShortcuts.js";
 
 export type OverlayPosition = "top-left" | "top-center" | "top-right";
 
-const OVERLAY_TITLE = "OFFY Overlay";
+const OVERLAY_TITLE = "Liner Overlay";
 const OVERLAY_MARGIN = 20;
 const TOGGLE_ACTION = "toggle-overlay";
 const LIKE_ACTION = "like-track";
 const COMPOSITOR_SETTLE_MS = 300;
 const SEEK_STEP_MS = 5_000;
+const SHORTCUT_STATUS_CHANNEL = "shortcuts:status";
+
+export type GlobalShortcutStatus = Partial<
+  Record<
+    MediaShortcutAction | "toggleOverlay" | "quickLikeSong",
+    ShortcutRegistrationState
+  >
+>;
 
 const MEDIA_OVERLAY_ACTIONS: Record<
   Exclude<MediaShortcutAction, "showMainWindow">,
@@ -42,6 +55,7 @@ export interface OverlaySettings {
   shortcut: string;
   likeShortcut?: string;
   mediaShortcuts?: MediaShortcutBindings;
+  volumeHoldRepeats?: boolean;
   autoShowOnMinimize: boolean;
   alwaysOnTop: boolean;
 }
@@ -124,6 +138,11 @@ const WARM_DELAY_MS = 600;
 const REVEAL_FALLBACK_MS = 2_500;
 const LEGACY_READY_FALLBACK_MS = 1_500;
 const TRANSITION_READY_WAIT_MS = 1_200;
+// the overlay window: the 48px card with 4px around it, and the lyrics tray below when shown
+const OVERLAY_HEIGHT = 56;
+const LYRICS_TRAY_HEIGHT = 30;
+// how often a pointer drag of the overlay follows the cursor (~120 fps)
+const POINTER_DRAG_INTERVAL_MS = 8;
 const CRASH_WINDOW_MS = 60_000;
 const MAX_CRASHES_PER_WINDOW = 3;
 const PRIME_PAINT_WAIT_MS = 600;
@@ -161,6 +180,12 @@ export class OverlayManager {
   private readonly mediaShortcuts = new MediaShortcuts(
     () => this.compositor,
     (action) => this.handleMediaShortcut(action),
+    (action, state) => this.setShortcutStatus(action, state),
+  );
+  private shortcutStatus: GlobalShortcutStatus = {};
+  private volumeHoldRepeats = true;
+  private readonly heldKeys = createHeldKeyFilter((action) =>
+    this.dispatchMediaShortcut(action as MediaShortcutAction),
   );
   private autoShowOnMinimize = true;
   private alwaysOnTop = true;
@@ -170,6 +195,8 @@ export class OverlayManager {
   private disposed = false;
 
   private moveAnimationTimer: NodeJS.Timeout | null = null;
+  private pointerDragTimer: NodeJS.Timeout | null = null;
+  private lyricsTrayOpen = false;
   private currentAnimatedX: number | null = null;
   private closeTimeout: NodeJS.Timeout | null = null;
   private compositor: CompositorBridge | null = null;
@@ -180,6 +207,7 @@ export class OverlayManager {
   private readyWaiters: Array<() => void> = [];
   private warmTimer: NodeJS.Timeout | null = null;
   private idleTimer: NodeJS.Timeout | null = null;
+  private mainPresenceAt = Date.now();
   private readyFallbackTimer: NodeJS.Timeout | null = null;
   private revealFallbackTimer: NodeJS.Timeout | null = null;
   private crashTimes: number[] = [];
@@ -215,6 +243,15 @@ export class OverlayManager {
 
   private handleMediaShortcut(action: MediaShortcutAction) {
     if (!this.isAuthenticated) return;
+    if (!this.volumeHoldRepeats && REPEATABLE_MEDIA_ACTIONS.includes(action)) {
+      this.heldKeys(action, Date.now());
+      return;
+    }
+    this.dispatchMediaShortcut(action);
+  }
+
+  private dispatchMediaShortcut(action: MediaShortcutAction) {
+    if (!this.isAuthenticated) return;
     if (action === "showMainWindow") {
       this.focusMainWindow();
       return;
@@ -224,6 +261,24 @@ export class OverlayManager {
       "overlay:action",
       MEDIA_OVERLAY_ACTIONS[action],
     );
+  }
+
+  public getShortcutStatus(): GlobalShortcutStatus {
+    return { ...this.shortcutStatus };
+  }
+
+  private setShortcutStatus(
+    key: keyof GlobalShortcutStatus,
+    state: ShortcutRegistrationState | null,
+  ) {
+    if ((this.shortcutStatus[key] ?? null) === state) return;
+    const next = { ...this.shortcutStatus };
+    if (state) next[key] = state;
+    else delete next[key];
+    this.shortcutStatus = next;
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      this.mainWindow.webContents.send(SHORTCUT_STATUS_CHANNEL, next);
+    }
   }
 
   private focusMainWindow() {
@@ -237,7 +292,7 @@ export class OverlayManager {
       win.show();
       win.focus();
     };
-    if (this.focusMainHandler)
+    if (this.focusMainHandler && win.isMinimized())
       this.focusMainHandler(restore);
     else restore();
   }
@@ -319,6 +374,9 @@ export class OverlayManager {
         this.mediaShortcuts.setBindings(
           sanitizeMediaBindings(data.mediaShortcuts, normalizeShortcut),
         );
+        if (typeof data.volumeHoldRepeats === "boolean") {
+          this.volumeHoldRepeats = data.volumeHoldRepeats;
+        }
         if (typeof data.autoShowOnMinimize === "boolean") {
           this.autoShowOnMinimize = data.autoShowOnMinimize;
         }
@@ -341,6 +399,7 @@ export class OverlayManager {
         shortcut: this.shortcut,
         likeShortcut: this.likeShortcut,
         mediaShortcuts: this.mediaShortcuts.getBindings(),
+        volumeHoldRepeats: this.volumeHoldRepeats,
         autoShowOnMinimize: this.autoShowOnMinimize,
         alwaysOnTop: this.alwaysOnTop,
       };
@@ -380,6 +439,11 @@ export class OverlayManager {
         this.destroy();
       });
 
+      this.mainWindow.on("focus", () => this.noteMainPresence());
+      this.mainWindow.on("blur", () => {
+        this.mainPresenceAt = Date.now();
+      });
+
       this.mainWindow.webContents.on("did-finish-load", () =>
         this.syncBundle(),
       );
@@ -409,6 +473,7 @@ export class OverlayManager {
 
   /** permanent teardown for app quit; unlike destroy() nothing can revive the overlay afterwards */
   public dispose() {
+    this.stopPointerDrag();
     this.disposed = true;
     this.destroy();
     void this.compositor?.dispose();
@@ -447,14 +512,18 @@ export class OverlayManager {
 
     this.unregisterShortcut();
 
-    if (this.shortcutsPaused || !this.enabled || !this.shortcut) return;
+    if (this.shortcutsPaused) return;
+    if (!this.enabled || !this.shortcut) {
+      this.setShortcutStatus("toggleOverlay", null);
+      return;
+    }
 
     const shortcut = this.shortcut;
     if (this.compositor) {
       void this.compositor.bindShortcut(TOGGLE_ACTION, shortcut).then((ok) => {
-        if (!ok && !this.disposed && this.shortcut === shortcut) {
-          this.registerGlobalToggle();
-        }
+        if (this.disposed || this.shortcut !== shortcut) return;
+        if (ok) this.setShortcutStatus("toggleOverlay", "ok");
+        else this.registerGlobalToggle();
       });
     } else {
       this.registerGlobalToggle();
@@ -478,8 +547,10 @@ export class OverlayManager {
           this.shortcut,
         );
       }
+      this.setShortcutStatus("toggleOverlay", ok ? "ok" : "taken");
     } catch (e) {
       console.error("[overlay] Error registering global shortcut:", e);
+      this.setShortcutStatus("toggleOverlay", "invalid");
     }
   }
 
@@ -508,16 +579,20 @@ export class OverlayManager {
 
     this.unregisterLikeShortcut();
 
-    if (this.shortcutsPaused || !this.likeShortcut) return;
+    if (this.shortcutsPaused) return;
+    if (!this.likeShortcut) {
+      this.setShortcutStatus("quickLikeSong", null);
+      return;
+    }
 
     if (this.compositor) {
       const likeShortcut = this.likeShortcut;
       void this.compositor
         .bindShortcut(LIKE_ACTION, likeShortcut)
         .then((ok) => {
-          if (!ok && !this.disposed && this.likeShortcut === likeShortcut) {
-            this.registerGlobalLike();
-          }
+          if (this.disposed || this.likeShortcut !== likeShortcut) return;
+          if (ok) this.setShortcutStatus("quickLikeSong", "ok");
+          else this.registerGlobalLike();
         });
       return;
     }
@@ -539,8 +614,10 @@ export class OverlayManager {
           this.likeShortcut,
         );
       }
+      this.setShortcutStatus("quickLikeSong", ok ? "ok" : "taken");
     } catch (e) {
       console.error("[overlay] Error registering global like shortcut:", e);
+      this.setShortcutStatus("quickLikeSong", "invalid");
     }
   }
 
@@ -560,7 +637,25 @@ export class OverlayManager {
   }
 
   private getTargetHeight(): number {
-    return 56;
+    return OVERLAY_HEIGHT + (this.lyricsTrayOpen ? LYRICS_TRAY_HEIGHT : 0);
+  }
+
+  /**
+   * The page shows its lyrics tray under the card: the window grows down to hold it (the card
+   * stays where it is) before the tray slides out, and shrinks back once it has slid in.
+   */
+  private setLyricsTray(open: boolean) {
+    if (this.lyricsTrayOpen === open) return;
+    this.lyricsTrayOpen = open;
+    const win = this.overlayWindow;
+    if (!win || win.isDestroyed()) return;
+    if (this.compositor) {
+      if (win.isVisible()) void this.placeWithCompositor();
+      return;
+    }
+    const bounds = win.getBounds();
+    const height = this.getTargetHeight();
+    if (bounds.height !== height) win.setBounds({ ...bounds, height });
   }
 
   private getWindowBounds(width = 320, height?: number) {
@@ -604,6 +699,49 @@ export class OverlayManager {
     if (this.moveAnimationTimer) {
       clearInterval(this.moveAnimationTimer);
       this.moveAnimationTimer = null;
+    }
+  }
+
+  /**
+   * Moves the window with the cursor until the page says the button is up. On Windows the page
+   * drags the overlay this way instead of an app-region: a drag region is window frame to the
+   * system, so the wheel and hover over it never reach the page (no scrubbing on scroll).
+   */
+  private startPointerDrag() {
+    const win = this.overlayWindow;
+    if (!win || win.isDestroyed() || this.compositor) return;
+    this.stopPointerDrag();
+    this.stopMoveAnimation();
+    this.currentAnimatedX = null;
+    const start = win.getBounds();
+    const cursor = screen.getCursorScreenPoint();
+    const offsetX = cursor.x - start.x;
+    const offsetY = cursor.y - start.y;
+    this.pointerDragTimer = setInterval(() => {
+      if (win.isDestroyed() || !win.isVisible()) {
+        this.stopPointerDrag();
+        return;
+      }
+      const point = screen.getCursorScreenPoint();
+      const x = point.x - offsetX;
+      const y = point.y - offsetY;
+      const current = win.getBounds();
+      if (current.x === x && current.y === y) return;
+      // the size each time: setPosition across monitors of other scales can resize it (the
+      // height is the target one, the lyrics tray may open or close during a drag)
+      win.setBounds({
+        x,
+        y,
+        width: start.width,
+        height: this.getTargetHeight(),
+      });
+    }, POINTER_DRAG_INTERVAL_MS);
+  }
+
+  private stopPointerDrag() {
+    if (this.pointerDragTimer) {
+      clearInterval(this.pointerDragTimer);
+      this.pointerDragTimer = null;
     }
   }
 
@@ -679,7 +817,8 @@ export class OverlayManager {
       !this.disposed &&
       this.isAuthenticated &&
       this.enabled &&
-      this.autoShowOnMinimize
+      this.autoShowOnMinimize &&
+      !this.hasNothingToShow()
     );
   }
 
@@ -687,6 +826,7 @@ export class OverlayManager {
     beforeShow: (win: BrowserWindow) => void,
   ): Promise<BrowserWindow | null> {
     if (this.disposed || !this.isAuthenticated || !this.enabled) return null;
+    if (this.hasNothingToShow()) return null;
     this.cancelIdleDestroy();
     if (this.closeTimeout) {
       clearTimeout(this.closeTimeout);
@@ -713,6 +853,27 @@ export class OverlayManager {
 
   public enablePrewarm() {
     this.scheduleWarm();
+  }
+
+  public noteMainPresence() {
+    this.mainPresenceAt = Date.now();
+    if (this.overlayWindow && !this.overlayWindow.isDestroyed()) {
+      if (!this.idleTimer && !this.isOnScreen()) this.scheduleIdleDestroy();
+      return;
+    }
+    if (this.warmTimer) {
+      clearTimeout(this.warmTimer);
+      this.warmTimer = null;
+    }
+    this.scheduleWarm(0);
+  }
+
+  private isMainFocused(): boolean {
+    return Boolean(
+      this.mainWindow &&
+      !this.mainWindow.isDestroyed() &&
+      this.mainWindow.isFocused(),
+    );
   }
 
   public setIndexPathResolver(resolve: () => string) {
@@ -800,8 +961,16 @@ export class OverlayManager {
     this.restoreInterceptor = interceptor;
   }
 
+  private hasNothingToShow(): boolean {
+    return this.latestState !== null && !this.latestState?.track;
+  }
+
   public showOverlay() {
     if (this.disposed || !this.isAuthenticated || !this.enabled) return;
+    if (this.hasNothingToShow()) {
+      this.pendingShow = false;
+      return;
+    }
     this.cancelIdleDestroy();
 
     if (this.closeTimeout) {
@@ -867,7 +1036,7 @@ export class OverlayManager {
       : null;
   }
 
-  private scheduleWarm() {
+  private scheduleWarm(delayMs = WARM_DELAY_MS) {
     if (
       this.disposed ||
       this.compositor ||
@@ -881,8 +1050,8 @@ export class OverlayManager {
     this.warmTimer = setTimeout(() => {
       this.warmTimer = null;
       if (!this.autoShowOnMinimize) return;
-      this.ensureWindow();
-    }, WARM_DELAY_MS);
+      if (this.ensureWindow()) this.scheduleIdleDestroy();
+    }, delayMs);
   }
 
   private isOnScreen(): boolean {
@@ -900,31 +1069,36 @@ export class OverlayManager {
     }
   }
 
-  private scheduleIdleDestroy() {
+  private scheduleIdleDestroy(delayMs = IDLE_DESTROY_MS) {
     this.cancelIdleDestroy();
-    if (
-      this.autoShowOnMinimize ||
-      !this.overlayWindow ||
-      this.overlayWindow.isDestroyed()
-    )
-      return;
+    if (!this.overlayWindow || this.overlayWindow.isDestroyed()) return;
+    if (this.autoShowOnMinimize && this.compositor) return;
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
       const win = this.overlayWindow;
-      if (
-        !win ||
-        win.isDestroyed() ||
-        this.autoShowOnMinimize ||
-        this.wantVisible ||
-        this.pendingShow
-      )
+      if (!win || win.isDestroyed() || this.wantVisible || this.pendingShow)
         return;
+      if (this.priming) {
+        this.scheduleIdleDestroy();
+        return;
+      }
+      if (this.autoShowOnMinimize) {
+        if (this.isMainFocused()) {
+          this.scheduleIdleDestroy();
+          return;
+        }
+        const remaining = IDLE_DESTROY_MS - (Date.now() - this.mainPresenceAt);
+        if (remaining > 0) {
+          this.scheduleIdleDestroy(remaining);
+          return;
+        }
+      }
       this.overlayWindow = null;
       this.resetContentReady();
       try {
         win.destroy();
       } catch {}
-    }, IDLE_DESTROY_MS);
+    }, delayMs);
   }
 
   private markContentReady() {
@@ -1019,11 +1193,13 @@ export class OverlayManager {
       this.closeOverlay();
       return false;
     }
+    if (this.hasNothingToShow()) return false;
     this.showOverlay();
     return true;
   }
 
   public closeOverlay() {
+    this.stopPointerDrag();
     this.wasAutoOpened = false;
     this.pendingShow = false;
     this.wantVisible = false;
@@ -1117,6 +1293,8 @@ export class OverlayManager {
 
   private createOverlayWindow() {
     if (this.disposed || !this.isAuthenticated || !this.enabled) return;
+    // a fresh page starts without its lyrics tray and asks for it again
+    this.lyricsTrayOpen = false;
     const bounds = this.getWindowBounds();
 
     this.overlayWindow = new BrowserWindow({
@@ -1138,28 +1316,14 @@ export class OverlayManager {
         nodeIntegration: false,
         contextIsolation: true,
         sandbox: false,
-        devTools: !app.isPackaged,
+        devTools: true,
         backgroundThrottling: false,
       },
     });
 
     const win = this.overlayWindow;
-    if (process.platform === "win32" && typeof win.hookWindowMessage === "function") {
-      win.hookWindowMessage(0x00A3, () => {
-        this.focusMainWindow();
-      });
-    }
+    confineToApp(win.webContents);
     this.resetContentReady();
-    win.webContents.setWindowOpenHandler?.(() => ({ action: "deny" }));
-    win.webContents.on("will-navigate", (event, url) => {
-      if (
-        !url.startsWith("file://") &&
-        !url.startsWith("http://localhost:") &&
-        !url.startsWith("http://127.0.0.1:")
-      ) {
-        event.preventDefault();
-      }
-    });
     win.webContents.on("render-process-gone", (_event, details) =>
       this.handleRendererGone(win, details.reason),
     );
@@ -1202,14 +1366,11 @@ export class OverlayManager {
   }
 
   private registerIpcHandlers() {
-    ipcMain.on(
-      "overlay:set-authenticated",
-      (_event, authenticated: boolean) => {
-        this.setAuthenticated(authenticated);
-      },
-    );
+    onTrusted("overlay:set-authenticated", (_event, authenticated: boolean) => {
+      this.setAuthenticated(authenticated);
+    });
 
-    ipcMain.on("overlay:ready", (event) => {
+    onTrusted("overlay:ready", (event) => {
       if (
         this.overlayWindow &&
         !this.overlayWindow.isDestroyed() &&
@@ -1219,16 +1380,37 @@ export class OverlayManager {
       }
     });
 
-    ipcMain.on("overlay:update-state", (_event, state: any) => {
+    onTrusted("overlay:update-state", (_event, state: any) => {
       if (!this.isAuthenticated) return;
       this.latestState = state;
+      if (this.hasNothingToShow()) {
+        if (this.pendingShow || this.isOnScreen()) this.closeOverlay();
+        return;
+      }
 
       if (this.isOnScreen()) {
         this.overlayWindow!.webContents.send("overlay:state", state);
       }
     });
 
-    ipcMain.on("overlay:send-action", (_event, action: any) => {
+    onTrusted("overlay:send-action", (event, action: any) => {
+      if (
+        action.type === "dragStart" ||
+        action.type === "dragEnd" ||
+        action.type === "lyricsTray"
+      ) {
+        // only the overlay page moves or resizes the overlay window
+        if (
+          !this.overlayWindow ||
+          this.overlayWindow.isDestroyed() ||
+          event.sender !== this.overlayWindow.webContents
+        )
+          return;
+        if (action.type === "dragStart") this.startPointerDrag();
+        else if (action.type === "dragEnd") this.stopPointerDrag();
+        else this.setLyricsTray(Boolean(action.payload?.open));
+        return;
+      }
       if (action.type === "closeOverlay") {
         this.closeOverlay();
         return;
@@ -1242,17 +1424,20 @@ export class OverlayManager {
       }
     });
 
-    ipcMain.handle("overlay:get-initial-state", () => {
-      if (!this.isAuthenticated) return null;
-      return this.latestState;
+    // with whether the window is on screen: a reveal that did not wait for the page (a slow
+    // first load under the minimize transition) sends overlay:visibility before the page
+    // listens, and without this the page would think it is hidden and never tick
+    handleTrusted("overlay:get-initial-state", () => {
+      if (!this.isAuthenticated || !this.latestState) return null;
+      return { ...this.latestState, visible: this.isOnScreen() };
     });
 
-    ipcMain.handle("overlay:toggle", () => {
+    handleTrusted("overlay:toggle", () => {
       if (!this.isAuthenticated) return false;
       return this.toggleOverlay();
     });
 
-    ipcMain.handle("overlay:is-open", () => {
+    handleTrusted("overlay:is-open", () => {
       return Boolean(
         this.overlayWindow &&
         !this.overlayWindow.isDestroyed() &&
@@ -1260,15 +1445,17 @@ export class OverlayManager {
       );
     });
 
-    ipcMain.on("overlay:close", () => {
+    onTrusted("overlay:close", () => {
       this.closeOverlay();
     });
 
-    ipcMain.on("overlay:pause-shortcuts", (_event, paused: boolean) => {
+    onTrusted("overlay:pause-shortcuts", (_event, paused: boolean) => {
       this.pauseShortcuts(Boolean(paused));
     });
 
-    ipcMain.on(
+    handleTrusted("shortcuts:get-status", () => this.getShortcutStatus());
+
+    onTrusted(
       "overlay:update-settings",
       (_event, settings: Partial<OverlaySettings>) => {
         if (!settings || typeof settings !== "object") return;
@@ -1305,6 +1492,7 @@ export class OverlayManager {
         if (typeof settings.shortcut === "string" && settings.shortcut.trim()) {
           const nextShortcut = settings.shortcut.trim();
           if (nextShortcut !== this.shortcut) {
+            this.setShortcutStatus("toggleOverlay", null);
             this.shortcut = nextShortcut;
             if (this.enabled) {
               this.registerShortcut();
@@ -1318,6 +1506,7 @@ export class OverlayManager {
         ) {
           const nextLikeShortcut = settings.likeShortcut.trim();
           if (nextLikeShortcut !== this.likeShortcut) {
+            this.setShortcutStatus("quickLikeSong", null);
             this.likeShortcut = nextLikeShortcut;
             this.registerLikeShortcut();
           }
@@ -1332,16 +1521,26 @@ export class OverlayManager {
             normalizeShortcut,
           );
           if (!this.mediaShortcuts.matches(nextMedia)) {
+            const current = this.mediaShortcuts.getBindings();
+            for (const action of MEDIA_SHORTCUT_ACTIONS) {
+              if ((current[action] ?? "") !== (nextMedia[action] ?? "")) {
+                this.setShortcutStatus(action, null);
+              }
+            }
             this.mediaShortcuts.setBindings(nextMedia);
             this.registerMediaShortcuts();
           }
         }
 
+        if (typeof settings.volumeHoldRepeats === "boolean") {
+          this.volumeHoldRepeats = settings.volumeHoldRepeats;
+        }
+
         if (typeof settings.autoShowOnMinimize === "boolean") {
           this.autoShowOnMinimize = settings.autoShowOnMinimize;
           if (this.autoShowOnMinimize) {
-            this.cancelIdleDestroy();
             this.scheduleWarm();
+            if (!this.isOnScreen()) this.scheduleIdleDestroy();
           } else if (!this.isOnScreen()) {
             this.scheduleIdleDestroy();
           }

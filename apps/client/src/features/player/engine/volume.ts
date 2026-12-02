@@ -1,3 +1,5 @@
+import { stepVolumeLevel } from "@/features/shortcuts/utils/volumeStep";
+
 const VOLUME_CURVE = 2;
 
 export const MAX_VOLUME_LEVEL = 1;
@@ -34,4 +36,8 @@ export function toVolumeGain(
     return Math.pow(clamped, VOLUME_CURVE);
   }
   return clamped;
+}
+
+export function stepVolumeGain(gain: number, direction: 1 | -1, step: number, max = 1): number {
+  return toVolumeGain(stepVolumeLevel(toVolumeLevel(gain, max), direction, step, max), max);
 }

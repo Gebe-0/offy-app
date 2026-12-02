@@ -17,7 +17,7 @@ import {
 } from "../auth.js";
 import { ApiError, requireUserId, sendError } from "../http.js";
 import { checkRateLimit } from "../rateLimit.js";
-import { EMAIL_PATTERN, USERNAME_PATTERN, publicUser } from "../users.js";
+import { EMAIL_PATTERN, USERNAME_PATTERN, accountUser } from "../users.js";
 
 interface AuthBody {
   email?: unknown;
@@ -52,7 +52,7 @@ async function issueTokens(row: any, db: any = sql): Promise<AuthTokens> {
     accessToken: signAccessToken(String(row.id)),
     refreshToken: refresh,
     accessTokenExpiresAt: accessTokenExpiry(),
-    user: publicUser(row),
+    user: accountUser(row),
   };
 }
 
@@ -102,15 +102,51 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
 
       const rows = await sql`select * from users where lower(email) = ${email} limit 1`;
       const row = rows[0];
-      const targetHash = row?.password_hash ?? (await getDummyPasswordHash());
+      const targetHash = (row?.has_password === false ? null : row?.password_hash) ?? (await getDummyPasswordHash());
       const passwordOk = await verifyPassword(password, targetHash);
-      if (!row || !passwordOk) {
+      if (!row || row.has_password === false || !passwordOk) {
         throw new ApiError(401, "INVALID_CREDENTIALS", "INVALID_CREDENTIALS");
+      }
+      if (row.has_password == null) {
+        // A successful password login establishes the credential for legacy accounts.
+        await sql`update users set has_password = true
+          where id = ${row.id} and has_password is null and password_hash = ${row.password_hash}`;
+        row.has_password = true;
       }
       return reply.send(await issueTokens(row));
     } catch (error) {
       return sendError(reply, error);
     }
+  });
+
+  app.get("/v1/auth/username-available", async (request, reply) => {
+    try {
+      const q = request.query as Record<string, unknown>;
+      const username = typeof q.username === "string" ? q.username.trim().toLowerCase() : "";
+      if (!USERNAME_PATTERN.test(username)) {
+        return reply.send({ username, valid: false, available: false });
+      }
+      const rows = await sql`select 1 from users where lower(username) = ${username} limit 1`;
+      return reply.send({ username, valid: true, available: !rows[0] });
+    } catch (error) { return sendError(reply, error); }
+  });
+
+  app.post("/v1/auth/recovery-link", async (request, reply) => {
+    try {
+      checkRateLimit(`recovery:ip:${request.ip}`, 5);
+      const email = requireEmail((request.body as { email?: unknown } | null)?.email);
+      checkRateLimit(`recovery:email:${email}`, 3, 5 * 60_000);
+      const [user] = await sql`select id from users where lower(email) = ${email} limit 1`;
+      if (user) {
+        const code = String(crypto.randomInt(100000, 1000000));
+        await sql`update password_reset_codes set used_at = now()
+          where user_id = ${user.id} and used_at is null`;
+        await sql`insert into password_reset_codes (user_id, code_hash, expires_at)
+          values (${user.id}, ${hashResetCode(String(user.id), code)}, now() + interval '30 minutes')`;
+        void sendPasswordResetEmail(email, code, 30).catch((error) => request.log.error(error, "password recovery email failed"));
+      }
+      return reply.status(202).send({ expiresInMinutes: 30 });
+    } catch (error) { return sendError(reply, error); }
   });
 
   app.post("/v1/auth/forgot-password", async (request, reply) => {
@@ -224,7 +260,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         }
         await tx`
           update users
-          set password_hash = ${nextPasswordHash}
+          set password_hash = ${nextPasswordHash}, has_password = true, password_changed_at = now()
           where id = ${user.id}
         `;
         await tx`
@@ -258,7 +294,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         `;
         if (!found[0]) throw new ApiError(401, "INVALID_REFRESH_TOKEN", "INVALID_REFRESH_TOKEN");
 
-        const users = await tx`select * from users where id = ${found[0].user_id} for update`;
+        const users = await tx`select u.*, exists(select 1 from user_oauth_connections c where c.user_id = u.id) as has_oauth_connection from users u where u.id = ${found[0].user_id} for update`;
         if (!users[0]) throw new ApiError(401, "INVALID_REFRESH_TOKEN", "INVALID_REFRESH_TOKEN");
 
         const revoked = await tx`
@@ -298,12 +334,121 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
+  app.get("/v1/me/sessions", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const rows = await sql`select id, created_at, expires_at, revoked_at from refresh_tokens
+        where user_id = ${userId} and revoked_at is null and expires_at > now()
+        order by created_at desc`;
+      return reply.send({ items: rows.map((row, index) => ({
+        id: String(row.id),
+        device: { os: null, client: "desktop", appVersion: null, browser: null },
+        signedInAt: row.created_at.toISOString(),
+        lastActiveAt: row.created_at.toISOString(),
+        current: index === 0,
+      })) });
+    } catch (error) { return sendError(reply, error); }
+  });
+
+  app.delete("/v1/me/sessions/:sessionId", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const { sessionId } = request.params as { sessionId: string };
+      const result = await sql`update refresh_tokens set revoked_at = now()
+        where id::text = ${sessionId} and user_id = ${userId} and revoked_at is null`;
+      if (!result.count) throw new ApiError(404, "SESSION_NOT_FOUND", "SESSION_NOT_FOUND");
+      return reply.status(204).send();
+    } catch (error) { return sendError(reply, error); }
+  });
+
+  app.delete("/v1/me/sessions", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      await sql`update refresh_tokens set revoked_at = now()
+        where user_id = ${userId} and revoked_at is null
+          and id <> (select id from refresh_tokens where user_id = ${userId} and revoked_at is null order by created_at desc limit 1)`;
+      return reply.status(204).send();
+    } catch (error) { return sendError(reply, error); }
+  });
+
+  app.put("/v1/me/password", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      checkRateLimit(`password-change:${userId}`, 5, 60 * 60_000);
+      const body = (request.body ?? {}) as { currentPassword?: unknown; newPassword?: unknown; signOutOtherSessions?: unknown };
+      const password = requirePassword(body.newPassword);
+      const [user] = await sql`select * from users where id = ${userId}`;
+      if (user.has_password !== false) {
+        if (typeof body.currentPassword !== "string" || !await verifyPassword(body.currentPassword, user.password_hash)) {
+          throw new ApiError(401, "INVALID_CREDENTIALS", "INVALID_CREDENTIALS");
+        }
+      }
+      const passwordHash = await hashPassword(password);
+      await sql.begin(async (tx: any) => {
+        await tx`update users set password_hash = ${passwordHash}, has_password = true, password_changed_at = now() where id = ${userId}`;
+        if (body.signOutOtherSessions !== false) {
+          await tx`update refresh_tokens set revoked_at = now()
+            where user_id = ${userId} and revoked_at is null
+              and id <> (select id from refresh_tokens where user_id = ${userId} and revoked_at is null order by created_at desc limit 1)`;
+        }
+      });
+      return reply.status(204).send();
+    } catch (error) { return sendError(reply, error); }
+  });
+
+  app.put("/v1/me/email", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const body = (request.body ?? {}) as { email?: unknown; password?: unknown };
+      const email = requireEmail(body.email);
+      const [user] = await sql`select * from users where id = ${userId}`;
+      if (user.has_password !== false && (typeof body.password !== "string" || !await verifyPassword(body.password, user.password_hash))) {
+        throw new ApiError(401, "INVALID_CREDENTIALS", "INVALID_CREDENTIALS");
+      }
+      const [updated] = await sql`update users set email = ${email} where id = ${userId} returning *`;
+      if (!updated) throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
+      return reply.send(accountUser(updated));
+    } catch (error) { return sendError(reply, error); }
+  });
+
+  app.put("/v1/me/username", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const username = String((request.body as { username?: unknown } | null)?.username ?? "").trim().toLowerCase();
+      if (!USERNAME_PATTERN.test(username)) throw new ApiError(400, "INVALID_USERNAME", "INVALID_USERNAME");
+      const [updated] = await sql`update users set username = ${username}
+        where id = ${userId} and not exists(select 1 from users where lower(username) = ${username} and id <> ${userId})
+        returning *`;
+      if (!updated) {
+        const [exists] = await sql`select 1 from users where lower(username) = ${username} and id <> ${userId}`;
+        if (exists) throw new ApiError(409, "USERNAME_TAKEN", "USERNAME_TAKEN");
+        throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
+      }
+      return reply.send(accountUser(updated));
+    } catch (error) { return sendError(reply, error); }
+  });
+
+  app.delete("/v1/me", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const body = (request.body ?? {}) as { password?: unknown; confirmation?: unknown };
+      const [user] = await sql`select * from users where id = ${userId}`;
+      if (user.has_password === false) {
+        if (body.confirmation !== user.username) throw new ApiError(400, "CONFIRMATION_REQUIRED", "CONFIRMATION_REQUIRED");
+      } else if (typeof body.password !== "string" || !await verifyPassword(body.password, user.password_hash)) {
+        throw new ApiError(401, "INVALID_CREDENTIALS", "INVALID_CREDENTIALS");
+      }
+      await sql`delete from users where id = ${userId}`;
+      return reply.status(204).send();
+    } catch (error) { return sendError(reply, error); }
+  });
+
   app.get("/v1/me", async (request, reply) => {
     try {
       const userId = requireUserId(request);
-      const rows = await sql`select * from users where id = ${userId} limit 1`;
+      const rows = await sql`select u.*, exists(select 1 from user_oauth_connections c where c.user_id = u.id) as has_oauth_connection from users u where u.id = ${userId} limit 1`;
       if (!rows[0]) throw new ApiError(401, "UNAUTHORIZED", "UNAUTHORIZED");
-      return reply.send(publicUser(rows[0]));
+      return reply.send(accountUser(rows[0]));
     } catch (error) {
       return sendError(reply, error);
     }

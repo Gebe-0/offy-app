@@ -147,7 +147,7 @@ describe("resolveDirectAudioStream", () => {
     const headers = (init?.headers ?? {}) as Record<string, string>;
     expect(headers["x-youtube-client-name"]).toBe("7");
     expect(headers["x-goog-visitor-id"]).toBe("CgtVISITOR123");
-    expect(headers["x-offy-user-agent"]).toContain("Cobalt");
+    expect(headers["x-liner-user-agent"]).toContain("Cobalt");
     const body = JSON.parse(String(init?.body));
     expect(body.videoId).toBe("dQw4w9WgXcQ");
     expect(body.playbackContext.contentPlaybackContext.signatureTimestamp).toBe(
@@ -226,6 +226,18 @@ describe("resolveDirectAudioStream", () => {
     mockPlayerApi([playerResponse([opus, aac])], () => 403);
     await expect(resolveDirectAudioStream("dQw4w9WgXcQ")).rejects.toThrow(
       new RegExp(`^${STREAMS_REFUSED_MESSAGE}`),
+    );
+  });
+
+  it("says the network is refused when googlevideo cannot be reached for any profile", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(
+      async (input: FetchInput) => {
+        if (isStreamProbe(input)) throw new TypeError("Failed to fetch");
+        return playerResponse([opus, aac]);
+      },
+    );
+    await expect(resolveDirectAudioStream("dQw4w9WgXcQ")).rejects.toThrow(
+      new RegExp(`^${STREAMS_REFUSED_MESSAGE}.*unreachable: Failed to fetch`),
     );
   });
 

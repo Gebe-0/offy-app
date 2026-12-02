@@ -20,6 +20,7 @@ interface PlayPauseIconProps {
 }
 
 function PlayPauseIcon({ status }: PlayPauseIconProps) {
+  const { t } = useTranslation();
   const loading = status === "loading";
   const playing = status === "playing";
   return (
@@ -36,7 +37,7 @@ function PlayPauseIcon({ status }: PlayPauseIconProps) {
       {loading && (
         <span
           className="absolute h-[24px] w-[24px] animate-spin rounded-full border-[2px] border-current border-t-transparent"
-          aria-label="Loading playback"
+          aria-label={t("common.loading")}
         />
       )}
     </span>
@@ -65,7 +66,7 @@ export function FullscreenTransportControls() {
 
       <button
         type="button"
-        aria-label="Previous track"
+        aria-label={t("settings.shortcuts.prev_track")}
         onClick={() => void playerEngine.skipPrevious()}
         className={iconButtonClass}
       >
@@ -74,7 +75,7 @@ export function FullscreenTransportControls() {
 
       <button
         type="button"
-        aria-label={player.status === "playing" ? "Pause" : "Play"}
+        aria-label={player.status === "playing" ? t("settings.notifications.playback_action") : t("artist.play")}
         onClick={() => void playerEngine.togglePlayPause()}
         className={cn(iconButtonClass, "h-[44px] w-[44px] opacity-95")}
       >
@@ -83,7 +84,7 @@ export function FullscreenTransportControls() {
 
       <button
         type="button"
-        aria-label="Next track"
+        aria-label={t("settings.shortcuts.next_track")}
         onClick={() => void playerEngine.skipNext()}
         className={iconButtonClass}
       >
@@ -92,7 +93,7 @@ export function FullscreenTransportControls() {
 
       <button
         type="button"
-        aria-label="Repeat"
+        aria-label={t("player.repeat")}
         onClick={() =>
           playerEngine.setRepeat(
             nextRepeatMode(

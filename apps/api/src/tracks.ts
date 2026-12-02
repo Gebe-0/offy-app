@@ -52,7 +52,9 @@ function sanitizeTrack(track: Track): Track {
     title: String(track.title).trim().slice(0, 300),
     artists: safeArtists.length > 0 ? safeArtists : [{ id: "unknown", name: "Unknown Artist" }],
     ...(safeAlbum && safeAlbum.title ? { album: safeAlbum } : {}),
-    durationMs: Math.max(0, Math.min(24 * 60 * 60 * 1000, Math.trunc(track.durationMs ?? 0))),
+    durationMs: typeof track.durationMs === "number" && Number.isFinite(track.durationMs)
+      ? Math.max(0, Math.min(24 * 60 * 60 * 1000, Math.trunc(track.durationMs)))
+      : 0,
     ...(safeCover ? { cover: safeCover } : {}),
     ...(track.explicit ? { explicit: true } : {}),
   };
@@ -83,8 +85,7 @@ export function snapshotToTrack(snapshot: Track): ApiTrack {
 
 /**
  * Inserts a track into the global catalog.
- * Only server-trusted sources (allowOverwrite = true) may update an existing track row;
- * client-supplied snapshots use ON CONFLICT DO NOTHING to prevent global catalog poisoning.
+ * Client snapshots can fill placeholder rows. Updating established metadata requires a trusted source.
  */
 export async function upsertTrack(sql: Sql, rawTrack: Track, allowOverwrite = false): Promise<void> {
   if (!rawTrack.id || !rawTrack.title) return;
@@ -127,7 +128,16 @@ export async function upsertTrack(sql: Sql, rawTrack: Track, allowOverwrite = fa
         ${Boolean(track.explicit)},
         ${sql.json(track as any)}
       )
-      on conflict (id) do nothing
+      on conflict (id) do update set
+        title = excluded.title,
+        artists = excluded.artists,
+        album = excluded.album,
+        duration_ms = excluded.duration_ms,
+        cover = excluded.cover,
+        explicit = excluded.explicit,
+        payload = excluded.payload,
+        refreshed_at = now()
+      where tracks.title = tracks.id and excluded.title <> excluded.id
     `;
   }
 }
@@ -140,32 +150,36 @@ export async function upsertTracks(sql: Sql, tracks: Track[], allowOverwrite = f
 
 export async function ensureTrack(sql: Sql, id: string, snapshot?: Track | null): Promise<void> {
   if (!id) return;
-  const exists = await sql`select 1 from tracks where id = ${id} limit 1`;
-  if (exists[0]) return;
+  const [existing] = await sql`select title from tracks where id = ${id} limit 1`;
+  if (existing && existing.title !== id) return;
 
-  try {
-    const meta = await fetchVideoMeta(id);
-    if (meta && meta.title) {
-      await upsertTrack(
-        sql,
-        {
-          id: meta.id || id,
-          title: meta.title,
-          artists: [{ id: meta.artistId ?? "unknown", name: meta.artists || "Unknown Artist" }],
-          durationMs: meta.durationMs || 0,
-          ...(meta.coverUrl ? { cover: { url: meta.coverUrl, width: 544, height: 544 } } : {}),
-        },
-        true,
-      );
-      return;
-    }
-  } catch {
-    // ignore
-  }
-
-  if (snapshot && snapshot.id && snapshot.title) {
+  if (typeof snapshot?.title === "string" && snapshot.title.trim() && snapshot.title.trim() !== id) {
     await upsertTrack(sql, { ...snapshot, id }, false);
     return;
+  }
+
+  // Only YouTube IDs can be enriched by the YouTube catalog.
+  if (/^[A-Za-z0-9_-]{11}$/.test(id)) {
+
+    try {
+      const meta = await fetchVideoMeta(id);
+      if (meta && meta.title) {
+        await upsertTrack(
+          sql,
+          {
+            id,
+            title: meta.title,
+            artists: [{ id: meta.artistId ?? "unknown", name: meta.artists || "Unknown Artist" }],
+            durationMs: meta.durationMs || 0,
+            ...(meta.coverUrl ? { cover: { url: meta.coverUrl, width: 544, height: 544 } } : {}),
+          },
+          true,
+        );
+        return;
+      }
+    } catch {
+      // ignore
+    }
   }
 
   // Fallback: stub track row so foreign keys (likes, playback_events, playlist_items) never fail

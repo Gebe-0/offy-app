@@ -1,21 +1,33 @@
-// Base URL pública do redirecionador de compartilhamento do OFFY
-export const SHARE_BASE_URL = "https://api.cloudfy.shop";
+import { getApiBaseUrl } from "@/shared/api/baseUrl";
+// base url of the share-link redirector (local testing: http://localhost:1193)
+const PRODUCTION_SHARE_BASE_URL = "https://api.cloudfy.shop";
+const STAGING_API_HOST = "staging.tryliner.fun";
 
-export type ShareEntityType = "artist" | "album" | "playlist" | "track";
+export function resolveShareBaseUrl(
+  configured: string | undefined,
+  apiBaseUrl: string,
+): string {
+  const clean = configured?.trim().replace(/\/+$/, "");
+  if (clean) return clean;
+  try {
+    const api = new URL(apiBaseUrl);
+    if (api.hostname === STAGING_API_HOST) return `${api.origin}/link`;
+  } catch {
+    return PRODUCTION_SHARE_BASE_URL;
+  }
+  return PRODUCTION_SHARE_BASE_URL;
+}
 
-/**
- * Constrói o link público de compartilhamento web (https://api.cloudfy.shop/track?id=...).
- * Quando acessado no navegador, este link exibe o card do OFFY e redireciona automaticamente
- * para o protocolo desktop nativo (offy://).
- */
+export const SHARE_BASE_URL = resolveShareBaseUrl(
+  import.meta.env.VITE_SHARE_BASE_URL as string | undefined,
+  getApiBaseUrl(),
+);
+
+export type ShareEntityType =
+  "artist" | "album" | "playlist" | "track" | "profile";
+
+// builds a public share link, the redirector bounces it to the liner:// deeplink;
+// a profile's id is its username
 export function buildShareUrl(type: ShareEntityType, id: string): string {
   return `${SHARE_BASE_URL}/${type}?id=${encodeURIComponent(id)}`;
 }
-
-/**
- * Constrói o protocolo direto para o aplicativo desktop (ex: offy://track?id=...)
- */
-export function buildAppDeepLink(type: ShareEntityType, id: string): string {
-  return `offy://${type}?id=${encodeURIComponent(id)}`;
-}
-

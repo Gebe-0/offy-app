@@ -1,3 +1,4 @@
+import { useTranslation } from "@/languages";
 import { useState, useRef, useCallback, useEffect, memo } from "react";
 import { motion } from "framer-motion";
 import { VolumeCross, VolumeSmall, VolumeLoud } from "@solar-icons/react";
@@ -46,11 +47,11 @@ export const VolumePicker = memo(function VolumePicker({
   onVolumeChange,
   onDraggingChange,
 }: VolumePickerProps) {
+  const { t } = useTranslation();
   const isVertical = orientation === "vertical";
   const player = usePlayerState();
   const maxLevel = getMaxVolumeLevel(player.audioBoostEnabled);
-  const maxPercentage = Math.round(maxLevel * 100);
-  const volumeLevel = toVolumeLevel(player.volume, maxLevel);
+  const volumeLevel = toVolumeLevel(player.volume);
 
   const [isHovered, setIsHovered] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
@@ -66,19 +67,18 @@ export const VolumePicker = memo(function VolumePicker({
   const currentLevel =
     isDragging && dragLevel !== null ? dragLevel : volumeLevel;
   const percentage = Math.round(currentLevel * 100);
-  const fillPercent = Math.min(100, Math.max(0, (currentLevel / maxLevel) * 100));
 
   const updateVolume = useCallback(
     (level: number) => {
       const clamped = Math.min(maxLevel, Math.max(0, level));
-      const gain = toVolumeGain(clamped, maxLevel);
+      const gain = toVolumeGain(clamped);
       playerEngine.setVolume(gain);
       if (clamped > 0) {
         lastNonZeroVolumeRef.current = clamped;
       }
       onVolumeChange?.(clamped);
     },
-    [maxLevel, onVolumeChange],
+    [onVolumeChange, maxLevel],
   );
 
   const calculateLevelFromPointer = useCallback(
@@ -87,12 +87,12 @@ export const VolumePicker = memo(function VolumePicker({
       if (!rect) return currentLevel;
       if (isVertical) {
         if (rect.height === 0) return currentLevel;
-        const ratio = Math.min(1, Math.max(0, (rect.bottom - clientY) / rect.height));
-        return ratio * maxLevel;
+        const ratio = (rect.bottom - clientY) / rect.height;
+        return Math.min(1, Math.max(0, ratio)) * maxLevel;
       }
       if (rect.width === 0) return currentLevel;
-      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-      return ratio * maxLevel;
+      const ratio = (clientX - rect.left) / rect.width;
+      return Math.min(1, Math.max(0, ratio)) * maxLevel;
     },
     [currentLevel, isVertical, maxLevel],
   );
@@ -213,10 +213,10 @@ export const VolumePicker = memo(function VolumePicker({
 
         <div
           role="slider"
-          aria-label="Volume"
+          aria-label={t("player.volume")}
           aria-orientation="vertical"
           aria-valuemin={0}
-          aria-valuemax={maxPercentage}
+          aria-valuemax={maxLevel * 100}
           aria-valuenow={percentage}
           tabIndex={0}
           onKeyDown={handleKeyDown}
@@ -259,7 +259,7 @@ export const VolumePicker = memo(function VolumePicker({
                 isDragging ? "duration-0" : "duration-100"
               } ${fillClassName}`}
               style={{
-                height: `${fillPercent}%`,
+                height: `${percentage / maxLevel}%`,
                 ...(fillColor ? { backgroundColor: fillColor } : {}),
               }}
             />
@@ -270,7 +270,7 @@ export const VolumePicker = memo(function VolumePicker({
           <button
             type="button"
             onClick={handleToggleMute}
-            aria-label={volumeLevel === 0 ? "Unmute" : "Mute"}
+            aria-label={volumeLevel === 0 ? t("player.unmute") : t("player.mute")}
             className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center border-none bg-transparent p-0 ${
               !iconClassName ? "text-text-tertiary hover:text-text-primary" : ""
             } transition-colors duration-150 ease-out cursor-pointer ${iconClassName}`}
@@ -301,7 +301,7 @@ export const VolumePicker = memo(function VolumePicker({
         <button
           type="button"
           onClick={handleToggleMute}
-          aria-label={volumeLevel === 0 ? "Unmute" : "Mute"}
+          aria-label={volumeLevel === 0 ? t("player.unmute") : t("player.mute")}
           className={`flex h-full min-w-[24px] shrink-0 items-center justify-center border-none bg-transparent p-0 ${
             !iconClassName ? "text-text-secondary hover:text-text-primary" : ""
           } transition-colors duration-150 ease-out cursor-pointer ${iconClassName}`}
@@ -323,9 +323,9 @@ export const VolumePicker = memo(function VolumePicker({
 
       <div
         role="slider"
-        aria-label="Volume"
+        aria-label={t("player.volume")}
         aria-valuemin={0}
-        aria-valuemax={100}
+        aria-valuemax={maxLevel * 100}
         aria-valuenow={percentage}
         tabIndex={0}
         onKeyDown={handleKeyDown}
@@ -366,7 +366,7 @@ export const VolumePicker = memo(function VolumePicker({
               isDragging ? "duration-0" : "duration-100"
             } ${fillClassName}`}
             style={{
-              width: `${fillPercent}%`,
+              width: `${percentage / maxLevel}%`,
               ...(fillColor ? { backgroundColor: fillColor } : {}),
             }}
           />

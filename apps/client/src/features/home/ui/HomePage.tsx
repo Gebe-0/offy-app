@@ -1,39 +1,54 @@
 import { useState, useEffect } from "react";
 import PopularTracksSection from "./PopularTracksSection";
-import ListeningNowSection from "./ListeningNowSection";
-import HomePageSkeleton from "./HomePageSkeleton";
-import { useRecentlyPlayed } from "../hooks/useRecentlyPlayed";
+import DailyMixesSection from "./DailyMixesSection";
+import MyWaveHero, { MyWaveBackdrop } from "./MyWaveHero";
+import HomePageSkeleton, { MixesSectionSkeleton } from "./HomePageSkeleton";
+import { usePopularTracksAllTime } from "../hooks/usePopularTracks";
 import { useListeningNow } from "../hooks/useListeningNow";
+import ListeningNowSection from "./ListeningNowSection";
+import { useRecentlyPlayed } from "../hooks/useRecentlyPlayed";
+import { useDailyMixes } from "../hooks/useDailyMixes";
+import { useMostSaved, usePopularAlbums } from "../hooks/useExploreCollections";
 import { useTranslation } from "@/languages";
-import { usePageBackdrop } from "@/shared/lib";
-import { FireFill, Music2Fill, TimeFill, SearchLine } from "@mingcute/react";
+import Button from "@/shared/ui/Button";
+import { useHomeBackdrop } from "../hooks/useHomeBackdrop";
 
 export default function HomePage() {
   const [attempt, setAttempt] = useState(0);
   return <HomeFeed key={attempt} onRetry={() => setAttempt((n) => n + 1)} />;
 }
 
-function HomeFeed({ onRetry: _onRetry }: { onRetry: () => void }) {
+function HomeFeed({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation();
 
-  const { tracks: listeningNow, isLoading: listeningLoading } =
-    useListeningNow();
+  const { tracks: listeningNow, isLoading: tracksLoading } = useListeningNow();
+  const { data: popularTracksAllTime, isLoading: allTimeLoading } =
+    usePopularTracksAllTime(20);
   const { data: recentlyPlayed, isLoading: recentLoading } =
     useRecentlyPlayed(20);
-  const hasListeningNow = listeningNow.length > 0;
-  const hasRecent = Boolean(recentlyPlayed && recentlyPlayed.length > 0);
-  const backdropCover =
-    listeningNow[0]?.coverUrl ||
-    recentlyPlayed?.[0]?.item?.coverUrl ||
-    undefined;
-  usePageBackdrop(
-    backdropCover,
-    backdropCover ? { blur: 64, dim: 0.28 } : undefined,
-  );
+  const { items: popularAlbums, isLoading: albumsLoading } = usePopularAlbums();
+  const { items: mostSaved, isLoading: savedLoading } = useMostSaved();
+  const { data: dailyMixes, isLoading: mixesLoading } = useDailyMixes();
+  const hasMixes = dailyMixes.length > 0;
+  const homeBackdrop = useHomeBackdrop(dailyMixes);
 
-  const isDataLoading = listeningLoading || recentLoading;
+  const hasMixesSlot = hasMixes || mixesLoading;
+  const isDataLoading =
+    tracksLoading ||
+    allTimeLoading ||
+    recentLoading ||
+    albumsLoading ||
+    savedLoading;
+
   const isReady = !isDataLoading;
-  const isEmpty = !hasListeningNow && !hasRecent;
+  const nothingLoaded =
+    !mixesLoading &&
+    !hasMixes &&
+    popularAlbums.length === 0 &&
+    listeningNow.length === 0 &&
+    !recentlyPlayed?.length &&
+    !popularTracksAllTime?.length &&
+    mostSaved.length === 0;
   const [skeletonExited, setSkeletonExited] = useState(() => !isDataLoading);
 
   useEffect(() => {
@@ -46,61 +61,87 @@ function HomeFeed({ onRetry: _onRetry }: { onRetry: () => void }) {
   }, [isReady, skeletonExited]);
 
   return (
-    <div className="relative h-full w-full overflow-y-auto overflow-x-hidden bg-transparent pt-(--page-inset-top) pb-(--page-inset-bottom)">
+    // the header only sits on the right now, so the feed starts at the top:
+    // the 36px "Your Mixes" row is centred on the sidebar logo (16px + 23px / 2)
+    <div className="relative h-full w-full overflow-y-auto overflow-x-hidden bg-transparent pt-[10px] pb-(--page-inset-bottom)">
+      {isReady && !nothingLoaded && <MyWaveBackdrop />}
       <div className="relative z-1 grid grid-cols-1 items-start w-full">
-        {isReady && isEmpty && (
-          <div className="col-start-1 row-start-1 flex min-h-[60vh] w-full flex-col items-center justify-center gap-[12px] px-[24px] text-center">
-            <div className="flex size-[56px] items-center justify-center rounded-full bg-fill-subtle text-accent-primary">
-              <Music2Fill size={28} />
-            </div>
-            <span className="text-title font-[600] text-text-primary text-[20px]">
-              {t("home.welcome_title") || "Sua música começa aqui"}
+        {isReady && nothingLoaded && (
+          <div className="col-start-1 row-start-1 flex min-h-[60vh] w-full flex-col items-center justify-center gap-[6px] px-[24px] text-center">
+            <span className="text-title font-[600] text-text-primary">
+              {t("home.load_failed")}
             </span>
-            <span className="text-body text-text-secondary max-w-[420px] text-[14px] leading-relaxed">
-              {t("home.welcome_desc") ||
-                "Busque e reproduza seus artistas favoritos. Conforme você ouve, suas faixas e histórico personalizado aparecerão aqui."}
+            <span className="text-body text-text-secondary">
+              {t("playlist.load_failed_desc")}
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                const searchBtn = document.querySelector<HTMLButtonElement>(
-                  'button[aria-label*="Search"], button[aria-label*="search"], button[data-search-trigger]',
-                );
-                if (searchBtn) searchBtn.click();
-                const searchInput = document.querySelector<HTMLInputElement>(
-                  'input[type="search"], input[placeholder*="Search"], input[placeholder*="Buscar"]',
-                );
-                if (searchInput) {
-                  searchInput.focus();
-                }
-              }}
-              className="mt-[8px] flex h-[40px] items-center gap-[8px] rounded-[10px] bg-accent-primary px-[18px] text-[14px] font-[500] text-text-on-accent transition-transform active:scale-[0.98] hover:opacity-90 cursor-pointer"
+            <Button
+              variant="secondary"
+              onClick={onRetry}
+              className="mt-[10px] !h-[36px] !rounded-[10px] !border-0 px-[16px]"
             >
-              <SearchLine size={16} />
-              <span>{t("home.explore_music") || "Buscar músicas"}</span>
-            </button>
+              {t("offline.try_again")}
+            </Button>
           </div>
         )}
 
-        {isReady && !isEmpty && (
+        {isReady && !nothingLoaded && (
           <div className="col-start-1 row-start-1 w-full pb-[16px]">
-            {hasListeningNow && (
-              <div style={{ animation: "page-enter 200ms ease-out" }}>
-                <ListeningNowSection
-                  title={t("home.listeningNow") || "Ouvindo agora"}
-                  icon={<FireFill />}
-                  tracks={listeningNow}
-                  headingMarginTop="mt-0"
-                />
-              </div>
+            <MyWaveHero />
+            {mixesLoading ? (
+              <MixesSectionSkeleton />
+            ) : (
+              hasMixes && (
+                <div style={{ animation: "page-enter 200ms ease-out" }}>
+                  <DailyMixesSection
+                    mixes={dailyMixes}
+                    headingMarginTop="mt-0"
+                    accentCoverUrl={homeBackdrop.cover}
+                  />
+                </div>
+              )
             )}
 
-            {hasRecent && (
+            {popularAlbums.length > 0 && (
+              <PopularTracksSection
+                title={t("home.popularAlbums")}
+                items={popularAlbums}
+                headingMarginTop={hasMixesSlot ? "mt-[22px]" : "mt-[14px]"}
+              />
+            )}
+
+            {listeningNow.length > 0 && (
+              <ListeningNowSection
+                title={t("home.whatEveryonesOn")}
+                tracks={listeningNow}
+                headingMarginTop={
+                  hasMixesSlot || popularAlbums.length > 0
+                    ? "mt-[22px]"
+                    : "mt-[14px]"
+                }
+              />
+            )}
+
+            {recentlyPlayed && recentlyPlayed.length > 0 && (
               <PopularTracksSection
                 title={t("home.jumpBackIn")}
-                icon={<TimeFill />}
                 items={recentlyPlayed}
-                headingMarginTop={hasListeningNow ? "mt-[22px]" : "mt-0"}
+                headingMarginTop="mt-[22px]"
+              />
+            )}
+
+            {popularTracksAllTime && popularTracksAllTime.length > 0 && (
+              <PopularTracksSection
+                title={t("home.mostListened")}
+                items={popularTracksAllTime}
+                headingMarginTop="mt-[22px]"
+              />
+            )}
+
+            {mostSaved.length > 0 && (
+              <PopularTracksSection
+                title={t("home.mostSaved")}
+                items={mostSaved}
+                headingMarginTop="mt-[22px]"
               />
             )}
           </div>

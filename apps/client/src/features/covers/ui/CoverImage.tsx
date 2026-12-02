@@ -9,12 +9,14 @@ import { prepareCoverFallback } from "../lib/coverSigner";
 
 type CoverImageProps = Omit<ImageProps, "src" | "onError"> & {
   src: string;
+  onTerminalError?: () => void;
 };
 
 // cover art renderer with automatic proxy fallback on direct cdn failure and self-healing retries
 export default function CoverImage({
   src,
   onLoad,
+  onTerminalError,
   crossOrigin = "anonymous",
   ...rest
 }: CoverImageProps) {
@@ -57,8 +59,20 @@ export default function CoverImage({
       return;
     }
 
+    // Some YouTube videos lack maxresdefault/sddefault and return 404; downgrade to hqdefault
+    if (/\/(?:maxresdefault|sddefault)\.jpg(?:\?|$)/i.test(effectiveSrc)) {
+      const hqUrl = effectiveSrc.replace(
+        /\/(?:maxresdefault|sddefault)\.jpg(\?|$)/i,
+        "/hqdefault.jpg$1",
+      );
+      if (hqUrl !== effectiveSrc && hqUrl !== localFallback) {
+        setLocalFallback(hqUrl);
+        return;
+      }
+    }
+
     void prepareCoverFallback(src).then((resolved) => {
-      if (resolved && resolved !== src) {
+      if (resolved && resolved !== src && resolved !== localFallback) {
         setLocalFallback(resolved);
         return;
       }
@@ -69,6 +83,8 @@ export default function CoverImage({
         retryTimerRef.current = setTimeout(() => {
           setRetryCount((prev) => prev + 1);
         }, 250);
+      } else {
+        onTerminalError?.();
       }
     });
   };

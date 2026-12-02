@@ -39,11 +39,14 @@ export async function probeNetwork(): Promise<NetProbeResult> {
   const traceBody = "body" in cloudflare ? cloudflare.body : "";
   return {
     internet: okStatus(google, 204) || cloudflareOk,
+    cloudflare: cloudflareOk,
+    api: null,
     youtube: okStatus(youtube, 204),
     youtubeFailure: youtubeFailureOf(youtube),
     country:
       activeNetSimulation()?.country ??
       (cloudflareOk ? (COUNTRY_RE.exec(traceBody)?.[1] ?? null) : null),
+    remoteStatus: null,
   };
 }
 

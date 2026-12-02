@@ -6,7 +6,7 @@ import { protocol } from "electron";
 import type { LocalTrackLibrary } from "./library.js";
 import type { SavedTrackLibrary } from "../saved-tracks/library.js";
 
-export const LOCAL_TRACK_SCHEME = "offy-local";
+export const LOCAL_TRACK_SCHEME = "liner-local";
 
 const IMAGE_MIME: Record<string, string> = {
   ".jpg": "image/jpeg",

@@ -23,7 +23,7 @@ export default function ActivationPanel({ code }: ActivationPanelProps) {
         <QrTile value={code?.activationUrl ?? null} />
         <div className="mt-[14px] flex flex-col items-center gap-[7px]">
           <span className="text-caption leading-none text-text-tertiary">
-            {t("youtube_auth.or_enter_code") || "or enter the code at"}
+            {t("youtube_auth.or_enter_code")}
           </span>
           <a
             href={ACTIVATE_URL}

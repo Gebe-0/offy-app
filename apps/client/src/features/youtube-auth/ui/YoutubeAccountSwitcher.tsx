@@ -52,7 +52,7 @@ export default function YoutubeAccountSwitcher({
       trigger={
         <button
           type="button"
-          aria-label={t("settings.youtube.section_account") || "Account"}
+          aria-label={t("settings.youtube.section_account")}
           aria-expanded={open}
           className="flex size-[22px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-text-secondary transition-colors hover:bg-fill hover:text-text-primary"
         >
