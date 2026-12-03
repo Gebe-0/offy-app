@@ -70,6 +70,7 @@ import {
 import { SettingsModal, useEffectiveCoverGlow } from "@/features/settings";
 import { JamModal } from "@/features/jam";
 import { UpdateModal, UpdateToastBridge } from "@/features/updater";
+import SubscriptionGate from "@/features/billing/ui/SubscriptionGate";
 import { YoutubeSignInNotice } from "@/features/youtube-auth";
 import { HumanCheckNotice } from "@/features/human-check";
 
@@ -106,6 +107,7 @@ const AppOverlays = memo(function AppOverlays() {
       <SettingsModal />
       <JamModal />
       <UpdateModal />
+      <SubscriptionGate />
       <YoutubeSignInNotice />
       {/* cloudflare's check when the edge challenges an api call after sign-in;
           the login page mounts its own */}

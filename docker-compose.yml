@@ -32,6 +32,9 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET must be set in .env (min 32 chars)}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://api.cloudfy.shop,https://cloudfy.shop,https://offy.app}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MP_ACCESS_TOKEN: ${MP_ACCESS_TOKEN:-}
+      MP_WEBHOOK_SECRET: ${MP_WEBHOOK_SECRET:-}
+      LYRICS_REPORT_WEBHOOK_URL: ${LYRICS_REPORT_WEBHOOK_URL:-}
       MIN_CLIENT_VERSION: ${MIN_CLIENT_VERSION:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       PUBLIC_API_URL: ${PUBLIC_API_URL:-https://api.cloudfy.shop}

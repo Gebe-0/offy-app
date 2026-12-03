@@ -48,6 +48,17 @@ async function issueTokens(row: any, db: any = sql): Promise<AuthTokens> {
     insert into refresh_tokens (user_id, token_hash, expires_at)
     values (${row.id}, ${hashRefreshToken(refresh)}, ${refreshExpiry()})
   `;
+  // Limite de no máximo 2 dispositivos/sessões ativas por conta
+  await db`
+    update refresh_tokens
+    set revoked_at = now()
+    where id in (
+      select id from refresh_tokens
+      where user_id = ${row.id} and revoked_at is null and expires_at > now()
+      order by created_at desc
+      offset 2
+    )
+  `;
   return {
     accessToken: signAccessToken(String(row.id)),
     refreshToken: refresh,

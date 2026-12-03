@@ -45,10 +45,19 @@ export function useAccountConnections() {
 
   useEffect(() => {
     void reload();
-    const onFocus = () => void reload();
+    const onFocus = () => {
+      void reload().then((next) => {
+        if (
+          waitingFor &&
+          next?.find((item) => item.provider === waitingFor)?.account
+        ) {
+          setWaitingFor(null);
+        }
+      });
+    };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [reload]);
+  }, [reload, waitingFor]);
 
   useEffect(() => {
     if (!waitingFor) return;

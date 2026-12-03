@@ -16,6 +16,9 @@ import { registerPresenceRoutes } from "./routes/presence.js";
 import { registerJamRoutes } from "./routes/jam.js";
 import { registerDocsRoutes } from "./routes/docs.js";
 import { registerShareRoutes, renderNotFoundHtml, renderShareHtml } from "./routes/share.js";
+import { registerBillingRoutes } from "./routes/billing.js";
+import { registerAdminRoutes } from "./routes/admin.js";
+import { requireUserId } from "./http.js";
 import { registerFriendsRoutes } from "./routes/friends.js";
 import { registerNotificationRoutes } from "./routes/notifications.js";
 import { sendError } from "./http.js";
@@ -109,25 +112,20 @@ function isVersionOlder(current: string, min: string): boolean {
 
 app.addHook("onRequest", async (request, reply) => {
   if (!MIN_CLIENT_VERSION || !request.url.startsWith("/v1/")) return;
-  if (/^\/v1\/auth\/oauth\/[^/]+\/callback(?:\?|$)/.test(request.url) || /^\/v1\/jam\/[^/]+\/events(?:\?|$)/.test(request.url)) return;
+  const pathOnly = request.url.split("?")[0];
+  // Libera auth, sessão e billing para que versões antigas consigam logar e receber o modal obrigatório de update
+  if (
+    pathOnly.startsWith("/v1/auth/") ||
+    pathOnly === "/v1/me" ||
+    pathOnly.startsWith("/v1/billing/") ||
+    pathOnly.startsWith("/v1/admin/") ||
+    /^\/v1\/jam\/[^/]+\/events$/.test(pathOnly)
+  ) {
+    return;
+  }
   const clientVer = String(request.headers["x-client-version"] ?? "").trim();
   if (!clientVer || isVersionOlder(clientVer, MIN_CLIENT_VERSION)) {
     const msg = "Baixe a nova versão no GitHub e tente novamente.";
-    if (request.url.startsWith("/v1/auth/refresh")) {
-      return reply.status(401).send({
-        code: "INVALID_REFRESH_TOKEN",
-        message: msg,
-      });
-    }
-    if (
-      request.url.startsWith("/v1/auth/login") ||
-      request.url.startsWith("/v1/auth/register")
-    ) {
-      return reply.status(403).send({
-        code: "UPDATE_REQUIRED",
-        message: msg,
-      });
-    }
     return reply.status(426).send({
       code: "UPDATE_REQUIRED",
       minVersion: MIN_CLIENT_VERSION,
@@ -190,6 +188,47 @@ await app.register(registerPresenceRoutes);
 await app.register(registerJamRoutes);
 await app.register(registerDocsRoutes);
 await app.register(registerShareRoutes);
+await app.register(registerBillingRoutes);
+await app.register(registerAdminRoutes);
+
+// Paywall global: exige assinatura ativa (ou admin/vitalício) nas rotas de uso do app
+app.addHook("preHandler", async (request, reply) => {
+  if (!request.url.startsWith("/v1/")) return;
+  const url = request.url.split("?")[0];
+  if (
+    url.startsWith("/v1/auth/") ||
+    url.startsWith("/v1/billing/") ||
+    url.startsWith("/v1/admin/") ||
+    url.startsWith("/v1/telemetry/") ||
+    url.startsWith("/v1/me/connections") ||
+    url.startsWith("/v1/me/sessions") ||
+    url === "/v1/me"
+  ) {
+    return;
+  }
+  let userId: string | null = null;
+  try {
+    userId = requireUserId(request);
+  } catch {
+    return;
+  }
+  const [u] = await sql`
+    select role, subscription_lifetime, subscription_expires_at
+    from users where id = ${userId} limit 1
+  `;
+  if (!u) return;
+  const active =
+    u.role === "admin" ||
+    Boolean(u.subscription_lifetime) ||
+    (u.subscription_expires_at !== null &&
+      new Date(u.subscription_expires_at).getTime() > Date.now());
+  if (!active) {
+    return reply.status(402).send({
+      code: "SUBSCRIPTION_REQUIRED",
+      message: "Assinatura ativa necessária para usar o OFFY.",
+    });
+  }
+});
 
 app.setErrorHandler((error, request, reply) => {
   request.log.error({ err: error }, "request failed");

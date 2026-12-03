@@ -181,7 +181,21 @@ export async function registerLyricsRoutes(app: FastifyInstance): Promise<void> 
       const body = (request.body ?? {}) as Record<string, unknown>;
       const title = str(body.title).trim().slice(0, 300) || "Faixa desconhecida";
       const artist = str(body.artist).trim().slice(0, 300) || "Artista desconhecido";
-      const reason = str(body.reason).trim().slice(0, 120) || "unspecified";
+      const REASON_LABELS: Record<string, string> = {
+        wrong_song: "Música errada",
+        wrong_words: "Palavras erradas",
+        wrong_text: "Palavras erradas",
+        out_of_sync: "Fora de sincronia",
+        timing: "Fora de sincronia",
+        missing: "Letra ausente",
+      };
+      const rawReasons = Array.isArray(body.reasons)
+        ? body.reasons.map((r) => str(r).trim()).filter(Boolean)
+        : [str(body.reason).trim()].filter(Boolean);
+      const reason =
+        rawReasons.length > 0
+          ? rawReasons.map((r) => REASON_LABELS[r] ?? r).join(", ").slice(0, 200)
+          : "Não especificado";
       const note = str(body.note ?? body.comment ?? body.details).trim().slice(0, 1000);
       const provider = str(body.provider).trim().slice(0, 80) || "desconhecido";
       const durationMs = typeof body.durationMs === "number" && Number.isFinite(body.durationMs)
@@ -193,9 +207,11 @@ export async function registerLyricsRoutes(app: FastifyInstance): Promise<void> 
         ? `${user.display_name ?? user.username} (@${user.username})`
         : userId;
 
-      const webhookUrl =
-        process.env.LYRICS_REPORT_WEBHOOK_URL ||
-        "https://discord.com/api/webhooks/1577730193013874804/yNPOX_xA-66yGorvV8hXsQD7pXVxUkuR2n9R_bqpGbR2QoQWdWVsZIvGVDCNG5yiSTpb";
+      const webhookUrl = process.env.LYRICS_REPORT_WEBHOOK_URL?.trim();
+      if (!webhookUrl) {
+        request.log.warn("LYRICS_REPORT_WEBHOOK_URL not configured");
+        return reply.status(204).send();
+      }
 
       const fields = [
         { name: "Música", value: `${title} — ${artist}`, inline: false },

@@ -43,9 +43,7 @@ function WaveGlyph({ playing = false, className = "" }: WaveGlyphProps) {
 
     let { isLight, accentColor } = readThemePalette();
 
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const reducedMotion = false;
 
     const cell = 5;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);

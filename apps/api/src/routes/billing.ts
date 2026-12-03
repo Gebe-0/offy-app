@@ -1,0 +1,296 @@
+import crypto from "node:crypto";
+import type { FastifyInstance } from "fastify";
+import { sql } from "../db.js";
+import { ApiError, requireUserId, sendError } from "../http.js";
+import { checkRateLimit } from "../rateLimit.js";
+
+export function hashSubscriptionKey(rawCode: string): string {
+  const normalized = rawCode.trim().toUpperCase().replace(/\s+/g, "");
+  return crypto.createHash("sha256").update(normalized, "utf8").digest("hex");
+}
+
+function verifyMercadoPagoSignature(
+  xSignature: string | undefined,
+  xRequestId: string | undefined,
+  dataId: string,
+  secret: string,
+): boolean {
+  if (!secret) return true;
+  if (!xSignature) return false;
+  let ts = "";
+  let v1 = "";
+  for (const part of xSignature.split(",")) {
+    const [k, v] = part.split("=").map((s) => s.trim());
+    if (k === "ts") ts = v ?? "";
+    if (k === "v1") v1 = v ?? "";
+  }
+  if (!ts || !v1) return false;
+  const manifest = `id:${dataId.toLowerCase()};request-id:${xRequestId ?? ""};ts:${ts};`;
+  const expected = crypto
+    .createHmac("sha256", secret)
+    .update(manifest)
+    .digest("hex");
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(v1.toLowerCase(), "utf8");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+export async function creditSubscriptionDays(
+  userId: string,
+  planCode: string,
+  providerPaymentId: string,
+  amountCents: number,
+  status: string,
+): Promise<boolean> {
+  return sql.begin(async (tx) => {
+    const [plan] = await tx`
+      select code, duration_days from subscription_plans where code = ${planCode} limit 1
+    `;
+    if (!plan) return false;
+
+    const inserted = await tx`
+      insert into subscription_payments (user_id, plan_code, provider, provider_payment_id, amount_cents, status)
+      values (${userId}, ${planCode}, 'mercadopago', ${providerPaymentId}, ${amountCents}, ${status})
+      on conflict (provider_payment_id) do nothing
+      returning id
+    `;
+    if (inserted.length === 0) return false;
+
+    const days = Number(plan.duration_days);
+    await tx`
+      update users
+      set subscription_expires_at = greatest(coalesce(subscription_expires_at, now()), now()) + make_interval(days => ${days})
+      where id = ${userId}
+    `;
+    return true;
+  });
+}
+
+export async function registerBillingRoutes(app: FastifyInstance): Promise<void> {
+  app.get("/v1/billing/plans", async (_request, reply) => {
+    try {
+      const rows = await sql`
+        select code, label, duration_days, price_cents
+        from subscription_plans
+        where checkout_enabled = true
+        order by sort_order asc
+      `;
+      return reply.send({
+        items: rows.map((r: any) => ({
+          code: String(r.code),
+          label: String(r.label),
+          durationDays: Number(r.duration_days),
+          priceCents: Number(r.price_cents),
+        })),
+      });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.get("/v1/billing/status", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const [user] = await sql`
+        select role, subscription_lifetime, subscription_expires_at
+        from users
+        where id = ${userId}
+        limit 1
+      `;
+      if (!user) throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
+      const lifetime = Boolean(user.subscription_lifetime) || user.role === "admin";
+      const expiresAt = user.subscription_expires_at
+        ? new Date(user.subscription_expires_at).toISOString()
+        : null;
+      const active =
+        lifetime ||
+        (expiresAt !== null && new Date(expiresAt).getTime() > Date.now());
+      return reply.send({
+        active,
+        lifetime,
+        expiresAt,
+        role: String(user.role ?? "user"),
+      });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post("/v1/billing/redeem", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      checkRateLimit(`billing:redeem:${userId}`, 10, 10 * 60_000);
+      const body = (request.body ?? {}) as { code?: unknown };
+      const rawCode = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
+      if (!rawCode || rawCode.length < 8 || rawCode.length > 64) {
+        throw new ApiError(400, "INVALID_KEY", "Chave inválida.");
+      }
+      const codeHash = hashSubscriptionKey(rawCode);
+
+      const result = await sql.begin(async (tx) => {
+        const [key] = await tx`
+          select id, plan_code, duration_days, status
+          from subscription_keys
+          where code_hash = ${codeHash}
+          for update
+        `;
+        if (!key || key.status !== "active") {
+          throw new ApiError(400, "INVALID_OR_USED_KEY", "Chave inválida, já usada ou revogada.");
+        }
+        const days = Number(key.duration_days);
+        await tx`
+          update subscription_keys
+          set status = 'redeemed', redeemed_by = ${userId}, redeemed_at = now()
+          where id = ${key.id}
+        `;
+        const [updated] = await tx`
+          update users
+          set subscription_expires_at = greatest(coalesce(subscription_expires_at, now()), now()) + make_interval(days => ${days})
+          where id = ${userId}
+          returning subscription_lifetime, subscription_expires_at
+        `;
+        return {
+          planCode: String(key.plan_code),
+          durationDays: days,
+          lifetime: Boolean(updated?.subscription_lifetime),
+          expiresAt: updated?.subscription_expires_at
+            ? new Date(updated.subscription_expires_at).toISOString()
+            : null,
+        };
+      });
+
+      return reply.send({ ok: true, active: true, ...result });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post("/v1/billing/checkout", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      checkRateLimit(`billing:checkout:${userId}`, 15, 10 * 60_000);
+      const mpToken = process.env.MP_ACCESS_TOKEN?.trim();
+      if (!mpToken) {
+        throw new ApiError(503, "PAYMENT_UNAVAILABLE", "Pagamento indisponível no momento.");
+      }
+
+      const body = (request.body ?? {}) as { planCode?: unknown };
+      const planCode = typeof body.planCode === "string" ? body.planCode.trim().toLowerCase() : "";
+      const [plan] = await sql`
+        select code, label, duration_days, price_cents, checkout_enabled
+        from subscription_plans
+        where code = ${planCode} and checkout_enabled = true
+        limit 1
+      `;
+      if (!plan) {
+        throw new ApiError(400, "INVALID_PLAN", "Plano inválido ou indisponível.");
+      }
+
+      const [user] = await sql`select email from users where id = ${userId} limit 1`;
+      const unitPrice = Number(plan.price_cents) / 100;
+      const publicBase = (process.env.PUBLIC_API_URL || "https://api.cloudfy.shop").replace(/\/+$/, "");
+
+      const mpRes = await fetch("https://api.mercadopago.com/checkout/preferences", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${mpToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          items: [
+            {
+              id: String(plan.code),
+              title: `OFFY — ${plan.label}`,
+              quantity: 1,
+              currency_id: "BRL",
+              unit_price: unitPrice,
+            },
+          ],
+          payer: user?.email ? { email: String(user.email) } : undefined,
+          external_reference: `${userId}:${plan.code}`,
+          notification_url: `${publicBase}/v1/billing/webhook/mercadopago`,
+          back_urls: {
+            success: `${publicBase}/?payment=success`,
+            pending: `${publicBase}/?payment=pending`,
+            failure: `${publicBase}/?payment=failure`,
+          },
+          auto_return: "approved",
+        }),
+      });
+
+      if (!mpRes.ok) {
+        const errText = await mpRes.text().catch(() => "");
+        request.log.error({ status: mpRes.status, errText }, "mercadopago preference creation failed");
+        throw new ApiError(502, "PAYMENT_GATEWAY_ERROR", "Falha ao criar checkout no Mercado Pago.");
+      }
+
+      const pref = (await mpRes.json()) as { id?: string; init_point?: string; sandbox_init_point?: string };
+      const checkoutUrl = pref.init_point || pref.sandbox_init_point;
+      if (!checkoutUrl) {
+        throw new ApiError(502, "PAYMENT_GATEWAY_ERROR", "URL de checkout não retornada.");
+      }
+
+      return reply.send({ checkoutUrl, preferenceId: pref.id ?? null });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post("/v1/billing/webhook/mercadopago", async (request, reply) => {
+    try {
+      const mpToken = process.env.MP_ACCESS_TOKEN?.trim();
+      const mpSecret = process.env.MP_WEBHOOK_SECRET?.trim() ?? "";
+      if (!mpToken) return reply.status(200).send({ ok: true });
+
+      const query = (request.query ?? {}) as Record<string, unknown>;
+      const body = (request.body ?? {}) as Record<string, any>;
+      const dataId = String(query["data.id"] ?? body?.data?.id ?? body?.id ?? "").trim();
+      const eventType = String(body?.type ?? query?.type ?? query?.topic ?? "").toLowerCase();
+
+      if (!dataId) return reply.status(200).send({ ok: true });
+
+      const xSignature = request.headers["x-signature"] as string | undefined;
+      const xRequestId = request.headers["x-request-id"] as string | undefined;
+      if (mpSecret && !verifyMercadoPagoSignature(xSignature, xRequestId, dataId, mpSecret)) {
+        request.log.warn({ dataId }, "invalid mercadopago webhook signature");
+        return reply.status(401).send({ code: "INVALID_SIGNATURE" });
+      }
+
+      // Consultar o status real diretamente na API do Mercado Pago
+      if (eventType.includes("order")) {
+        const orderRes = await fetch(`https://api.mercadopago.com/v1/orders/${encodeURIComponent(dataId)}`, {
+          headers: { Authorization: `Bearer ${mpToken}` },
+        });
+        if (!orderRes.ok) return reply.status(200).send({ ok: true });
+        const order = (await orderRes.json()) as any;
+        const status = String(order?.status ?? "").toLowerCase();
+        const extRef = String(order?.external_reference ?? "");
+        const [userId, planCode] = extRef.split(":");
+        const amountCents = Math.round(Number(order?.total_amount ?? 0) * 100);
+        if ((status === "processed" || status === "paid" || status === "approved") && userId && planCode) {
+          await creditSubscriptionDays(userId, planCode, `order:${dataId}`, amountCents, status);
+        }
+        return reply.status(200).send({ ok: true });
+      }
+
+      const payRes = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(dataId)}`, {
+        headers: { Authorization: `Bearer ${mpToken}` },
+      });
+      if (!payRes.ok) return reply.status(200).send({ ok: true });
+      const payment = (await payRes.json()) as any;
+      const status = String(payment?.status ?? "").toLowerCase();
+      const extRef = String(payment?.external_reference ?? "");
+      const [userId, planCode] = extRef.split(":");
+      const amountCents = Math.round(Number(payment?.transaction_amount ?? 0) * 100);
+
+      if (status === "approved" && userId && planCode) {
+        await creditSubscriptionDays(userId, planCode, `pay:${dataId}`, amountCents, status);
+      }
+
+      return reply.status(200).send({ ok: true });
+    } catch (error) {
+      request.log.error(error, "mercadopago webhook error");
+      return reply.status(200).send({ ok: true });
+    }
+  });
+}
