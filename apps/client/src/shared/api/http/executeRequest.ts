@@ -6,6 +6,7 @@ import {
   refreshAuthSession,
 } from "../auth-session";
 import { getApiBaseUrl } from "../baseUrl";
+import { getDeviceFingerprint } from "../deviceFingerprint";
 import { signApiRequest, syncServerTime } from "../requestSigner";
 import { telemetry } from "@/shared/telemetry";
 import { ApiError } from "../apiError";
@@ -119,7 +120,10 @@ async function send(
   token: string | null,
 ): Promise<Response> {
   const body = requestBody(input.method, input.body);
-  const signed = await signApiRequest(input.method, input.path, body ?? null);
+  const [signed, deviceFingerprint] = await Promise.all([
+    signApiRequest(input.method, input.path, body ?? null),
+    getDeviceFingerprint(),
+  ]);
   const { Authorization: _ignored, ...extra } = input.headers ?? {};
   try {
     const res = await fetchWithTimeout(
@@ -132,6 +136,9 @@ async function send(
         headers: {
           ...(body != null ? { "Content-Type": "application/json" } : {}),
           "X-Client-Version": pkg.version,
+          ...(deviceFingerprint
+            ? { "X-Device-Fingerprint": deviceFingerprint }
+            : {}),
           ...extra,
           ...signed,
           ...(token ? { Authorization: `Bearer ${token}` } : {}),

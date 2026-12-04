@@ -292,6 +292,7 @@ export interface OffyElectronApi {
     lyrics?: unknown,
   ) => Promise<boolean>;
   pathForFile: (file: File) => string;
+  getDeviceFingerprint: () => Promise<string | null>;
   spotifyAuth: SpotifyAuthApi;
 }
 
@@ -585,6 +586,7 @@ const api: OffyElectronApi = {
   savedTracksSetLyrics: (trackId, state, lyrics) =>
     ipcRenderer.invoke("saved-tracks:lyrics-set", trackId, state, lyrics),
   pathForFile: (file) => webUtils.getPathForFile(file),
+  getDeviceFingerprint: () => ipcRenderer.invoke("device:get-fingerprint"),
   spotifyAuth: {
     login: () => ipcRenderer.invoke("spotify-auth:login"),
     logout: () => ipcRenderer.invoke("spotify-auth:logout"),

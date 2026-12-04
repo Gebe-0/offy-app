@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { CheckFill, CloseLine, Key2Line, Refresh2Line } from "@mingcute/react";
 import { useAuthStore } from "@/features/auth";
 import { getApiBaseUrl, getAuthSession } from "@/shared/api";
+import { getDeviceFingerprint } from "@/shared/api/deviceFingerprint";
 import { Button, TextInput, showToast } from "@/shared/ui";
 
 export interface BillingPlan {
@@ -15,6 +17,7 @@ export interface BillingStatus {
   active: boolean;
   lifetime: boolean;
   expiresAt: string | null;
+  trialJustGranted?: boolean;
 }
 
 const OPEN_BILLING_EVENT = "offy:open-billing";
@@ -25,10 +28,12 @@ export function openBillingModal() {
 
 export async function billingFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const token = getAuthSession()?.accessToken;
+  const deviceFingerprint = await getDeviceFingerprint();
   const res = await fetch(`${getApiBaseUrl()}${path}`, {
     ...opts,
     headers: {
       "Content-Type": "application/json",
+      ...(deviceFingerprint ? { "X-Device-Fingerprint": deviceFingerprint } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(opts.headers ?? {}),
     },
@@ -111,6 +116,10 @@ export default function SubscriptionGate() {
           wasInactiveRef.current = true;
           void loadPlans();
           if (manual) showToast("Nenhuma assinatura ativa encontrada ainda.", "info");
+        } else if (next.trialJustGranted) {
+          wasInactiveRef.current = false;
+          window.dispatchEvent(new CustomEvent("offy:subscription-activated"));
+          showToast("Teste grátis de 24h ativado!", "success");
         } else if (wasInactiveRef.current) {
           wasInactiveRef.current = false;
           window.dispatchEvent(new CustomEvent("offy:subscription-activated"));
@@ -248,9 +257,9 @@ export default function SubscriptionGate() {
 
   const displayName = user?.displayName || user?.username || user?.email || "";
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center p-5 backdrop-blur-xl"
+      className="fixed inset-0 z-[500] flex items-center justify-center p-5 backdrop-blur-xl"
       style={{
         background:
           "radial-gradient(ellipse at 50% 0%, rgba(255, 77, 79, 0.10), transparent 55%), rgba(8, 8, 10, 0.90)",
@@ -443,6 +452,7 @@ export default function SubscriptionGate() {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

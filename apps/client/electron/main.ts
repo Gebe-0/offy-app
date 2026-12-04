@@ -88,6 +88,10 @@ import { registerLocalTrackScheme } from "./local-tracks/protocol.js";
 import { attachZoomControls } from "./zoom.js";
 import { handleTrusted } from "./ipc-guard.js";
 import {
+  getDeviceFingerprint,
+  warmupDeviceFingerprint,
+} from "./device-fingerprint.js";
+import {
   YOUTUBE_REQUEST_URLS,
   youtubeOriginFor,
 } from "./youtube/request-origin.js";
@@ -817,6 +821,13 @@ if (!gotTheLock) {
     ipcMain.handle("app:get-version", () => {
       return app.getVersion();
     });
+
+    handleTrusted(
+      "device:get-fingerprint",
+      () => getDeviceFingerprint(),
+      isMainWindowFrame,
+    );
+    warmupDeviceFingerprint();
 
     let lastIconBytes: Buffer | null = null;
     // serialize fs work on the icon theme so rapid accent switches cannot

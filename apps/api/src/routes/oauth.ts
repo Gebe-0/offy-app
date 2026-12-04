@@ -2,8 +2,9 @@ import crypto from "node:crypto";
 import type postgres from "postgres";
 import type { FastifyInstance } from "fastify";
 import type { AuthTokens } from "@offy/contracts";
-import { sql } from "../db.js";
+import { sql, type Sql } from "../db.js";
 import { env } from "../env.js";
+import { claimTrialIfEligible, extractDeviceFingerprint } from "../trial.js";
 import {
   accessTokenExpiry,
   hashPassword,
@@ -217,6 +218,7 @@ async function createOAuthUser(
     avatarUrl: string | null;
     providerEmail: string | null;
   },
+  trialContext?: { deviceFingerprint: string | null; ip?: string | null },
 ): Promise<any> {
   const username = await generateUniqueUsername(
     tx,
@@ -239,6 +241,20 @@ async function createOAuthUser(
       ${user.id}, ${provider}, ${profile.providerUserId}, ${profile.providerEmail}, ${profile.displayName}, ${profile.avatarUrl}
     )
   `;
+  if (trialContext) {
+    const trial = await claimTrialIfEligible(
+      {
+        userId: user.id,
+        deviceFingerprint: trialContext.deviceFingerprint,
+        ip: trialContext.ip,
+        oauthSubject: { provider, providerUserId: profile.providerUserId },
+      },
+      tx as unknown as Sql,
+    );
+    if (trial.granted) {
+      user.subscription_expires_at = trial.expiresAt;
+    }
+  }
   return user;
 }
 
@@ -467,6 +483,27 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
         `;
         if (connRows[0]) {
           await tx`update oauth_login_attempts set status = 'consumed' where id = ${attemptId}`;
+          if (
+            !connRows[0].subscription_lifetime &&
+            connRows[0].role !== "admin" &&
+            !connRows[0].subscription_expires_at
+          ) {
+            const trial = await claimTrialIfEligible(
+              {
+                userId: connRows[0].id,
+                deviceFingerprint: extractDeviceFingerprint(request.headers),
+                ip: request.ip,
+                oauthSubject: {
+                  provider: String(attempt.provider),
+                  providerUserId: String(attempt.provider_user_id),
+                },
+              },
+              tx as unknown as Sql,
+            );
+            if (trial.granted) {
+              connRows[0].subscription_expires_at = trial.expiresAt;
+            }
+          }
           return ({
             status: "signed_in",
             tokens: await issueTokens(tx, connRows[0]),
@@ -499,12 +536,21 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
 
         // New user: create account & link automatically
         if (!isVerifiedProviderEmail(attempt, email)) return { status: "email_required", emailHint: email };
-        const created = await createOAuthUser(tx, email, attempt.provider as OAuthProvider, {
-          providerUserId: String(attempt.provider_user_id),
-          displayName: attempt.provider_display_name ?? null,
-          avatarUrl: attempt.provider_avatar_url ?? null,
-          providerEmail: normalizeProviderEmail(attempt.provider_email),
-        });
+        const created = await createOAuthUser(
+          tx,
+          email,
+          attempt.provider as OAuthProvider,
+          {
+            providerUserId: String(attempt.provider_user_id),
+            displayName: attempt.provider_display_name ?? null,
+            avatarUrl: attempt.provider_avatar_url ?? null,
+            providerEmail: normalizeProviderEmail(attempt.provider_email),
+          },
+          {
+            deviceFingerprint: extractDeviceFingerprint(request.headers),
+            ip: request.ip,
+          },
+        );
         await tx`update oauth_login_attempts set status = 'consumed' where id = ${attemptId}`;
         return ({
           status: "signed_in",
@@ -611,12 +657,21 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
           return null;
         }
 
-        const created = await createOAuthUser(tx, email, attempt.provider as OAuthProvider, {
-          providerUserId: String(attempt.provider_user_id),
-          displayName: attempt.provider_display_name ?? null,
-          avatarUrl: attempt.provider_avatar_url ?? null,
-          providerEmail: normalizeProviderEmail(attempt.provider_email),
-        });
+        const created = await createOAuthUser(
+          tx,
+          email,
+          attempt.provider as OAuthProvider,
+          {
+            providerUserId: String(attempt.provider_user_id),
+            displayName: attempt.provider_display_name ?? null,
+            avatarUrl: attempt.provider_avatar_url ?? null,
+            providerEmail: normalizeProviderEmail(attempt.provider_email),
+          },
+          {
+            deviceFingerprint: extractDeviceFingerprint(request.headers),
+            ip: request.ip,
+          },
+        );
         await tx`update oauth_login_attempts set status = 'consumed' where id = ${attemptId}`;
         return (await issueTokens(tx, created));
       });

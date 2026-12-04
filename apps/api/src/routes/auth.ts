@@ -1,8 +1,9 @@
 import crypto from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { AuthTokens } from "@offy/contracts";
-import { sql } from "../db.js";
+import { sql, type Sql } from "../db.js";
 import { sendPasswordResetEmail } from "../email.js";
+import { claimTrialIfEligible, extractDeviceFingerprint } from "../trial.js";
 import {
   accessTokenExpiry,
   getDummyPasswordHash,
@@ -90,12 +91,24 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       if (existing[0]) throw new ApiError(409, "ACCOUNT_EXISTS", "ACCOUNT_EXISTS");
 
       const passwordHash = await hashPassword(password);
-      const inserted = await sql`
-        insert into users (email, password_hash, username, display_name)
-        values (${email}, ${passwordHash}, ${username}, ${displayName})
-        returning *
-      `;
-      return reply.send(await issueTokens(inserted[0]));
+      const deviceFingerprint = extractDeviceFingerprint(request.headers);
+      const created = await sql.begin(async (tx) => {
+        const inserted = await tx`
+          insert into users (email, password_hash, username, display_name)
+          values (${email}, ${passwordHash}, ${username}, ${displayName})
+          returning *
+        `;
+        const user = inserted[0];
+        const trial = await claimTrialIfEligible(
+          { userId: user.id, deviceFingerprint, ip: request.ip },
+          tx as unknown as Sql,
+        );
+        if (trial.granted) {
+          user.subscription_expires_at = trial.expiresAt;
+        }
+        return user;
+      });
+      return reply.send(await issueTokens(created));
     } catch (error) {
       return sendError(reply, error);
     }
@@ -123,6 +136,16 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         await sql`update users set has_password = true
           where id = ${row.id} and has_password is null and password_hash = ${row.password_hash}`;
         row.has_password = true;
+      }
+      if (!row.subscription_lifetime && row.role !== "admin" && !row.subscription_expires_at) {
+        const trial = await claimTrialIfEligible({
+          userId: row.id,
+          deviceFingerprint: extractDeviceFingerprint(request.headers),
+          ip: request.ip,
+        });
+        if (trial.granted) {
+          row.subscription_expires_at = trial.expiresAt;
+        }
       }
       return reply.send(await issueTokens(row));
     } catch (error) {

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Search3Fill } from "@mingcute/react";
 import PopularTracksSection from "./PopularTracksSection";
 import DailyMixesSection from "./DailyMixesSection";
 import MyWaveHero, { MyWaveBackdrop } from "./MyWaveHero";
@@ -10,6 +11,7 @@ import { useRecentlyPlayed } from "../hooks/useRecentlyPlayed";
 import { useDailyMixes } from "../hooks/useDailyMixes";
 import { useMostSaved, usePopularAlbums } from "../hooks/useExploreCollections";
 import { useTranslation } from "@/languages";
+import { useModalStore } from "@/features/library/store/modalStore";
 import Button from "@/shared/ui/Button";
 import { useHomeBackdrop } from "../hooks/useHomeBackdrop";
 
@@ -33,12 +35,18 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
   const homeBackdrop = useHomeBackdrop(dailyMixes);
 
   const hasMixesSlot = hasMixes || mixesLoading;
+  const isNewAccount =
+    !recentLoading &&
+    !mixesLoading &&
+    !hasMixes &&
+    recentlyPlayed.length === 0;
   const isDataLoading =
     tracksLoading ||
     allTimeLoading ||
     recentLoading ||
     albumsLoading ||
-    savedLoading;
+    savedLoading ||
+    (recentlyPlayed.length === 0 && mixesLoading);
 
   const isReady = !isDataLoading;
   const nothingLoaded =
@@ -64,7 +72,7 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
     // the header only sits on the right now, so the feed starts at the top:
     // the 36px "Your Mixes" row is centred on the sidebar logo (16px + 23px / 2)
     <div className="relative h-full w-full overflow-y-auto overflow-x-hidden bg-transparent pt-[10px] pb-(--page-inset-bottom)">
-      {isReady && !nothingLoaded && <MyWaveBackdrop />}
+      {isReady && !nothingLoaded && !isNewAccount && <MyWaveBackdrop />}
       <div className="relative z-1 grid grid-cols-1 items-start w-full">
         {isReady && nothingLoaded && (
           <div className="col-start-1 row-start-1 flex min-h-[60vh] w-full flex-col items-center justify-center gap-[6px] px-[24px] text-center">
@@ -84,7 +92,28 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
           </div>
         )}
 
-        {isReady && !nothingLoaded && (
+        {isReady && !nothingLoaded && isNewAccount && (
+          <div className="col-start-1 row-start-1 flex min-h-[65vh] w-full flex-col items-center justify-center gap-[14px] px-[24px] text-center">
+            <div className="flex max-w-[380px] flex-col gap-[6px]">
+              <h2 className="m-0 text-heading font-[600] text-text-primary">
+                {t("home.new_account_title")}
+              </h2>
+              <p className="m-0 text-body leading-relaxed text-text-tertiary">
+                {t("home.new_account_desc")}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => useModalStore.getState().openSearch()}
+              className="mt-[2px] inline-flex !h-[36px] cursor-pointer items-center gap-[6px] rounded-lg border border-border-primary bg-bg-elevated px-[16px] text-body font-[500] text-text-primary transition-all hover:bg-border-alpha-14 active:scale-[0.96]"
+            >
+              <Search3Fill size={15} />
+              <span>{t("home.new_account_cta")}</span>
+            </button>
+          </div>
+        )}
+
+        {isReady && !nothingLoaded && !isNewAccount && (
           <div className="col-start-1 row-start-1 w-full pb-[16px]">
             <MyWaveHero />
             {mixesLoading ? (

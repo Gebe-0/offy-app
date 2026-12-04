@@ -5,9 +5,7 @@ import { ApiError, requireUserId, sendError } from "../http.js";
 import { hashSubscriptionKey } from "./billing.js";
 
 function getClientIp(request: FastifyRequest): string {
-  const xff = request.headers["x-forwarded-for"];
-  const raw = Array.isArray(xff) ? xff[0] : (xff ?? request.ip ?? "");
-  return String(raw).split(",")[0].trim().replace(/^::ffff:/, "");
+  return String(request.ip ?? "").trim().replace(/^::ffff:/, "");
 }
 
 function isTailscaleOrLocal(ip: string): boolean {
@@ -506,6 +504,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
   }
   .badge::before { content: ""; width: 5px; height: 5px; border-radius: 999px; background: currentColor; }
   .badge.active { background: var(--ok-soft); color: var(--ok); }
+  .badge.trial { background: var(--info-soft); color: var(--info); }
   .badge.lifetime { background: var(--gold-soft); color: var(--gold); }
   .badge.expired { background: var(--danger-soft); color: #f87171; }
   .badge.none { background: rgba(255,255,255,0.05); color: var(--text-3); }
@@ -650,6 +649,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
             <div class="seg" id="userFilters">
               <button class="active" data-f="all" onclick="setUserFilter('all')">Todos</button>
               <button data-f="active" onclick="setUserFilter('active')">Ativos</button>
+              <button data-f="trial" onclick="setUserFilter('trial')">Em trial</button>
               <button data-f="lifetime" onclick="setUserFilter('lifetime')">Vitalício</button>
               <button data-f="inactive" onclick="setUserFilter('inactive')">Sem plano</button>
             </div>
@@ -874,6 +874,13 @@ function getUserSubInfo(u) {
     const days = Math.floor(totalHours / 24);
     const hours = totalHours % 24;
     const rem = days > 0 ? days + "d " + hours + "h restantes" : Math.max(1, hours) + "h restantes";
+    if (u.trial && u.trial.active) {
+      return {
+        status: "trial",
+        label: "Trial · " + rem,
+        detail: "HWID " + u.trial.hwidPrefix,
+      };
+    }
     return { status: "active", label: rem, detail: "Até " + formatDate(u.expiresAt) };
   }
   const agoDays = Math.max(1, Math.floor(Math.abs(ms) / 86400000));
@@ -889,9 +896,10 @@ function renderUsers() {
   const q = (document.getElementById("userSearch").value || "").trim().toLowerCase();
   const list = state.users.filter(u => {
     const info = getUserSubInfo(u);
-    if (userFilter === "active" && info.status !== "active" && info.status !== "lifetime") return false;
+    if (userFilter === "active" && info.status !== "active" && info.status !== "lifetime" && info.status !== "trial") return false;
+    if (userFilter === "trial" && info.status !== "trial") return false;
     if (userFilter === "lifetime" && info.status !== "lifetime") return false;
-    if (userFilter === "inactive" && (info.status === "active" || info.status === "lifetime")) return false;
+    if (userFilter === "inactive" && (info.status === "active" || info.status === "lifetime" || info.status === "trial")) return false;
     if (!q) return true;
     return (
       (u.displayName || "").toLowerCase().includes(q) ||
@@ -909,7 +917,7 @@ function renderUsers() {
   tbody.innerHTML = list.map(u => {
     const sub = getUserSubInfo(u);
     const uid = esc(u.id);
-    const hasSub = sub.status === "active" || sub.status === "lifetime";
+    const hasSub = sub.status === "active" || sub.status === "lifetime" || sub.status === "trial";
     return (
       '<tr>' +
         '<td>' +
@@ -934,6 +942,7 @@ function renderUsers() {
             '<button class="act sub" ' + (!u.expiresAt ? 'disabled' : '') + ' onclick="userAction(this,\\'' + uid + '\\',\\'sub_30\\')">-30d</button>' +
             '<button class="act life" ' + (u.lifetime ? 'disabled' : '') + ' onclick="userAction(this,\\'' + uid + '\\',\\'lifetime\\')">Vitalício</button>' +
             '<button class="act rev" ' + (!hasSub ? 'disabled' : '') + ' onclick="userAction(this,\\'' + uid + '\\',\\'revoke\\')">Revogar</button>' +
+            (u.trial ? '<button class="act" onclick="userAction(this,\\'' + uid + '\\',\\'reset_trial\\')">Reset trial</button>' : '') +
             '<button class="act" onclick="disconnectUser(this,\\'' + uid + '\\',\\'' + esc(u.username) + '\\')">Desconectar</button>' +
             '<button class="act del" ' + (u.role === "admin" ? 'disabled' : '') + ' onclick="deleteUser(this,\\'' + uid + '\\',\\'' + esc(u.username) + '\\')">Excluir</button>' +
           '</div>' +
@@ -953,7 +962,7 @@ function renderAll() {
 
   document.getElementById("stats").innerHTML = [
     ["Usuários", s.totalUsers, s.expiredSubscriptions + " expirados"],
-    ["Assinaturas ativas", s.activeSubscriptions, "Inclui vitalícios"],
+    ["Assinaturas ativas", s.activeSubscriptions, "Inclui vitalícios · " + (s.activeTrials || 0) + " em trial"],
     ["Vitalícios", s.lifetimeUsers, "Sem vencimento"],
     ["Keys disponíveis", s.activeKeys, s.redeemedKeys + " resgatadas"],
     ["Receita MP", "R$ " + (s.revenueCents / 100).toFixed(2).replace(".", ","), "Pagamentos aprovados"]
@@ -1080,6 +1089,7 @@ function stepInput(id, delta, min, max, decimals) {
 
 async function userAction(btn, userId, action) {
   if (action === "revoke" && !confirm("Revogar a assinatura deste usuário?")) return;
+  if (action === "reset_trial" && !confirm("Resetar o registro de trial deste usuário e liberar o HWID?")) return;
   const prev = btn.textContent;
   btn.disabled = true;
   btn.textContent = "...";
@@ -1215,15 +1225,21 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
             count(*) filter (where subscription_lifetime = false and subscription_expires_at is not null and subscription_expires_at <= now())::int as expired_subs,
             (select count(*)::int from subscription_keys where status = 'active') as active_keys,
             (select count(*)::int from subscription_keys where status = 'redeemed') as redeemed_keys,
+            (select count(*)::int from trial_claims tc join users tu on tu.id = tc.user_id where tc.revoked_at is null and tu.subscription_lifetime = false and tu.role <> 'admin' and tu.subscription_expires_at > now() and tu.subscription_expires_at <= tc.expires_at + interval '1 second') as active_trials,
             coalesce((select sum(amount_cents)::bigint from subscription_payments where status in ('approved','paid','processed')), 0) as revenue_cents
           from users
         `,
         sql`select code, label, duration_days, price_cents, checkout_enabled from subscription_plans order by sort_order asc`,
         sql`select id, code_prefix, plan_code, duration_days, note, status, created_at from subscription_keys order by created_at desc limit 50`,
         sql`
-          select id, display_name, username, email, role, subscription_lifetime, subscription_expires_at, last_client_version, created_at
-          from users
-          order by created_at desc
+          select
+            u.id, u.display_name, u.username, u.email, u.role,
+            u.subscription_lifetime, u.subscription_expires_at, u.last_client_version, u.created_at,
+            tc.id as trial_id, tc.hwid_hash as trial_hwid_hash,
+            tc.granted_at as trial_granted_at, tc.expires_at as trial_expires_at, tc.revoked_at as trial_revoked_at
+          from users u
+          left join trial_claims tc on tc.user_id = u.id
+          order by u.created_at desc
           limit 500
         `,
         sql`
@@ -1250,19 +1266,42 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
           expiredSubscriptions: Number(stats?.expired_subs ?? 0),
           activeKeys: Number(stats?.active_keys ?? 0),
           redeemedKeys: Number(stats?.redeemed_keys ?? 0),
+          activeTrials: Number(stats?.active_trials ?? 0),
           revenueCents: Number(stats?.revenue_cents ?? 0),
         },
-        users: users.map((u: any) => ({
-          id: String(u.id),
-          displayName: u.display_name ? String(u.display_name) : String(u.username),
-          username: String(u.username),
-          email: String(u.email),
-          role: String(u.role ?? "user"),
-          lifetime: Boolean(u.subscription_lifetime),
-          expiresAt: u.subscription_expires_at ? new Date(u.subscription_expires_at).toISOString() : null,
-          clientVersion: u.last_client_version ? String(u.last_client_version) : null,
-          createdAt: u.created_at,
-        })),
+        users: users.map((u: any) => {
+          const expiresAtIso = u.subscription_expires_at ? new Date(u.subscription_expires_at).toISOString() : null;
+          const trialExpiresIso = u.trial_expires_at ? new Date(u.trial_expires_at).toISOString() : null;
+          const trialActive =
+            Boolean(u.trial_id) &&
+            !u.trial_revoked_at &&
+            !u.subscription_lifetime &&
+            u.role !== "admin" &&
+            expiresAtIso !== null &&
+            trialExpiresIso !== null &&
+            new Date(expiresAtIso).getTime() > Date.now() &&
+            new Date(expiresAtIso).getTime() <= new Date(trialExpiresIso).getTime() + 1000;
+          return {
+            id: String(u.id),
+            displayName: u.display_name ? String(u.display_name) : String(u.username),
+            username: String(u.username),
+            email: String(u.email),
+            role: String(u.role ?? "user"),
+            lifetime: Boolean(u.subscription_lifetime),
+            expiresAt: expiresAtIso,
+            clientVersion: u.last_client_version ? String(u.last_client_version) : null,
+            createdAt: u.created_at,
+            trial: u.trial_id
+              ? {
+                  grantedAt: u.trial_granted_at,
+                  expiresAt: trialExpiresIso,
+                  revokedAt: u.trial_revoked_at ?? null,
+                  hwidPrefix: String(u.trial_hwid_hash ?? "").slice(0, 12),
+                  active: trialActive,
+                }
+              : null,
+          };
+        }),
         plans: plans.map((p: any) => ({
           code: String(p.code),
           label: String(p.label),
@@ -1406,10 +1445,34 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
           returning username, subscription_lifetime, subscription_expires_at
         `;
       } else if (action === "revoke") {
-        [updated] = await sql`
-          update users set subscription_lifetime = false, subscription_expires_at = null where id = ${u.id}
-          returning username, subscription_lifetime, subscription_expires_at
-        `;
+        [updated] = await sql.begin(async (tx) => {
+          await tx`update trial_claims set revoked_at = now() where user_id = ${u.id} and revoked_at is null`;
+          return tx`
+            update users set subscription_lifetime = false, subscription_expires_at = null where id = ${u.id}
+            returning username, subscription_lifetime, subscription_expires_at
+          `;
+        });
+      } else if (action === "reset_trial") {
+        [updated] = await sql.begin(async (tx) => {
+          const [tc] = await tx`select expires_at from trial_claims where user_id = ${u.id} limit 1`;
+          await tx`delete from trial_claims where user_id = ${u.id}`;
+          if (tc?.expires_at) {
+            return tx`
+              update users
+              set subscription_expires_at = case
+                when subscription_expires_at is not null and subscription_expires_at <= ${tc.expires_at}::timestamptz + interval '1 second'
+                then null
+                else subscription_expires_at
+              end
+              where id = ${u.id}
+              returning username, subscription_lifetime, subscription_expires_at
+            `;
+          }
+          return tx`
+            select username, subscription_lifetime, subscription_expires_at
+            from users where id = ${u.id}
+          `;
+        });
       } else {
         throw new ApiError(400, "INVALID_ACTION", "Ação inválida.");
       }

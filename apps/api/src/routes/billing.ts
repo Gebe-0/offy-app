@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { sql } from "../db.js";
+import { claimTrialIfEligible, extractDeviceFingerprint } from "../trial.js";
 import { ApiError, requireUserId, sendError } from "../http.js";
 import { checkRateLimit } from "../rateLimit.js";
 
@@ -99,9 +100,21 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
       `;
       if (!user) throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
       const lifetime = Boolean(user.subscription_lifetime) || user.role === "admin";
-      const expiresAt = user.subscription_expires_at
+      let expiresAt = user.subscription_expires_at
         ? new Date(user.subscription_expires_at).toISOString()
         : null;
+      let trialJustGranted = false;
+      if (!lifetime && expiresAt === null) {
+        const trial = await claimTrialIfEligible({
+          userId,
+          deviceFingerprint: extractDeviceFingerprint(request.headers),
+          ip: request.ip,
+        });
+        if (trial.granted && trial.expiresAt) {
+          expiresAt = new Date(trial.expiresAt).toISOString();
+          trialJustGranted = true;
+        }
+      }
       const active =
         lifetime ||
         (expiresAt !== null && new Date(expiresAt).getTime() > Date.now());
@@ -110,6 +123,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
         lifetime,
         expiresAt,
         role: String(user.role ?? "user"),
+        trialJustGranted,
       });
     } catch (error) {
       return sendError(reply, error);

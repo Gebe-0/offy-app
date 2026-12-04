@@ -24,6 +24,7 @@ export const env = {
   port: Number(process.env.PORT ?? 8787),
   host: process.env.HOST ?? "0.0.0.0",
   authSecret,
+  hwidPepper: (process.env.HWID_PEPPER ?? "").trim() || authSecret,
   corsOrigin: process.env.CORS_ORIGIN ?? "*",
   publicApiUrl: (process.env.PUBLIC_API_URL ?? "https://api.cloudfy.shop").replace(/\/+$/, ""),
   googleClientId: (process.env.GOOGLE_CLIENT_ID ?? "").trim(),

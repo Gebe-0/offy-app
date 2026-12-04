@@ -21,6 +21,7 @@ https://api.cloudfy.shop, https://cloudfy.shop {
 	@appRoutes path /v1/* /track* /playlist* /album* /artist* /jam*
 	handle @appRoutes {
 		reverse_proxy api:8080 {
+			header_up -X-Offy-Tailscale
 			transport http {
 				read_timeout 120s
 				write_timeout 120s
@@ -29,7 +30,9 @@ https://api.cloudfy.shop, https://cloudfy.shop {
 	}
 
 	handle {
-		reverse_proxy api:8080
+		reverse_proxy api:8080 {
+			header_up -X-Offy-Tailscale
+		}
 	}
 
 	log {
@@ -41,6 +44,8 @@ https://api.cloudfy.shop, https://cloudfy.shop {
 					replace token REDACTED
 				}
 				request>headers>Authorization delete
+				request>headers>X-Device-Fingerprint delete
+				request>headers>X-Liner-Signature delete
 			}
 		}
 	}
