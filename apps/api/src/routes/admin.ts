@@ -69,40 +69,75 @@ const ADMIN_HTML = `<!DOCTYPE html>
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>OFFY Admin</title>
 <style>
-  :root{--bg:#09090b;--card:#111114;--border:rgba(255,255,255,.08);--text:#f4f4f5;--muted:#a1a1aa;--accent:#ff4d4f}
-  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:20px}
-  .wrap{max-width:980px;margin:0 auto} h1{margin:0 0 16px;font-size:22px} h2{margin:0 0 12px;font-size:16px}
-  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:16px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
-  .stat{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px}
-  .stat .v{font-size:24px;font-weight:700;margin-top:4px} .stat .k{font-size:12px;color:var(--muted)}
-  input,select,button{font:inherit;border-radius:10px;border:1px solid var(--border);background:#18181b;color:var(--text);padding:10px 12px}
-  button{background:var(--accent);border:0;color:#fff;font-weight:600;cursor:pointer} button.sec{background:#27272a}
+  :root{--bg:#09090b;--surface:#111114;--surface2:#17171b;--border:rgba(255,255,255,.07);--border-strong:rgba(255,255,255,.14);--text:#f4f4f5;--muted:#a1a1aa;--dim:#71717a;--accent:#ff4d4f;--accent-soft:rgba(255,77,79,.14);--ok:#22c55e;--ok-soft:rgba(34,197,94,.14);--info:#60a5fa;--info-soft:rgba(96,165,250,.14)}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased;padding:24px 16px 48px}
+  .wrap{max-width:1040px;margin:0 auto}
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:24px;padding-bottom:16px;border-bottom:1px solid var(--border)}
+  .brand{display:flex;align-items:center;gap:10px}
+  .dot{width:10px;height:10px;border-radius:999px;background:var(--accent)}
+  .brand h1{margin:0;font-size:18px;font-weight:700;letter-spacing:-0.02em}
+  .pill{font-size:11px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--surface2);color:var(--muted);border:1px solid var(--border)}
+  h2{margin:0 0 14px;font-size:15px;font-weight:600;letter-spacing:-0.01em}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:20px;margin-bottom:16px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin-bottom:16px}
+  .stat{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px}
+  .stat .k{font-size:12px;color:var(--muted);font-weight:500}
+  .stat .v{font-size:26px;font-weight:700;margin-top:6px;letter-spacing:-0.02em;font-variant-numeric:tabular-nums}
+  input,select,button{font:inherit;font-size:13px;border-radius:11px;border:1px solid var(--border);background:var(--surface2);color:var(--text);padding:10px 12px;outline:none;transition:border-color .15s,background .15s,opacity .15s}
+  input:focus,select:focus{border-color:var(--border-strong)}
+  button{background:var(--accent);border:0;color:#fff;font-weight:600;cursor:pointer;padding:10px 16px}
+  button:hover{opacity:.92}
+  button.sec{background:var(--surface2);border:1px solid var(--border);color:var(--text)}
+  button.sec:hover{border-color:var(--border-strong);background:#1f1f25}
   .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-  table{width:100%;border-collapse:collapse;font-size:13px} th,td{text-align:left;padding:8px;border-bottom:1px solid var(--border)}
-  .mono{font-family:ui-monospace,monospace} .muted{color:var(--muted);font-size:12px}
-  .keys-out{background:#050507;border:1px solid var(--border);border-radius:10px;padding:12px;margin-top:12px;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:13px}
+  .table-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;padding:10px 8px;color:var(--dim);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--border)}
+  td{padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+  .muted{color:var(--muted);font-size:12px}
+  .badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600}
+  .badge.active{background:var(--ok-soft);color:var(--ok)}
+  .badge.redeemed{background:var(--info-soft);color:var(--info)}
+  .badge.revoked{background:var(--accent-soft);color:#ff7875}
+  .keys-out{background:#070709;border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:14px;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:13px;line-height:1.6}
+  .login-card{max-width:400px;margin:48px auto;padding:26px}
+  .login-card input{width:100%}
+  .login-card button{width:100%;height:42px}
+  .toast{position:fixed;right:20px;bottom:20px;background:#18181b;border:1px solid var(--border-strong);color:var(--text);padding:10px 14px;border-radius:12px;font-size:13px;box-shadow:0 12px 36px rgba(0,0,0,.5);opacity:0;transform:translateY(8px);transition:all .2s;pointer-events:none}
+  .toast.show{opacity:1;transform:translateY(0)}
   .hide{display:none}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>OFFY • Painel Administrativo</h1>
-  <div id="loginBox" class="card">
-    <h2>Entrar como Admin</h2>
-    <div class="row">
-      <input id="email" type="email" placeholder="Email admin" />
-      <input id="password" type="password" placeholder="Senha" />
-      <button onclick="doLogin()">Entrar</button>
+  <div class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <h1>OFFY Admin</h1>
+      <span class="pill">Tailscale Private</span>
     </div>
-    <p id="loginErr" class="muted" style="color:#ff6b6b"></p>
+    <button id="logoutBtn" class="sec hide" onclick="doLogout()">Sair</button>
+  </div>
+
+  <div id="loginBox" class="card login-card">
+    <h2>Entrar como Administrador</h2>
+    <p class="muted" style="margin:0 0 16px">Use o e-mail e senha da sua conta OFFY.</p>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <input id="email" type="email" placeholder="Email admin" />
+      <input id="password" type="password" placeholder="Senha" onkeydown="if(event.key==='Enter')doLogin()" />
+      <button onclick="doLogin()">Entrar no painel</button>
+    </div>
+    <p id="loginErr" class="muted" style="color:#ff7875;margin:12px 0 0"></p>
   </div>
 
   <div id="panel" class="hide">
     <div class="grid" id="stats"></div>
 
     <div class="card">
-      <h2>Gerar Keys</h2>
+      <h2>Gerar Keys de Assinatura</h2>
       <div class="row">
         <select id="planCode">
           <option value="daily">Diária (1 dia)</option>
@@ -111,8 +146,8 @@ const ADMIN_HTML = `<!DOCTYPE html>
           <option value="quarterly">Trimestral (90 dias)</option>
           <option value="yearly">Anual (365 dias)</option>
         </select>
-        <input id="qty" type="number" min="1" max="50" value="1" style="width:90px" />
-        <input id="note" type="text" placeholder="Nota opcional (ex: Sorteio)" style="flex:1;min-width:180px" />
+        <input id="qty" type="number" min="1" max="50" value="1" style="width:86px" title="Quantidade" />
+        <input id="note" type="text" placeholder="Nota opcional (ex: Sorteio Discord)" style="flex:1;min-width:180px" />
         <button onclick="genKeys()">Gerar</button>
         <button class="sec" onclick="copyKeys()">Copiar</button>
       </div>
@@ -120,7 +155,7 @@ const ADMIN_HTML = `<!DOCTYPE html>
     </div>
 
     <div class="card">
-      <h2>Gerenciar Assinatura de Usuário</h2>
+      <h2>Gerenciar Usuário</h2>
       <div class="row">
         <input id="targetUser" type="text" placeholder="Email ou @username" style="flex:1;min-width:200px" />
         <select id="userAction">
@@ -130,23 +165,37 @@ const ADMIN_HTML = `<!DOCTYPE html>
         </select>
         <button onclick="updateUserSub()">Aplicar</button>
       </div>
-      <p id="userMsg" class="muted"></p>
+      <p id="userMsg" class="muted" style="margin:10px 0 0"></p>
     </div>
 
     <div class="card">
       <h2>Planos & Preços (Checkout Mercado Pago)</h2>
-      <table id="plansTable"><thead><tr><th>Plano</th><th>Dias</th><th>Preço (R$)</th><th>No Checkout</th><th></th></tr></thead><tbody></tbody></table>
+      <div class="table-wrap">
+        <table id="plansTable"><thead><tr><th>Plano</th><th>Duração</th><th>Preço (R$)</th><th>Checkout</th><th></th></tr></thead><tbody></tbody></table>
+      </div>
     </div>
 
     <div class="card">
       <h2>Últimas Keys Geradas</h2>
-      <table id="keysTable"><thead><tr><th>Prefixo</th><th>Plano</th><th>Status</th><th>Nota</th><th>Ação</th></tr></thead><tbody></tbody></table>
+      <div class="table-wrap">
+        <table id="keysTable"><thead><tr><th>Prefixo</th><th>Plano</th><th>Status</th><th>Nota</th><th>Ação</th></tr></thead><tbody></tbody></table>
+      </div>
     </div>
   </div>
 </div>
+<div id="toast" class="toast"></div>
 <script>
 let token = sessionStorage.getItem("offy_admin_token") || "";
 let lastGenerated = [];
+let toastTimer;
+
+function notify(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
 
 async function apiFetch(path, opts = {}) {
   const res = await fetch(path, {
@@ -156,6 +205,14 @@ async function apiFetch(path, opts = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.message || data.code || "Erro " + res.status);
   return data;
+}
+
+function doLogout() {
+  token = "";
+  sessionStorage.removeItem("offy_admin_token");
+  document.getElementById("panel").classList.add("hide");
+  document.getElementById("logoutBtn").classList.add("hide");
+  document.getElementById("loginBox").classList.remove("hide");
 }
 
 async function doLogin() {
@@ -178,29 +235,29 @@ async function loadAll() {
     const ov = await apiFetch("/v1/admin/overview");
     document.getElementById("loginBox").classList.add("hide");
     document.getElementById("panel").classList.remove("hide");
+    document.getElementById("logoutBtn").classList.remove("hide");
     document.getElementById("stats").innerHTML = [
       ["Assinaturas Ativas", ov.stats.activeSubscriptions],
       ["Vitalícias", ov.stats.lifetimeUsers],
       ["Expiradas", ov.stats.expiredSubscriptions],
       ["Keys Ativas", ov.stats.activeKeys],
       ["Keys Resgatadas", ov.stats.redeemedKeys],
-      ["Receita MP", "R$ " + (ov.stats.revenueCents / 100).toFixed(2)]
+      ["Receita MP", "R$ " + (ov.stats.revenueCents / 100).toFixed(2).replace(".", ",")]
     ].map(([k,v]) => '<div class="stat"><div class="k">'+k+'</div><div class="v">'+v+'</div></div>').join("");
 
     document.querySelector("#plansTable tbody").innerHTML = ov.plans.map(p =>
-      '<tr><td>'+p.label+'</td><td>'+p.durationDays+'d</td>' +
-      '<td><input id="price_'+p.code+'" type="number" step="0.01" value="'+(p.priceCents/100).toFixed(2)+'" style="width:100px"/></td>' +
+      '<tr><td>'+p.label+'</td><td class="muted">'+p.durationDays+' dias</td>' +
+      '<td><input id="price_'+p.code+'" type="number" step="0.01" value="'+(p.priceCents/100).toFixed(2)+'" style="width:105px"/></td>' +
       '<td><input id="en_'+p.code+'" type="checkbox" '+(p.checkoutEnabled?'checked':'')+'/></td>' +
       '<td><button class="sec" onclick="savePlan(\\''+p.code+'\\')">Salvar</button></td></tr>'
     ).join("");
 
     document.querySelector("#keysTable tbody").innerHTML = ov.recentKeys.map(k =>
-      '<tr><td class="mono">'+k.codePrefix+'</td><td>'+k.planCode+'</td><td>'+k.status+'</td><td>'+(k.note||'-')+'</td>' +
+      '<tr><td class="mono">'+k.codePrefix+'</td><td>'+k.planCode+'</td><td><span class="badge '+k.status+'">'+k.status+'</span></td><td class="muted">'+(k.note||'-')+'</td>' +
       '<td>'+(k.status==='active' ? '<button class="sec" onclick="revokeKey(\\''+k.id+'\\')">Revogar</button>' : '-')+'</td></tr>'
     ).join("");
   } catch (e) {
-    token = "";
-    sessionStorage.removeItem("offy_admin_token");
+    doLogout();
   }
 }
 
@@ -217,15 +274,19 @@ async function genKeys() {
   const out = document.getElementById("keysOut");
   out.textContent = lastGenerated.join("\\n");
   out.classList.remove("hide");
+  notify(lastGenerated.length + " key(s) gerada(s)");
   await loadAll();
 }
 
 function copyKeys() {
-  if (lastGenerated.length) navigator.clipboard.writeText(lastGenerated.join("\\n"));
+  if (!lastGenerated.length) return;
+  navigator.clipboard.writeText(lastGenerated.join("\\n"));
+  notify("Keys copiadas!");
 }
 
 async function revokeKey(id) {
   await apiFetch("/v1/admin/keys/" + id + "/revoke", { method: "POST" });
+  notify("Key revogada");
   await loadAll();
 }
 
@@ -236,6 +297,7 @@ async function savePlan(code) {
     method: "PATCH",
     body: JSON.stringify({ priceCents, checkoutEnabled })
   });
+  notify("Plano atualizado");
   await loadAll();
 }
 
@@ -248,7 +310,8 @@ async function updateUserSub() {
       method: "POST",
       body: JSON.stringify({ target, action })
     });
-    msg.textContent = "Atualizado: " + res.username + " (vitalício=" + res.lifetime + ", expira=" + (res.expiresAt || "n/a") + ")";
+    msg.textContent = "Atualizado: @" + res.username + " (vitalício=" + res.lifetime + ", expira=" + (res.expiresAt || "n/a") + ")";
+    notify("Assinatura atualizada");
     await loadAll();
   } catch (e) {
     msg.textContent = "Erro: " + e.message;

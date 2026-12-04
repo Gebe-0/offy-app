@@ -123,7 +123,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
       const body = (request.body ?? {}) as { code?: unknown };
       const rawCode = typeof body.code === "string" ? body.code.trim().toUpperCase() : "";
       if (!rawCode || rawCode.length < 8 || rawCode.length > 64) {
-        throw new ApiError(400, "INVALID_KEY", "Chave inválida.");
+        throw new ApiError(400, "Key inválida.", "KEY_INVALID");
       }
       const codeHash = hashSubscriptionKey(rawCode);
 
@@ -134,8 +134,14 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
           where code_hash = ${codeHash}
           for update
         `;
-        if (!key || key.status !== "active") {
-          throw new ApiError(400, "INVALID_OR_USED_KEY", "Chave inválida, já usada ou revogada.");
+        if (!key) {
+          throw new ApiError(400, "Key inválida.", "KEY_INVALID");
+        }
+        if (key.status === "redeemed") {
+          throw new ApiError(400, "Esta key já foi usada.", "KEY_ALREADY_USED");
+        }
+        if (key.status !== "active") {
+          throw new ApiError(400, "Esta key foi revogada.", "KEY_REVOKED");
         }
         const days = Number(key.duration_days);
         await tx`
