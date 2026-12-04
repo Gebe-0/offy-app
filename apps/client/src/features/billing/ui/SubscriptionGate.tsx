@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckFill, CloseLine, Copy2Line, Key2Line, Refresh2Line } from "@mingcute/react";
+import { CheckFill, CloseLine, Key2Line, Refresh2Line } from "@mingcute/react";
 import { useAuthStore } from "@/features/auth";
 import { getApiBaseUrl, getAuthSession } from "@/shared/api";
 import { Button, TextInput, showToast } from "@/shared/ui";
@@ -15,15 +15,6 @@ export interface BillingStatus {
   active: boolean;
   lifetime: boolean;
   expiresAt: string | null;
-}
-
-interface PixPayment {
-  paymentId: string;
-  qrCode: string;
-  qrCodeBase64: string;
-  expiresAt: string;
-  amountCents: number;
-  planLabel: string;
 }
 
 const OPEN_BILLING_EVENT = "offy:open-billing";
@@ -70,22 +61,24 @@ function formatBrl(cents: number): string {
   });
 }
 
+function shortPlanTitle(plan: BillingPlan): string {
+  return plan.label.replace(/\s*\([^)]*\)\s*/g, "").trim() || plan.label;
+}
+
 export default function SubscriptionGate() {
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const [status, setStatus] = useState<BillingStatus | null>(null);
-  const wasInactiveRef = useRef(false);
   const [plans, setPlans] = useState<BillingPlan[]>([]);
   const [selectedPlan, setSelectedPlan] = useState<string>("yearly");
   const [keyCode, setKeyCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
-  const [generatingPix, setGeneratingPix] = useState(false);
-  const [pix, setPix] = useState<PixPayment | null>(null);
+  const [verifying, setVerifying] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const [bannerDismissed, setBannerDismissed] = useState(false);
-  const pixBaselineRef = useRef<string | null>(null);
+  const wasInactiveRef = useRef(false);
 
   const loadPlans = useCallback(async () => {
     try {
@@ -101,32 +94,43 @@ export default function SubscriptionGate() {
     }
   }, [selectedPlan]);
 
-  const refreshStatus = useCallback(async (): Promise<BillingStatus | null> => {
-    if (!userId) {
-      setStatus(null);
-      return null;
-    }
-    try {
-      const next = await billingFetch<BillingStatus>("/v1/billing/status");
-      setStatus(next);
-      if (!next.active) {
-        wasInactiveRef.current = true;
-        void loadPlans();
-      } else if (wasInactiveRef.current) {
-        wasInactiveRef.current = false;
-        window.location.reload();
+  const refreshStatus = useCallback(
+    async (manual = false): Promise<BillingStatus | null> => {
+      if (!userId) {
+        setStatus(null);
+        return null;
       }
-      return next;
-    } catch {
-      return null;
-    }
-  }, [userId, loadPlans]);
+      if (manual) setVerifying(true);
+      try {
+        const [next] = await Promise.all([
+          billingFetch<BillingStatus>("/v1/billing/status"),
+          manual ? new Promise((r) => setTimeout(r, 450)) : Promise.resolve(),
+        ]);
+        setStatus(next);
+        if (!next.active) {
+          wasInactiveRef.current = true;
+          void loadPlans();
+          if (manual) showToast("Nenhuma assinatura ativa encontrada ainda.", "info");
+        } else if (wasInactiveRef.current) {
+          wasInactiveRef.current = false;
+          window.dispatchEvent(new CustomEvent("offy:subscription-activated"));
+          if (manual) showToast("Assinatura confirmada!", "success");
+        }
+        return next;
+      } catch {
+        if (manual) showToast("Erro ao verificar assinatura.", "error");
+        return null;
+      } finally {
+        if (manual) setVerifying(false);
+      }
+    },
+    [userId, loadPlans],
+  );
 
   useEffect(() => {
     void refreshStatus();
     const onFocus = () => void refreshStatus();
     const onOpen = () => {
-      setPix(null);
       setManualOpen(true);
       void loadPlans();
     };
@@ -137,24 +141,6 @@ export default function SubscriptionGate() {
       window.removeEventListener(OPEN_BILLING_EVENT, onOpen);
     };
   }, [refreshStatus, loadPlans]);
-
-  // Poll every 3s while PIX QR code is open
-  useEffect(() => {
-    if (!pix) return;
-    const timer = window.setInterval(async () => {
-      const next = await refreshStatus();
-      if (!next) return;
-      const changed =
-        (next.active && pixBaselineRef.current === "__inactive__") ||
-        (next.expiresAt && next.expiresAt !== pixBaselineRef.current);
-      if (changed) {
-        setPix(null);
-        setManualOpen(false);
-        showToast("Pagamento PIX confirmado! Assinatura atualizada.", "success");
-      }
-    }, 3000);
-    return () => window.clearInterval(timer);
-  }, [pix, refreshStatus]);
 
   if (!userId || !status) return null;
 
@@ -234,29 +220,7 @@ export default function SubscriptionGate() {
     }
   };
 
-  const handleGeneratePix = async () => {
-    if (!activePlan || generatingPix) return;
-    setGeneratingPix(true);
-    try {
-      pixBaselineRef.current = status.active
-        ? (status.expiresAt ?? "__active__")
-        : "__inactive__";
-      const data = await billingFetch<PixPayment>("/v1/billing/pix", {
-        method: "POST",
-        body: JSON.stringify({ planCode: activePlan.code }),
-      });
-      setPix(data);
-    } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Erro ao gerar QR Code PIX.",
-        "error",
-      );
-    } finally {
-      setGeneratingPix(false);
-    }
-  };
-
-  const handleCheckoutCard = async () => {
+  const handleCheckout = async () => {
     if (!activePlan || checkingOut) return;
     setCheckingOut(true);
     try {
@@ -279,16 +243,6 @@ export default function SubscriptionGate() {
       );
     } finally {
       setCheckingOut(false);
-    }
-  };
-
-  const handleCopyPix = async () => {
-    if (!pix) return;
-    try {
-      await navigator.clipboard.writeText(pix.qrCode);
-      showToast("Código PIX copiado!", "success");
-    } catch {
-      showToast("Não foi possível copiar o código PIX.", "error");
     }
   };
 
@@ -319,27 +273,18 @@ export default function SubscriptionGate() {
               </span>
             </div>
             <h1 className="mt-1.5 text-[21px] font-bold tracking-[-0.02em] text-white">
-              {pix
-                ? "Pague com PIX"
-                : status.active
-                  ? "Renovar ou estender assinatura"
-                  : "Ative sua assinatura"}
+              {status.active ? "Renovar ou estender assinatura" : "Ative sua assinatura"}
             </h1>
             <p className="mt-0.5 text-[13px] text-white/55">
-              {pix
-                ? "Escaneie o QR Code ou copie o código. A liberação é automática."
-                : status.active
-                  ? `Tempo atual: ${formatRemainingTime(status.expiresAt, status.lifetime)} — os novos dias somam ao seu saldo.`
-                  : "Música sem anúncios, letras sincronizadas, Jam em tempo real e downloads offline."}
+              {status.active
+                ? `Tempo atual: ${formatRemainingTime(status.expiresAt, status.lifetime)} — os novos dias somam ao seu saldo.`
+                : "Música sem anúncios, letras sincronizadas, Jam em tempo real e downloads offline."}
             </p>
           </div>
           {canClose ? (
             <button
               type="button"
-              onClick={() => {
-                setPix(null);
-                setManualOpen(false);
-              }}
+              onClick={() => setManualOpen(false)}
               className="rounded-lg p-1.5 text-white/45 transition hover:bg-white/[0.06] hover:text-white"
               aria-label="Fechar"
             >
@@ -350,170 +295,119 @@ export default function SubscriptionGate() {
 
         {/* Body */}
         <div className="space-y-5 px-6 py-5">
-          {pix ? (
-            <div className="flex flex-col items-center gap-4 py-1">
-              <div className="rounded-2xl bg-white p-3 shadow-lg">
-                <img
-                  src={`data:image/png;base64,${pix.qrCodeBase64}`}
-                  alt="QR Code PIX"
-                  className="h-[196px] w-[196px] object-contain"
-                />
-              </div>
+          {/* Plans: 3 vertical cards side-by-side */}
+          {plans.length > 0 && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-2.5">
+                {plans.map((plan) => {
+                  const isSelected = activePlan?.code === plan.code;
+                  const isBest = plan.code === "yearly";
+                  const perMonth =
+                    plan.durationDays >= 60
+                      ? formatBrl(Math.round((plan.priceCents / plan.durationDays) * 30))
+                      : null;
 
-              <div className="text-center">
-                <div className="text-[16px] font-bold text-white tabular-nums">
-                  {formatBrl(pix.amountCents)} — {pix.planLabel}
-                </div>
-                <div className="mt-1 flex items-center justify-center gap-2 text-[12px] text-white/50">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                  Aguardando confirmação automática (expira em 30 min)
-                </div>
-              </div>
-
-              <div className="flex w-full gap-2">
-                <Button
-                  type="button"
-                  onClick={handleCopyPix}
-                  className="h-10 flex-1 gap-1.5 text-[13px] font-semibold"
-                >
-                  <Copy2Line size={15} />
-                  Copiar código PIX
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setPix(null)}
-                  className="h-10 px-4 text-[13px]"
-                >
-                  Voltar
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Plans list */}
-              {plans.length > 0 && (
-                <div className="space-y-2">
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {plans.map((plan) => {
-                      const isSelected = activePlan?.code === plan.code;
-                      const isBest = plan.code === "yearly";
-                      const perMonth =
-                        plan.durationDays >= 60
-                          ? formatBrl(Math.round((plan.priceCents / plan.durationDays) * 30))
-                          : null;
-
-                      return (
-                        <button
-                          key={plan.code}
-                          type="button"
-                          onClick={() => setSelectedPlan(plan.code)}
-                          className={`group relative flex items-center justify-between rounded-[14px] border px-4 py-3 text-left transition-all ${
+                  return (
+                    <button
+                      key={plan.code}
+                      type="button"
+                      onClick={() => setSelectedPlan(plan.code)}
+                      className={`relative flex flex-col justify-between rounded-[14px] border p-3.5 text-left transition-all ${
+                        isSelected
+                          ? "border-[var(--accent)] bg-white/[0.06]"
+                          : "border-white/[0.07] bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.04]"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-[13.5px] font-semibold text-white">
+                          {shortPlanTitle(plan)}
+                        </span>
+                        <span
+                          className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition ${
                             isSelected
-                              ? "border-[var(--accent)] bg-white/[0.06]"
-                              : "border-white/[0.07] bg-white/[0.02] hover:border-white/15 hover:bg-white/[0.04]"
+                              ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                              : "border-white/20"
                           }`}
                         >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-[13.5px] font-semibold text-white">
-                                {plan.label}
-                              </span>
-                              {isBest && (
-                                <span
-                                  className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
-                                  style={{ background: "var(--accent, #ff4d4f)" }}
-                                >
-                                  Melhor valor
-                                </span>
-                              )}
-                            </div>
-                            <div className="mt-0.5 text-[11.5px] text-white/45">
-                              {plan.durationDays}{" "}
-                              {plan.durationDays === 1 ? "dia" : "dias"}
-                              {perMonth ? ` · ${perMonth}/mês` : ""}
-                            </div>
-                          </div>
+                          {isSelected && <CheckFill size={10} />}
+                        </span>
+                      </div>
 
-                          <div className="flex items-center gap-2.5 pl-2">
-                            <span className="text-[14.5px] font-bold text-white tabular-nums">
-                              {formatBrl(plan.priceCents)}
-                            </span>
+                      <div className="mt-4">
+                        <div className="text-[17px] font-bold tracking-[-0.02em] text-white tabular-nums">
+                          {formatBrl(plan.priceCents)}
+                        </div>
+                        <div className="mt-1 text-[11.5px] text-white/45">
+                          {plan.durationDays}{" "}
+                          {plan.durationDays === 1 ? "dia" : "dias"}
+                        </div>
+                        <div className="mt-1.5 min-h-[16px]">
+                          {isBest ? (
                             <span
-                              className={`flex h-4 w-4 items-center justify-center rounded-full border transition ${
-                                isSelected
-                                  ? "border-[var(--accent)] bg-[var(--accent)] text-white"
-                                  : "border-white/20"
-                              }`}
+                              className="inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
+                              style={{ background: "var(--accent, #ff4d4f)" }}
                             >
-                              {isSelected && <CheckFill size={10} />}
+                              Melhor valor
                             </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="flex gap-2 pt-1">
-                    <Button
-                      type="button"
-                      onClick={handleGeneratePix}
-                      disabled={generatingPix || !activePlan}
-                      className="h-11 flex-1 text-[13.5px] font-semibold"
-                    >
-                      {generatingPix
-                        ? "Gerando PIX..."
-                        : activePlan
-                          ? `Pagar com PIX · ${formatBrl(activePlan.priceCents)}`
-                          : "Pagar com PIX"}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={handleCheckoutCard}
-                      disabled={checkingOut || !activePlan}
-                      className="h-11 px-4 text-[13px]"
-                    >
-                      {checkingOut ? "Abrindo..." : "Cartão"}
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {/* Divider */}
-              <div className="flex items-center gap-3">
-                <div className="h-px flex-1 bg-white/[0.07]" />
-                <span className="text-[11px] font-medium text-white/40">
-                  ou resgate uma key
-                </span>
-                <div className="h-px flex-1 bg-white/[0.07]" />
+                          ) : perMonth ? (
+                            <span className="text-[11px] text-white/40">
+                              {perMonth}/mês
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Redeem key */}
-              <form onSubmit={handleRedeem} className="flex gap-2">
-                <div className="relative flex-1">
-                  <Key2Line
-                    size={15}
-                    className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white/35"
-                  />
-                  <TextInput
-                    value={keyCode}
-                    onChange={(e) => setKeyCode(e.target.value)}
-                    placeholder="OFFY-XXXX-XXXX-XXXX"
-                    className="w-full pl-9 font-mono text-[13px] tracking-wider uppercase"
-                  />
-                </div>
-                <Button
-                  type="submit"
-                  variant="secondary"
-                  disabled={busy || !keyCode.trim()}
-                  className="px-4 text-[13px]"
-                >
-                  {busy ? "Ativando..." : "Ativar"}
-                </Button>
-              </form>
-            </>
+              <Button
+                type="button"
+                onClick={handleCheckout}
+                disabled={checkingOut || !activePlan}
+                className="h-11 w-full text-[13.5px] font-semibold"
+              >
+                {checkingOut
+                  ? "Abrindo checkout..."
+                  : activePlan
+                    ? `Assinar ${shortPlanTitle(activePlan)} · ${formatBrl(activePlan.priceCents)}`
+                    : "Assinar"}
+              </Button>
+            </div>
           )}
+
+          {/* Divider */}
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-white/[0.07]" />
+            <span className="text-[11px] font-medium text-white/40">
+              ou resgate uma key
+            </span>
+            <div className="h-px flex-1 bg-white/[0.07]" />
+          </div>
+
+          {/* Redeem key */}
+          <form onSubmit={handleRedeem} className="flex gap-2">
+            <div className="relative flex-1">
+              <Key2Line
+                size={15}
+                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-white/35"
+              />
+              <TextInput
+                value={keyCode}
+                onChange={(e) => setKeyCode(e.target.value)}
+                placeholder="OFFY-XXXX-XXXX-XXXX"
+                className="w-full pl-9 font-mono text-[13px] tracking-wider uppercase"
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="secondary"
+              disabled={busy || !keyCode.trim()}
+              className="px-4 text-[13px]"
+            >
+              {busy ? "Ativando..." : "Ativar"}
+            </Button>
+          </form>
         </div>
 
         {/* Footer */}
@@ -524,11 +418,15 @@ export default function SubscriptionGate() {
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => void refreshStatus()}
-              className="inline-flex items-center gap-1.5 text-white/60 transition hover:text-white"
+              disabled={verifying}
+              onClick={() => void refreshStatus(true)}
+              className="inline-flex items-center gap-1.5 text-white/65 transition hover:text-white disabled:opacity-60"
             >
-              <Refresh2Line size={13} />
-              Verificar
+              <Refresh2Line
+                size={13}
+                className={verifying ? "animate-spin" : ""}
+              />
+              {verifying ? "Verificando..." : "Verificar"}
             </button>
             {!canClose && (
               <>

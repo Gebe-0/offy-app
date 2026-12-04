@@ -256,6 +256,13 @@ export default function AppFrame({ children }: AppFrameProps) {
   const hasSearchQuery = searchQuery.trim().length > 0;
   const isFullscreenRoute = pathname === "/player";
   const isFullscreenPlayer = isFullscreenRoute || fullscreenPlayerOpen;
+  const [subEpoch, setSubEpoch] = useState(0);
+  useEffect(() => {
+    const onActivated = () => setSubEpoch((n) => n + 1);
+    window.addEventListener("offy:subscription-activated", onActivated);
+    return () => window.removeEventListener("offy:subscription-activated", onActivated);
+  }, []);
+
   const shellChildrenRef = useRef<React.ReactNode>(null);
   if (!isFullscreenRoute) {
     shellChildrenRef.current = children;
@@ -946,7 +953,7 @@ export default function AppFrame({ children }: AppFrameProps) {
                     : "overflow-y-auto"
                 }`}
               >
-                <div className="h-full w-full">
+                <div key={subEpoch} className="h-full w-full">
                   {isFullscreenRoute ? shellChildrenRef.current : children}
                 </div>
               </div>
