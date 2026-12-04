@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DiscordFill, InformationLine, TelegramFill } from "@mingcute/react";
+import { InformationLine } from "@mingcute/react";
 import { useTranslation } from "@/languages";
 import { DialogActions, DialogButton } from "@/shared/ui";
 import Dialog from "@/shared/ui/Dialog";
@@ -13,11 +13,6 @@ import {
 } from "../lib/classify";
 
 const font = { fontFamily: "var(--font-sf)" } as const;
-const DISCORD_URL = "https://discord.gg/liner";
-const TELEGRAM_URL = "https://t.me/liner_app";
-
-const openExternal = (url: string) =>
-  window.open(url, "_blank", "noopener,noreferrer");
 
 const COPY: Record<ConnectionIssue, { title: string; desc: string }> = {
   isp_blocked_all: {
@@ -141,7 +136,9 @@ export default function ConnectionIssueModal() {
             )}
             onClick={closeModal}
           >
-            {t("connectivity.dismiss")}
+            {current === "api_outage" || current === "offline"
+              ? "Continuar offline"
+              : t("connectivity.dismiss")}
           </DialogButton>
         </DialogActions>
       </div>
@@ -155,24 +152,3 @@ const PRIMARY_CLASS = cn(
   BUTTON_CLASS,
   "dark:!bg-white dark:!text-black dark:hover:!bg-white/90",
 );
-
-function NewsLink({
-  Icon,
-  label,
-  url,
-}: {
-  Icon: typeof TelegramFill;
-  label: string;
-  url: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => openExternal(url)}
-      className="inline-flex h-[30px] cursor-pointer items-center gap-[6px] rounded-full border-0 bg-fill px-[12px] text-[12.5px] font-[500] leading-none text-text-secondary transition-colors hover:bg-fill-hover hover:text-text-primary"
-    >
-      <Icon size={14} className="shrink-0" />
-      <span>{label}</span>
-    </button>
-  );
-}
