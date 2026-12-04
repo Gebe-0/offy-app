@@ -35,10 +35,8 @@
     "artifactName": "OFFY-${version}-${arch}.${ext}",
     "publish": [
       {
-        "provider": "github",
-        "owner": "Gebe-0",
-        "repo": "offy-app",
-        "releaseType": "release"
+        "provider": "generic",
+        "url": "https://api.cloudfy.shop/releases"
       }
     ],
     "directories": {

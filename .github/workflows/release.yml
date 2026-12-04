@@ -81,6 +81,22 @@ jobs:
           name: windows-release
           path: release
 
+      - name: Upload Releases to Oracle VPS
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: "147.15.90.174"
+          VPS_USER: "ubuntu"
+        run: |
+          if [ -z "$VPS_SSH_KEY" ]; then
+            echo "VPS_SSH_KEY not set, skipping VPS upload"
+            exit 0
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_oci
+          chmod 600 ~/.ssh/id_oci
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          scp -i ~/.ssh/id_oci release/* "${VPS_USER}@${VPS_HOST}:/opt/offy-app/releases/"
+
       - name: Publish GitHub Release with Changelog
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
