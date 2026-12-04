@@ -1,6 +1,6 @@
 {
   "name": "@offy/client",
-  "version": "3.4.4",
+  "version": "3.4.5",
   "type": "module",
   "private": true,
   "description": "OFFY Music Player",

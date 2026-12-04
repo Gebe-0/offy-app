@@ -1,3 +1,4 @@
+import pkg from "../../../../package.json";
 import {
   getAuthSession,
   getSessionExpiryMs,
@@ -130,6 +131,7 @@ async function send(
         credentials: input.credentials ?? "include",
         headers: {
           ...(body != null ? { "Content-Type": "application/json" } : {}),
+          "X-Client-Version": pkg.version,
           ...extra,
           ...signed,
           ...(token ? { Authorization: `Bearer ${token}` } : {}),

@@ -13,6 +13,7 @@ import {
   useDiscordActions,
 } from "./AccountMethodRows";
 import { AccountMiniProfile } from "./AccountMiniProfile";
+import { AccountSubscriptionSection } from "./AccountSubscriptionSection";
 import { AccountPasswordDialog } from "./AccountPasswordDialog";
 import { AccountCaption, PlainPill, Tile, TileRow } from "./AccountTiles";
 import { formatDay } from "./accountFormat";
@@ -86,6 +87,7 @@ export function AccountTab({ searchQuery }: { searchQuery?: string }) {
   return (
     <div className="flex flex-col gap-[22px]">
       {!searchQuery?.trim() ? <AccountMiniProfile /> : null}
+      {!searchQuery?.trim() ? <AccountSubscriptionSection /> : null}
 
       <div className="flex flex-col gap-[8px]">
         <SettingSection label={t("settings.account.sign_in_title")}>

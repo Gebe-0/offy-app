@@ -213,6 +213,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
             },
           ],
           payer: user?.email ? { email: String(user.email) } : undefined,
+          statement_descriptor: "OFFY",
           external_reference: `${userId}:${plan.code}`,
           notification_url: `${publicBase}/v1/billing/webhook/mercadopago`,
           back_urls: {
@@ -237,6 +238,88 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
       }
 
       return reply.send({ checkoutUrl, preferenceId: pref.id ?? null });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post("/v1/billing/pix", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      checkRateLimit(`billing:pix:${userId}`, 15, 10 * 60_000);
+      const mpToken = process.env.MP_ACCESS_TOKEN?.trim();
+      if (!mpToken) {
+        throw new ApiError(503, "PAYMENT_UNAVAILABLE", "Pagamento PIX indisponível no momento.");
+      }
+
+      const body = (request.body ?? {}) as { planCode?: unknown };
+      const planCode = typeof body.planCode === "string" ? body.planCode.trim().toLowerCase() : "";
+      const [plan] = await sql`
+        select code, label, duration_days, price_cents, checkout_enabled
+        from subscription_plans
+        where code = ${planCode} and checkout_enabled = true
+        limit 1
+      `;
+      if (!plan) {
+        throw new ApiError(400, "INVALID_PLAN", "Plano inválido ou indisponível.");
+      }
+
+      const [user] = await sql`select email from users where id = ${userId} limit 1`;
+      if (!user?.email) {
+        throw new ApiError(400, "USER_EMAIL_REQUIRED", "Conta sem e-mail cadastrado.");
+      }
+
+      const unitPrice = Number(plan.price_cents) / 100;
+      const publicBase = (process.env.PUBLIC_API_URL || "https://api.cloudfy.shop").replace(/\/+$/, "");
+      const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
+
+      const mpRes = await fetch("https://api.mercadopago.com/v1/payments", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${mpToken}`,
+          "Content-Type": "application/json",
+          "X-Idempotency-Key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          transaction_amount: unitPrice,
+          description: `OFFY — ${plan.label}`,
+          payment_method_id: "pix",
+          external_reference: `${userId}:${plan.code}`,
+          notification_url: `${publicBase}/v1/billing/webhook/mercadopago`,
+          date_of_expiration: expiresAt,
+          payer: { email: String(user.email) },
+        }),
+      });
+
+      if (!mpRes.ok) {
+        const errText = await mpRes.text().catch(() => "");
+        request.log.error({ status: mpRes.status, errText }, "mercadopago pix creation failed");
+        throw new ApiError(502, "PAYMENT_GATEWAY_ERROR", "Falha ao gerar QR Code PIX no Mercado Pago.");
+      }
+
+      const mpData = (await mpRes.json()) as {
+        id?: number | string;
+        date_of_expiration?: string;
+        point_of_interaction?: {
+          transaction_data?: {
+            qr_code?: string;
+            qr_code_base64?: string;
+          };
+        };
+      };
+      const tx = mpData.point_of_interaction?.transaction_data;
+      if (!tx?.qr_code || !tx?.qr_code_base64) {
+        throw new ApiError(502, "PAYMENT_GATEWAY_ERROR", "Mercado Pago não retornou o QR Code PIX.");
+      }
+
+      return reply.send({
+        paymentId: String(mpData.id ?? ""),
+        qrCode: tx.qr_code,
+        qrCodeBase64: tx.qr_code_base64,
+        expiresAt: mpData.date_of_expiration || expiresAt,
+        amountCents: Number(plan.price_cents),
+        planLabel: String(plan.label),
+      });
     } catch (error) {
       return sendError(reply, error);
     }

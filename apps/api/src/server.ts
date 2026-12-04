@@ -110,7 +110,25 @@ function isVersionOlder(current: string, min: string): boolean {
   return false;
 }
 
+const lastSeenClientVersion = new Map<string, string>();
+
 app.addHook("onRequest", async (request, reply) => {
+  if (request.url.startsWith("/v1/")) {
+    const rawVer = request.headers["x-client-version"];
+    const ver = (Array.isArray(rawVer) ? rawVer[0] : (rawVer ?? "")).trim().slice(0, 32);
+    if (ver) {
+      let uid: string | null = null;
+      try {
+        uid = requireUserId(request);
+      } catch {
+        uid = null;
+      }
+      if (uid && lastSeenClientVersion.get(uid) !== ver) {
+        lastSeenClientVersion.set(uid, ver);
+        void sql`update users set last_client_version = ${ver} where id = ${uid}`.catch(() => undefined);
+      }
+    }
+  }
   if (!MIN_CLIENT_VERSION || !request.url.startsWith("/v1/")) return;
   const pathOnly = request.url.split("?")[0];
   // Libera auth, sessão e billing para que versões antigas consigam logar e receber o modal obrigatório de update
