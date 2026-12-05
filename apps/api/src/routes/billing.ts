@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { sql } from "../db.js";
+import { env } from "../env.js";
 import { claimTrialIfEligible, extractDeviceFingerprint } from "../trial.js";
 import { ApiError, requireUserId, sendError } from "../http.js";
 import { checkRateLimit } from "../rateLimit.js";
@@ -16,7 +17,7 @@ function verifyMercadoPagoSignature(
   dataId: string,
   secret: string,
 ): boolean {
-  if (!secret) return true;
+  if (!secret) return !env.isProduction;
   if (!xSignature) return false;
   let ts = "";
   let v1 = "";
@@ -26,6 +27,10 @@ function verifyMercadoPagoSignature(
     if (k === "v1") v1 = v ?? "";
   }
   if (!ts || !v1) return false;
+  const tsNum = Number(ts);
+  if (!Number.isFinite(tsNum)) return false;
+  const tsSec = tsNum > 1e12 ? tsNum / 1000 : tsNum;
+  if (Math.abs(Date.now() / 1000 - tsSec) > 300) return false;
   const manifest = `id:${dataId.toLowerCase()};request-id:${xRequestId ?? ""};ts:${ts};`;
   const expected = crypto
     .createHmac("sha256", secret)
@@ -45,9 +50,13 @@ export async function creditSubscriptionDays(
 ): Promise<boolean> {
   return sql.begin(async (tx) => {
     const [plan] = await tx`
-      select code, duration_days from subscription_plans where code = ${planCode} limit 1
+      select code, duration_days, price_cents from subscription_plans where code = ${planCode} limit 1
     `;
     if (!plan) return false;
+    if (amountCents < Number(plan.price_cents)) return false;
+
+    const [userExists] = await tx`select id from users where id = ${userId} limit 1`;
+    if (!userExists) return false;
 
     const inserted = await tx`
       insert into subscription_payments (user_id, plan_code, provider, provider_payment_id, amount_cents, status)
@@ -157,6 +166,12 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
         if (key.status !== "active") {
           throw new ApiError(400, "Esta key foi revogada.", "KEY_REVOKED");
         }
+        const [currentUser] = await tx`
+          select subscription_lifetime from users where id = ${userId} for update
+        `;
+        if (currentUser?.subscription_lifetime) {
+          throw new ApiError(400, "Sua conta já possui acesso vitalício.", "ALREADY_LIFETIME");
+        }
         const days = Number(key.duration_days);
         await tx`
           update subscription_keys
@@ -191,7 +206,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
       checkRateLimit(`billing:checkout:${userId}`, 15, 10 * 60_000);
       const mpToken = process.env.MP_ACCESS_TOKEN?.trim();
       if (!mpToken) {
-        throw new ApiError(503, "PAYMENT_UNAVAILABLE", "Pagamento indisponível no momento.");
+        throw new ApiError(503, "Pagamento indisponível no momento.", "PAYMENT_UNAVAILABLE");
       }
 
       const body = (request.body ?? {}) as { planCode?: unknown };
@@ -203,7 +218,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
         limit 1
       `;
       if (!plan) {
-        throw new ApiError(400, "INVALID_PLAN", "Plano inválido ou indisponível.");
+        throw new ApiError(400, "Plano inválido ou indisponível.", "INVALID_PLAN");
       }
 
       const [user] = await sql`select email from users where id = ${userId} limit 1`;
@@ -242,13 +257,13 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
       if (!mpRes.ok) {
         const errText = await mpRes.text().catch(() => "");
         request.log.error({ status: mpRes.status, errText }, "mercadopago preference creation failed");
-        throw new ApiError(502, "PAYMENT_GATEWAY_ERROR", "Falha ao criar checkout no Mercado Pago.");
+        throw new ApiError(502, "Falha ao criar checkout no Mercado Pago.", "PAYMENT_GATEWAY_ERROR");
       }
 
       const pref = (await mpRes.json()) as { id?: string; init_point?: string; sandbox_init_point?: string };
       const checkoutUrl = pref.init_point || pref.sandbox_init_point;
       if (!checkoutUrl) {
-        throw new ApiError(502, "PAYMENT_GATEWAY_ERROR", "URL de checkout não retornada.");
+        throw new ApiError(502, "URL de checkout não retornada.", "PAYMENT_GATEWAY_ERROR");
       }
 
       return reply.send({ checkoutUrl, preferenceId: pref.id ?? null });
@@ -263,7 +278,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
       checkRateLimit(`billing:pix:${userId}`, 15, 10 * 60_000);
       const mpToken = process.env.MP_ACCESS_TOKEN?.trim();
       if (!mpToken) {
-        throw new ApiError(503, "PAYMENT_UNAVAILABLE", "Pagamento PIX indisponível no momento.");
+        throw new ApiError(503, "Pagamento PIX indisponível no momento.", "PAYMENT_UNAVAILABLE");
       }
 
       const body = (request.body ?? {}) as { planCode?: unknown };
@@ -275,12 +290,12 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
         limit 1
       `;
       if (!plan) {
-        throw new ApiError(400, "INVALID_PLAN", "Plano inválido ou indisponível.");
+        throw new ApiError(400, "Plano inválido ou indisponível.", "INVALID_PLAN");
       }
 
       const [user] = await sql`select email from users where id = ${userId} limit 1`;
       if (!user?.email) {
-        throw new ApiError(400, "USER_EMAIL_REQUIRED", "Conta sem e-mail cadastrado.");
+        throw new ApiError(400, "Conta sem e-mail cadastrado.", "USER_EMAIL_REQUIRED");
       }
 
       const unitPrice = Number(plan.price_cents) / 100;
@@ -308,7 +323,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
       if (!mpRes.ok) {
         const errText = await mpRes.text().catch(() => "");
         request.log.error({ status: mpRes.status, errText }, "mercadopago pix creation failed");
-        throw new ApiError(502, "PAYMENT_GATEWAY_ERROR", "Falha ao gerar QR Code PIX no Mercado Pago.");
+        throw new ApiError(502, "Falha ao gerar QR Code PIX no Mercado Pago.", "PAYMENT_GATEWAY_ERROR");
       }
 
       const mpData = (await mpRes.json()) as {
@@ -323,7 +338,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
       };
       const tx = mpData.point_of_interaction?.transaction_data;
       if (!tx?.qr_code || !tx?.qr_code_base64) {
-        throw new ApiError(502, "PAYMENT_GATEWAY_ERROR", "Mercado Pago não retornou o QR Code PIX.");
+        throw new ApiError(502, "Mercado Pago não retornou o QR Code PIX.", "PAYMENT_GATEWAY_ERROR");
       }
 
       return reply.send({
@@ -341,6 +356,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
 
   app.post("/v1/billing/webhook/mercadopago", async (request, reply) => {
     try {
+      checkRateLimit(`mp:webhook:${request.ip}`, 60, 60_000);
       const mpToken = process.env.MP_ACCESS_TOKEN?.trim();
       const mpSecret = process.env.MP_WEBHOOK_SECRET?.trim() ?? "";
       if (!mpToken) return reply.status(200).send({ ok: true });
@@ -354,39 +370,29 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
 
       const xSignature = request.headers["x-signature"] as string | undefined;
       const xRequestId = request.headers["x-request-id"] as string | undefined;
-      if (mpSecret && !verifyMercadoPagoSignature(xSignature, xRequestId, dataId, mpSecret)) {
+      if (!verifyMercadoPagoSignature(xSignature, xRequestId, dataId, mpSecret)) {
         request.log.warn({ dataId }, "invalid mercadopago webhook signature");
         return reply.status(401).send({ code: "INVALID_SIGNATURE" });
       }
 
-      // Consultar o status real diretamente na API do Mercado Pago
+      // Only process payment notifications (avoid order: vs pay: double-credit)
       if (eventType.includes("order")) {
-        const orderRes = await fetch(`https://api.mercadopago.com/v1/orders/${encodeURIComponent(dataId)}`, {
-          headers: { Authorization: `Bearer ${mpToken}` },
-        });
-        if (!orderRes.ok) return reply.status(200).send({ ok: true });
-        const order = (await orderRes.json()) as any;
-        const status = String(order?.status ?? "").toLowerCase();
-        const extRef = String(order?.external_reference ?? "");
-        const [userId, planCode] = extRef.split(":");
-        const amountCents = Math.round(Number(order?.total_amount ?? 0) * 100);
-        if ((status === "processed" || status === "paid" || status === "approved") && userId && planCode) {
-          await creditSubscriptionDays(userId, planCode, `order:${dataId}`, amountCents, status);
-        }
         return reply.status(200).send({ ok: true });
       }
 
       const payRes = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(dataId)}`, {
         headers: { Authorization: `Bearer ${mpToken}` },
+        signal: AbortSignal.timeout(10_000),
       });
       if (!payRes.ok) return reply.status(200).send({ ok: true });
       const payment = (await payRes.json()) as any;
       const status = String(payment?.status ?? "").toLowerCase();
+      const currency = String(payment?.currency_id ?? "").toUpperCase();
       const extRef = String(payment?.external_reference ?? "");
       const [userId, planCode] = extRef.split(":");
       const amountCents = Math.round(Number(payment?.transaction_amount ?? 0) * 100);
 
-      if (status === "approved" && userId && planCode) {
+      if (status === "approved" && currency === "BRL" && userId && planCode) {
         await creditSubscriptionDays(userId, planCode, `pay:${dataId}`, amountCents, status);
       }
 

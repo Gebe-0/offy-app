@@ -161,7 +161,7 @@ export async function registerRecommendationRoutes(app: FastifyInstance): Promis
           from tracks t
           left join playback_events e on e.track_id = t.id and e.user_id = ${userId}
           left join likes l on l.track_id = t.id and l.user_id = ${userId}
-          where not (t.id = any(${exclude}::text[]))
+          where not (t.id = any(${sql.array(exclude, 25)}::text[]))
             and not exists(select 1 from hidden_recommendations h where h.user_id = ${userId} and h.track_id = t.id)
           group by t.id
         )

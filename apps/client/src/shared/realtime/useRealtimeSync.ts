@@ -22,8 +22,13 @@ export function useRealtimeSync(): void {
       if (next !== userId) {
         userId = next;
         useNotificationsStore.getState().reset();
+        useFriendsStore.getState().reset();
         realtimeClient.stop();
-        if (next) realtimeClient.start();
+        if (next) {
+          realtimeClient.start();
+          void useNotificationsStore.getState().load();
+          void useFriendsStore.getState().load();
+        }
         return;
       }
       realtimeClient.nudge();
@@ -80,6 +85,7 @@ export function useRealtimeSync(): void {
       void useFriendsStore.getState().load();
     };
 
+    void catchUp();
     const offOpen = realtimeClient.onOpen(() => void catchUp());
     const offNew = realtimeClient.on(
       "notification.new",

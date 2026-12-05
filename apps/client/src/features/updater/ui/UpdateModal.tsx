@@ -33,6 +33,7 @@ export default function UpdateModal() {
         // Mandatory update: cannot be dismissed or skipped
       }}
       maxWidth={360}
+      zIndex={300}
     >
       <div className="flex flex-col gap-[16px] px-[20px] pb-[20px]">
         <DialogHeader

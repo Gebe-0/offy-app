@@ -331,7 +331,11 @@ class PlaybackTelemetryTracker {
 
   private sendEvent(payload: RecordPlaybackEventRequest): Promise<void> {
     return api.recordPlaybackEvent(payload).then(
-      () => undefined,
+      () => {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("offy:playback-recorded"));
+        }
+      },
       (err) => {
         if (err instanceof ApiError && err.code === "TRACK_NOT_FOUND") {
           unknownTrackIds.add(payload.trackId);

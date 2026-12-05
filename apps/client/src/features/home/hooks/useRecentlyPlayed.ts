@@ -1,7 +1,12 @@
+import { useEffect } from "react";
 import { api, toClientTrack } from "@/shared/api";
 import type { PopularItem } from "./usePopularTracks";
 import { loadWithRetry, useSessionOwner } from "./sessionAwareLoad";
-import { freshFor, useCachedResource } from "@/shared/cache/useCachedResource";
+import {
+  freshFor,
+  revalidateResource,
+  useCachedResource,
+} from "@/shared/cache/useCachedResource";
 
 export const recentlyPlayedKeys = {
   all: ["recently_played"] as const,
@@ -64,10 +69,24 @@ async function loadRecentlyPlayed(limit: number): Promise<PopularItem[]> {
 
 export function useRecentlyPlayed(limit = 20) {
   const owner = useSessionOwner();
+  const cacheKey = `home:recent:${owner}:${limit}`;
   const { data, isLoading } = useCachedResource(
-    `home:recent:${owner}:${limit}`,
+    cacheKey,
     () => loadRecentlyPlayed(limit),
     RECENT_POLICY,
   );
+
+  useEffect(() => {
+    const onRecorded = () => {
+      void revalidateResource(cacheKey, () => loadRecentlyPlayed(limit), {
+        force: true,
+      });
+    };
+    window.addEventListener("offy:playback-recorded", onRecorded);
+    return () => {
+      window.removeEventListener("offy:playback-recorded", onRecorded);
+    };
+  }, [cacheKey, limit]);
+
   return { data: data ?? EMPTY_ITEMS, isLoading };
 }

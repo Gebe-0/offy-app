@@ -2044,16 +2044,15 @@ if (!gotTheLock) {
       },
     );
 
-    // updater config: production github releases only, signature verification kept enabled
+    // updater config: self-hosted Oracle VPS releases, signature verification kept enabled
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = false;
     autoUpdater.allowPrerelease = false;
     autoUpdater.allowDowngrade = false;
     try {
       autoUpdater.setFeedURL({
-        provider: "github",
-        owner: "Gebe-0",
-        repo: "offy-app",
+        provider: "generic",
+        url: "https://api.cloudfy.shop/releases",
       });
     } catch {
       // Ignored if custom feed URL fails
@@ -2113,6 +2112,18 @@ if (!gotTheLock) {
       });
     });
 
+    const isNewerSemver = (remote: string, current: string): boolean => {
+      const r = remote.replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0);
+      const c = current.replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0);
+      for (let i = 0; i < Math.max(r.length, c.length); i++) {
+        const rv = r[i] ?? 0;
+        const cv = c[i] ?? 0;
+        if (rv > cv) return true;
+        if (rv < cv) return false;
+      }
+      return false;
+    };
+
     ipcMain.handle("updater:check-for-updates", async () => {
       // 1. Tentar autoUpdater oficial se o app estiver empacotado e configurado
       if (app.isPackaged) {
@@ -2120,7 +2131,7 @@ if (!gotTheLock) {
           const result = await autoUpdater.checkForUpdates();
           if (result?.updateInfo?.version) {
             return {
-              available: result.updateInfo.version !== app.getVersion(),
+              available: isNewerSemver(result.updateInfo.version, app.getVersion()),
               version: result.updateInfo.version,
               releaseNotes:
                 typeof result.updateInfo.releaseNotes === "string"

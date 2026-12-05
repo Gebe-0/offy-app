@@ -46,6 +46,9 @@ export function revalidateResource<T>(
       return revalidateResource(key, load, { persist });
     });
   }
+  if (failedKeys.delete(key)) {
+    notifyScreenCache(key);
+  }
   const task = load()
     .then((data) => {
       const wasFailed = failedKeys.delete(key);

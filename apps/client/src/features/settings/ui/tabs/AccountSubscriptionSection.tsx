@@ -11,30 +11,39 @@ import { PlainPill, Tile, TileRow } from "./AccountTiles";
 
 export function AccountSubscriptionSection() {
   const [status, setStatus] = useState<BillingStatus | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
+    setLoadFailed(false);
     try {
       const next = await billingFetch<BillingStatus>("/v1/billing/status");
       setStatus(next);
     } catch {
-      // ignore transient error
+      setLoadFailed(true);
     }
   }, []);
 
   useEffect(() => {
     void load();
     const onFocus = () => void load();
+    const onActivated = () => void load();
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
+    window.addEventListener("offy:subscription-activated", onActivated);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("offy:subscription-activated", onActivated);
+    };
   }, [load]);
 
-  const subtitle = !status
-    ? "Carregando status..."
-    : status.lifetime
-      ? "Acesso Vitalício — sem data de vencimento"
-      : status.active && status.expiresAt
-        ? `${formatRemainingTime(status.expiresAt, false)} · até ${new Date(status.expiresAt).toLocaleDateString("pt-BR")}`
-        : "Nenhuma assinatura ativa";
+  const subtitle = loadFailed && !status
+    ? "Não foi possível carregar o status"
+    : !status
+      ? "Carregando status..."
+      : status.lifetime
+        ? "Acesso Vitalício — sem data de vencimento"
+        : status.active && status.expiresAt
+          ? `${formatRemainingTime(status.expiresAt, false)} · até ${new Date(status.expiresAt).toLocaleDateString("pt-BR")}`
+          : "Nenhuma assinatura ativa";
 
   return (
     <SettingSection label="Assinatura">
@@ -47,7 +56,9 @@ export function AccountSubscriptionSection() {
         title="OFFY Pro"
         description={subtitle}
         control={
-          !status?.lifetime ? (
+          loadFailed && !status ? (
+            <PlainPill label="Tentar novamente" onClick={() => void load()} />
+          ) : !status?.lifetime ? (
             <PlainPill
               label={status?.active ? "Renovar / +Dias" : "Assinar"}
               onClick={() => openBillingModal()}

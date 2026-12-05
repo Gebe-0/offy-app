@@ -2,7 +2,14 @@ import { getApiBaseUrl } from "./baseUrl";
 
 export function mediaUrl(path: string): string {
   if (!path) return "";
-  if (path.startsWith("http://") || path.startsWith("https://")) return path;
+  if (
+    path.startsWith("http://") ||
+    path.startsWith("https://") ||
+    path.startsWith("data:") ||
+    path.startsWith("blob:")
+  ) {
+    return path;
+  }
   return getApiBaseUrl() + (path.startsWith("/") ? path : "/" + path);
 }
 

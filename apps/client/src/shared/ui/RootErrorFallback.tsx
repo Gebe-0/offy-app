@@ -56,7 +56,8 @@ export function RootErrorFallback({
     if (onGoHome) {
       onGoHome();
     } else if (typeof window !== "undefined") {
-      window.location.href = "/";
+      window.location.hash = "#/";
+      window.location.reload();
     }
   }, [onGoHome]);
 

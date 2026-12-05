@@ -2,6 +2,7 @@ import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { env } from "./env.js";
 import { sql } from "./db.js";
+import { checkRateLimit } from "./rateLimit.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerOAuthRoutes } from "./routes/oauth.js";
 import { registerProfileRoutes } from "./routes/profiles.js";
@@ -171,6 +172,7 @@ app.post("/v1/telemetry/ingest", async (_request, reply) => {
 });
 
 app.post("/v1/telemetry/client-error", async (request, reply) => {
+  checkRateLimit(`telemetry:${request.ip}`, 20, 60_000);
   request.log.warn({ clientError: request.body }, "client error reported");
   return reply.status(204).send();
 });
@@ -234,7 +236,9 @@ app.addHook("preHandler", async (request, reply) => {
     select role, subscription_lifetime, subscription_expires_at
     from users where id = ${userId} limit 1
   `;
-  if (!u) return;
+  if (!u) {
+    return reply.status(401).send({ code: "UNAUTHORIZED", message: "UNAUTHORIZED" });
+  }
   const active =
     u.role === "admin" ||
     Boolean(u.subscription_lifetime) ||

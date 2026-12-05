@@ -18,6 +18,15 @@ export function sendError(reply: FastifyReply, error: unknown): void {
     reply.status(error.status).send({ code: error.code ?? "ERROR", message: error.message });
     return;
   }
+  const fastifyErr = error as { statusCode?: unknown; code?: unknown; message?: unknown } | null;
+  const status = typeof fastifyErr?.statusCode === "number" ? fastifyErr.statusCode : 0;
+  if (status >= 400 && status < 500) {
+    reply.status(status).send({
+      code: typeof fastifyErr?.code === "string" ? fastifyErr.code : "BAD_REQUEST",
+      message: typeof fastifyErr?.message === "string" ? fastifyErr.message : "bad request",
+    });
+    return;
+  }
   reply.status(500).send({ code: "INTERNAL", message: "internal error" });
 }
 

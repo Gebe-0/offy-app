@@ -427,14 +427,18 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
       `;
       if (reverse[0]) {
         if (reverse[0].status === "accepted") {
-          return reply.send({ status: "friends" });
+          return reply.send({ status: "friends", since: new Date().toISOString() });
         }
         if (reverse[0].status === "pending") {
-          await sql`
+          const [accepted] = await sql`
             update friend_requests set status = 'accepted', updated_at = now()
             where id = ${reverse[0].id}
+            returning updated_at
           `;
-          return reply.send({ status: "friends" });
+          return reply.send({
+            status: "friends",
+            since: new Date(accepted?.updated_at ?? Date.now()).toISOString(),
+          });
         }
       }
 
@@ -492,11 +496,15 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
     try {
       const viewerId = requireUserId(request);
       const { userId } = request.params as { userId: string };
-      const rows = await sql`update friend_requests set status = 'accepted', updated_at = now() where requester_id::text = ${userId} and recipient_id = ${viewerId} and status = 'pending' returning id`;
+      const rows = await sql`update friend_requests set status = 'accepted', updated_at = now() where requester_id::text = ${userId} and recipient_id = ${viewerId} and status = 'pending' returning id, updated_at`;
       if (!rows[0]) throw new ApiError(404, "REQUEST_NOT_FOUND", "REQUEST_NOT_FOUND");
       const [requestRow] = await sql`select requester_id from friend_requests where id = ${rows[0].id}`;
       if (requestRow) await sql`insert into user_notifications(user_id, actor_user_id, kind) values (${requestRow.requester_id}, ${viewerId}, 'friend_accepted')`;
-      return reply.send({ ok: true });
+      return reply.send({
+        ok: true,
+        status: "friends",
+        since: new Date(rows[0].updated_at).toISOString(),
+      });
     } catch (error) { return sendError(reply, error); }
   });
 

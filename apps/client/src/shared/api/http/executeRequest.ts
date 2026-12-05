@@ -189,6 +189,9 @@ export async function executeRequest(input: RequestInput): Promise<unknown> {
   );
   input.onResponse?.(res);
   if (res.status === 304) return undefined;
+  if (res.status === 402 && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("offy:subscription-required"));
+  }
   if (!res.ok) {
     throw await errorFromResponse(trace, res);
   }

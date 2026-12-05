@@ -165,7 +165,7 @@ async function resolveEntityMeta(
       meta.subtitle = "Perfil de artista no OFFY";
     } else if (type === "profile") {
       meta.badge = "Perfil";
-      const rows = await sql`select username, display_name, avatar_url from users where id::text = ${id} or lower(username) = lower(${id}) limit 1`;
+      const rows = await sql`select username, display_name, avatar_url from users where (id::text = ${id} or lower(username) = lower(${id})) and is_public = true limit 1`;
       if (rows[0]) {
         meta.title = String(rows[0].display_name || rows[0].username);
         meta.subtitle = `@${rows[0].username}`;

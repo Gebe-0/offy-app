@@ -166,7 +166,7 @@ export const api = {
     return request({
       method: "POST",
       path: `/v1/me/media/${encodeURIComponent(kind)}/uploads`,
-      body: JSON.stringify({ contentType, size }),
+      body: JSON.stringify({ contentType, sizeBytes: size, size }),
     }) as Promise<ProfileMediaUpload>;
   },
   finishMediaUpload(

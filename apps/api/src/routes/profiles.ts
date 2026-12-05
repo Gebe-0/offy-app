@@ -2,12 +2,33 @@ import crypto from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type postgres from "postgres";
 import { sql } from "../db.js";
+import { env } from "../env.js";
 import { ApiError, int, iso, requireUserId, sendError } from "../http.js";
+import { checkRateLimit } from "../rateLimit.js";
 import { rowToTrack } from "../tracks.js";
 
 const ALLOWED_MEDIA_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const MAX_AVATAR_BYTES = 8 * 1024 * 1024;
 const PENDING_UPLOAD_TTL_MS = 5 * 60_000;
+const MAX_PENDING_UPLOADS_GLOBAL = 50;
+const MAX_PENDING_UPLOADS_PER_USER = 2;
+
+function hasValidImageMagicBytes(buf: Buffer, contentType: string): boolean {
+  if (buf.length < 12) return false;
+  if (contentType === "image/png") {
+    return buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  }
+  if (contentType === "image/jpeg") {
+    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (contentType === "image/webp") {
+    return (
+      buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+      buf.subarray(8, 12).toString("ascii") === "WEBP"
+    );
+  }
+  return false;
+}
 
 interface PendingMediaUpload {
   userId: string;
@@ -426,13 +447,14 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
   app.post("/v1/me/media/:kind/uploads", async (request, reply) => {
     try {
       const userId = requireUserId(request);
+      checkRateLimit(`media-upload:${userId}`, 10, 60_000);
       const { kind } = request.params as { kind?: string };
       if (kind !== "avatar") {
         throw new ApiError(400, "UNSUPPORTED_MEDIA_KIND", "UNSUPPORTED_MEDIA_KIND");
       }
-      const body = (request.body ?? {}) as { contentType?: unknown; sizeBytes?: unknown };
+      const body = (request.body ?? {}) as { contentType?: unknown; sizeBytes?: unknown; size?: unknown };
       const contentType = typeof body.contentType === "string" ? body.contentType.toLowerCase() : "";
-      const sizeBytes = Number(body.sizeBytes ?? 0);
+      const sizeBytes = Number(body.sizeBytes ?? body.size ?? 0);
       if (contentType === "image/gif") {
         throw new ApiError(400, "ANIMATED_IMAGE_NOT_SUPPORTED", "ANIMATED_IMAGE_NOT_SUPPORTED");
       }
@@ -443,6 +465,16 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
         throw new ApiError(400, "IMAGE_TOO_LARGE", "IMAGE_TOO_LARGE");
       }
       prunePendingUploads();
+      let userPending = 0;
+      for (const item of pendingMediaUploads.values()) {
+        if (item.userId === userId) userPending += 1;
+      }
+      if (
+        pendingMediaUploads.size >= MAX_PENDING_UPLOADS_GLOBAL ||
+        userPending >= MAX_PENDING_UPLOADS_PER_USER
+      ) {
+        throw new ApiError(429, "TOO_MANY_UPLOADS", "TOO_MANY_UPLOADS");
+      }
       const uploadId = crypto.randomUUID();
       pendingMediaUploads.set(uploadId, {
         userId,
@@ -452,9 +484,7 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
         createdAt: Date.now(),
         buffer: null,
       });
-      const proto = String(request.headers["x-forwarded-proto"] ?? request.protocol ?? "https").split(",")[0].trim();
-      const host = String(request.headers["x-forwarded-host"] ?? request.headers.host ?? "api.cloudfy.shop").split(",")[0].trim();
-      const url = `${proto}://${host}/v1/media/upload/${uploadId}`;
+      const url = `${env.publicApiUrl}/v1/media/upload/${uploadId}`;
       return reply.status(201).send({
         uploadId,
         method: "PUT",
@@ -468,17 +498,24 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
 
   app.put("/v1/media/upload/:uploadId", async (request, reply) => {
     try {
+      checkRateLimit(`media-put:${request.ip}`, 15, 60_000);
       const { uploadId } = request.params as { uploadId?: string };
       const pending = uploadId ? pendingMediaUploads.get(uploadId) : undefined;
       if (!pending) {
         throw new ApiError(404, "UPLOAD_NOT_FOUND", "UPLOAD_NOT_FOUND");
       }
+      if (pending.buffer) {
+        throw new ApiError(409, "UPLOAD_ALREADY_COMPLETED", "UPLOAD_ALREADY_COMPLETED");
+      }
       const buf = Buffer.isBuffer(request.body) ? request.body : null;
       if (!buf || buf.length === 0) {
         throw new ApiError(400, "UPLOAD_MISSING", "UPLOAD_MISSING");
       }
-      if (buf.length > MAX_AVATAR_BYTES) {
+      if (buf.length > MAX_AVATAR_BYTES || buf.length !== pending.sizeBytes) {
         throw new ApiError(400, "IMAGE_TOO_LARGE", "IMAGE_TOO_LARGE");
+      }
+      if (!hasValidImageMagicBytes(buf, pending.contentType)) {
+        throw new ApiError(400, "UNSUPPORTED_IMAGE", "UNSUPPORTED_IMAGE");
       }
       pending.buffer = buf;
       return reply.status(200).send({ ok: true });

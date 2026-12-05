@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckFill, CloseLine, Key2Line, Refresh2Line } from "@mingcute/react";
 import { useAuthStore } from "@/features/auth";
+import pkg from "../../../../package.json";
 import { getApiBaseUrl, getAuthSession } from "@/shared/api";
+import { getValidAccessToken } from "@/shared/api/auth-session";
 import { getDeviceFingerprint } from "@/shared/api/deviceFingerprint";
 import { Button, TextInput, showToast } from "@/shared/ui";
 
@@ -27,12 +29,13 @@ export function openBillingModal() {
 }
 
 export async function billingFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
-  const token = getAuthSession()?.accessToken;
+  const token = (await getValidAccessToken()) ?? getAuthSession()?.accessToken;
   const deviceFingerprint = await getDeviceFingerprint();
   const res = await fetch(`${getApiBaseUrl()}${path}`, {
     ...opts,
     headers: {
       "Content-Type": "application/json",
+      "X-Client-Version": pkg.version,
       ...(deviceFingerprint ? { "X-Device-Fingerprint": deviceFingerprint } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(opts.headers ?? {}),
@@ -82,7 +85,6 @@ export default function SubscriptionGate() {
   const [checkingOut, setCheckingOut] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
-  const [bannerDismissed, setBannerDismissed] = useState(false);
   const wasInactiveRef = useRef(false);
 
   const loadPlans = useCallback(async () => {
@@ -143,63 +145,36 @@ export default function SubscriptionGate() {
       setManualOpen(true);
       void loadPlans();
     };
+    const onSubRequired = () => void refreshStatus();
     window.addEventListener("focus", onFocus);
     window.addEventListener(OPEN_BILLING_EVENT, onOpen);
+    window.addEventListener("offy:subscription-required", onSubRequired);
     return () => {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener(OPEN_BILLING_EVENT, onOpen);
+      window.removeEventListener("offy:subscription-required", onSubRequired);
     };
   }, [refreshStatus, loadPlans]);
 
-  if (!userId || !status) return null;
+  useEffect(() => {
+    if (!manualOpen || !status?.active) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopImmediatePropagation();
+        setManualOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [manualOpen, status?.active]);
 
-  const msLeft = status.expiresAt
-    ? new Date(status.expiresAt).getTime() - Date.now()
-    : 0;
-  const showExpiringBanner =
-    status.active &&
-    !status.lifetime &&
-    msLeft > 0 &&
-    msLeft <= 3 * 86_400_000 &&
-    !bannerDismissed &&
-    !manualOpen;
+  if (!userId || !status) return null;
 
   const isModalVisible = !status.active || manualOpen;
   const canClose = status.active && manualOpen;
 
   if (!isModalVisible) {
-    if (!showExpiringBanner) return null;
-    return (
-      <div className="pointer-events-none fixed inset-x-0 top-3 z-[120] flex justify-center px-4">
-        <div
-          className="pointer-events-auto flex items-center gap-3 rounded-full border border-white/10 px-4 py-1.5 text-[12px] text-white/90 shadow-xl backdrop-blur-md"
-          style={{ background: "rgba(18, 18, 22, 0.92)" }}
-        >
-          <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-          <span>
-            Sua assinatura vence em{" "}
-            <strong className="font-semibold text-white">
-              {formatRemainingTime(status.expiresAt, false).replace(" restantes", "")}
-            </strong>
-          </span>
-          <button
-            type="button"
-            onClick={() => openBillingModal()}
-            className="rounded-full bg-[var(--accent)] px-2.5 py-0.5 text-[11px] font-semibold text-white transition hover:opacity-90"
-          >
-            Renovar
-          </button>
-          <button
-            type="button"
-            onClick={() => setBannerDismissed(true)}
-            className="text-white/40 transition hover:text-white/80"
-            aria-label="Fechar aviso"
-          >
-            <CloseLine size={14} />
-          </button>
-        </div>
-      </div>
-    );
+    return null;
   }
 
   const activePlan =
@@ -259,7 +234,7 @@ export default function SubscriptionGate() {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[500] flex items-center justify-center p-5 backdrop-blur-xl"
+      className="fixed inset-0 z-[250] flex items-center justify-center p-5 backdrop-blur-xl"
       style={{
         background:
           "radial-gradient(ellipse at 50% 0%, rgba(255, 77, 79, 0.10), transparent 55%), rgba(8, 8, 10, 0.90)",
