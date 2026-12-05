@@ -5,6 +5,7 @@ import {
   toClientTrack,
   toContractTrack,
 } from "@/shared/api";
+import { getKnownClientTrack } from "@/shared/api/track";
 import { usePlayerStore } from "@/features/player/store/playerStore";
 import { notifyLibraryChanged } from "./usePlaylists";
 import type { Track } from "@/shared/types";
@@ -161,7 +162,10 @@ function findKnownTrack(trackId: string): Track | undefined {
   if (player.currentTrack?.id === trackId) return player.currentTrack;
   const fromQueue = player.queue.find((item) => item.id === trackId);
   if (fromQueue) return fromQueue;
-  return cache.tracks.find((item) => item.id === trackId);
+  return (
+    cache.tracks.find((item) => item.id === trackId) ??
+    getKnownClientTrack(trackId)
+  );
 }
 
 async function syncTrackLike(trackId: string, confirmed: boolean) {

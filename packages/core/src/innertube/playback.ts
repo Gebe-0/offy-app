@@ -158,10 +158,15 @@ export async function resolveStream(videoId: string, signal?: AbortSignal): Prom
 }
 
 export async function fetchVideoMeta(videoId: string, signal?: AbortSignal): Promise<VideoMeta | null> {
+  const effectiveSignal = signal ?? AbortSignal.timeout(4_000);
   const order = orderProfiles(PLAYBACK_PROFILES);
   for (const profile of order) {
     try {
-      const response = await fetchPlayer(videoId, profile, signal);
+      let response = await fetchPlayer(videoId, profile, effectiveSignal);
+      if (requiresBotCheck(response)) {
+        resetVisitorData();
+        response = await fetchPlayer(videoId, profile, effectiveSignal);
+      }
       const meta = metaFromPlayerResponse(response);
       if (meta) return meta;
     } catch {

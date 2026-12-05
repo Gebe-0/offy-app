@@ -17,7 +17,11 @@ export async function registerPresenceRoutes(app: FastifyInstance): Promise<void
         return reply.status(204).send();
       }
 
-      await ensureTrack(sql, trackId);
+      try {
+        await ensureTrack(sql, trackId, (body.trackSnapshot ?? body.track) as any);
+      } catch {
+        return reply.status(204).send();
+      }
 
       await sql`
         insert into presence (user_id, track_id, position_ms, updated_at)

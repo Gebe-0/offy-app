@@ -3,13 +3,16 @@ import { call } from "../call";
 import { request } from "../http/request";
 import { DEFAULT_TIMEOUT_MS } from "../http/fetchWithTimeout";
 import { isLocalTrackId } from "@/shared/media/local";
+import { getKnownContractTrack, toContractTrack } from "../track";
 import type {
   AddItemsResult,
   ApiBody,
   ApiRoute,
+  Track as ContractTrack,
   UserPlaylist,
   UserPlaylistDetails,
 } from "@/shared/contracts";
+import type { Track as ClientTrack } from "@/shared/types";
 
 export type UserPlaylistRead =
   | { notModified: true }
@@ -44,7 +47,7 @@ function addItems(
 
 async function addWithRetry(
   playlistId: string,
-  tracks: { id: string }[],
+  tracks: ApiBody<typeof ADD_ITEMS>["tracks"],
 ): Promise<AddItemsResult> {
   for (let attempt = 0; ; attempt += 1) {
     try {
@@ -135,29 +138,46 @@ export const playlistsApi = {
     });
   },
 
-  // the api reads the track's metadata by id from youtube music or soundcloud itself
   async addPlaylistTrack(
     playlistId: string,
-    trackId: string,
+    trackOrId: string | ContractTrack | ClientTrack,
   ): Promise<AddItemsResult> {
+    const trackId = typeof trackOrId === "string" ? trackOrId : trackOrId.id;
     if (isLocalTrackId(trackId))
       throw new Error("Local tracks stay on this device");
-    return addItems(playlistId, [{ id: trackId }]);
+    const snapshot =
+      typeof trackOrId === "string"
+        ? getKnownContractTrack(trackId)
+        : "coverUrl" in trackOrId
+          ? toContractTrack(trackOrId) ?? getKnownContractTrack(trackId)
+          : trackOrId;
+    return addItems(playlistId, [
+      (snapshot ? { ...snapshot, id: trackId } : { id: trackId }) as any,
+    ]);
   },
 
   /**
-   * Appends many tracks by id in order (the playlist import), 500 per request; a request the api
-   * answers 503 (a provider could not say) is sent again up to twice. The counts are summed.
+   * Appends many tracks in order (the playlist import), 500 per request; sends full track snapshots
+   * whenever available so the API never has to fall back to stub metadata.
    */
   async addPlaylistTracks(
     playlistId: string,
-    trackIds: string[],
+    items: ReadonlyArray<string | ContractTrack | ClientTrack>,
   ): Promise<AddItemsResult> {
     let total: AddItemsResult | undefined;
-    for (let start = 0; start < trackIds.length; start += ADD_CHUNK) {
-      const chunk = trackIds
-        .slice(start, start + ADD_CHUNK)
-        .map((id) => ({ id }));
+    for (let start = 0; start < items.length; start += ADD_CHUNK) {
+      const chunk = items.slice(start, start + ADD_CHUNK).map((entry) => {
+        if (typeof entry === "string") {
+          const snap = getKnownContractTrack(entry);
+          return (snap ? { ...snap, id: entry } : { id: entry }) as any;
+        }
+        const id = entry.id;
+        const snap =
+          "coverUrl" in entry
+            ? toContractTrack(entry) ?? getKnownContractTrack(id)
+            : entry;
+        return (snap ? { ...snap, id } : { id }) as any;
+      });
       const result = await addWithRetry(playlistId, chunk);
       total = total
         ? {

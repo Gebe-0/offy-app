@@ -9,7 +9,7 @@ import { search } from "@offy/core";
 import { sql } from "../db.js";
 import { ApiError, decodeCursor, encodeCursor, int, iso, requireUserId, sendError, str } from "../http.js";
 import { checkRateLimit } from "../rateLimit.js";
-import { ensureTrack, rowToTrack, upsertTrack } from "../tracks.js";
+import { ensureTrack, healTrackRows, rowToTrack, upsertTrack } from "../tracks.js";
 
 const WINDOWS: Record<PopularTimeWindow, string> = {
   "12h": "12 hours",
@@ -98,7 +98,7 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
             order by e.created_at desc, e.id desc limit ${limit + 1}
           `;
 
-      const page = rows.slice(0, limit);
+      const { rows: page } = await healTrackRows(sql, rows.slice(0, limit) as any[]);
       const last = page[page.length - 1] as any;
 
       const items: PlaybackHistoryItem[] = page.map((row: any) => ({

@@ -11,6 +11,15 @@ export { getVisitorData, parseVisitorData, resetVisitorData } from "./innertube/
 export { search } from "./innertube/search.js";
 export { browseAlbum, browseArtist, browsePlaylist, cover as coverFromUrl } from "./innertube/browse.js";
 export { fetchVideoMeta, resetPlaybackState, resolveStream } from "./innertube/playback.js";
+export {
+  YOUTUBE_ID_RE,
+  isUnknownArtistName,
+  isValidTrackMetadata,
+  resolveTrackMeta,
+  resolveTracksMeta,
+  type BatchResolveResult,
+  type ResolveTracksOptions,
+} from "./innertube/tracks.js";
 export { extractAudioFormats, selectBestAudioFormat, toPlaybackStream, type PlaybackStream } from "./innertube/formats.js";
 export type { VideoMeta } from "./innertube/meta.js";
 export { fetchLyrics } from "./lyrics/lrclib.js";

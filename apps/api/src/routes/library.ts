@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { Track } from "@offy/contracts";
 import { sql } from "../db.js";
 import { ApiError, decodeCursor, encodeCursor, int, iso, requireUserId, sendError } from "../http.js";
-import { ensureTrack, rowToTrack } from "../tracks.js";
+import { ensureTrack, healTrackRows, rowToTrack } from "../tracks.js";
 
 const COLLECTION_TYPES = new Set(["albums", "artists", "playlists"]);
 
@@ -41,7 +41,7 @@ export async function registerLibraryRoutes(app: FastifyInstance): Promise<void>
             limit ${limit + 1}
           `;
 
-      const page = rows.slice(0, limit);
+      const { rows: page } = await healTrackRows(sql, rows.slice(0, limit) as any[]);
       const last = page[page.length - 1] as any;
       return reply.send({
         items: page.map((row: any) => ({
@@ -59,7 +59,8 @@ export async function registerLibraryRoutes(app: FastifyInstance): Promise<void>
     try {
       const userId = requireUserId(request);
       const params = request.params as { id?: string; trackId?: string };
-      const id = params.id ?? params.trackId ?? "";
+      const id = (params.id ?? params.trackId ?? "").trim();
+      if (!id) throw new ApiError(400, "TRACK_REQUIRED", "TRACK_REQUIRED");
       const track = snapshotOf(request.body);
       await ensureTrack(sql, id, track);
       await sql`

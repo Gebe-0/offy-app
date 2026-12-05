@@ -8,16 +8,31 @@ export interface VideoMeta {
   album?: { id: string; title: string };
 }
 
+const UNKNOWN_ARTIST_RE = /^(?:unknown(?:\s+artist)?|artista\s+desconhecido)$/i;
+
 export function metaFromPlayerResponse(response: unknown): VideoMeta | null {
   const details = (response as any)?.videoDetails;
   if (!details?.videoId) return null;
+  const id = String(details.videoId).trim();
+  const title = typeof details.title === "string" ? details.title.trim() : "";
+  if (!id || !title || title === id) return null;
+
+  const rawAuthor = typeof details.author === "string" ? details.author : "";
+  const artists = rawAuthor.replace(/\s*-\s*Topic$/i, "").trim();
+  if (!artists || UNKNOWN_ARTIST_RE.test(artists)) return null;
+
   const thumbnails: any[] = details.thumbnail?.thumbnails ?? [];
   const cover = thumbnails.length > 0 ? thumbnails[thumbnails.length - 1]?.url : undefined;
-  const author = typeof details.author === "string" ? details.author : "";
+  const artistId =
+    typeof details.channelId === "string" && details.channelId.trim()
+      ? details.channelId.trim()
+      : undefined;
+
   return {
-    id: String(details.videoId),
-    title: String(details.title ?? "").replace(/\s*\(.*?\)\s*$/g, "").trim() || String(details.title ?? ""),
-    artists: author.replace(/\s*-\s*Topic$/i, "").trim() || "Unknown Artist",
+    id,
+    title,
+    artists,
+    ...(artistId ? { artistId } : {}),
     durationMs: Math.max(0, Math.round(Number(details.lengthSeconds ?? 0) * 1000)),
     coverUrl: cover,
   };

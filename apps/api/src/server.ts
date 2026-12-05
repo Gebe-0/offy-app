@@ -82,6 +82,8 @@ export const allowedOrigins: Array<string | RegExp> =
         ...(!env.isProduction ? [/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/] : []),
         /^https:\/\/([a-z0-9-]+\.)*offy\.app$/,
         /^https:\/\/([a-z0-9-]+\.)*cloudfy\.shop$/,
+        "https://offy-site.vercel.app",
+        "https://offy-sitee.vercel.app",
       ]
     : env.corsOrigin.split(",").map((o) => o.trim()).filter(Boolean);
 
@@ -191,6 +193,45 @@ app.get("/", async (request, reply) => {
   }
   return { ok: true, name: "offy-api", version: "1.1.5" };
 });
+
+let cachedWindowsInstaller: { url: string; fetchedAt: number } | null = null;
+
+async function resolveLatestWindowsInstaller(): Promise<string> {
+  if (cachedWindowsInstaller && Date.now() - cachedWindowsInstaller.fetchedAt < 60_000) {
+    return cachedWindowsInstaller.url;
+  }
+  const res = await fetch(`${env.publicApiUrl}/releases/latest.yml`, {
+    signal: AbortSignal.timeout(5_000),
+  });
+  if (!res.ok) {
+    throw new Error(`latest.yml returned ${res.status}`);
+  }
+  const yml = await res.text();
+  const match = yml.match(/^path:\s*([^\r\n]+)/m) ?? yml.match(/^\s*-\s*url:\s*([^\r\n]+)/m);
+  const fileName = match?.[1]?.trim().replace(/^["']|["']$/g, "");
+  if (!fileName || fileName.includes("/") || fileName.includes("\\") || fileName.includes("..")) {
+    throw new Error("invalid path in latest.yml");
+  }
+  const url = `${env.publicApiUrl}/releases/${encodeURIComponent(fileName)}`;
+  cachedWindowsInstaller = { url, fetchedAt: Date.now() };
+  return url;
+}
+
+const redirectWindowsDownload = async (_request: any, reply: any) => {
+  try {
+    const targetUrl = await resolveLatestWindowsInstaller();
+    reply.header("Cache-Control", "no-store");
+    return reply.redirect(targetUrl, 302);
+  } catch {
+    return reply.status(503).send({
+      code: "DOWNLOAD_UNAVAILABLE",
+      message: "Instalador temporariamente indisponível. Tente novamente em instantes.",
+    });
+  }
+};
+
+app.get("/download/windows", redirectWindowsDownload);
+app.get("/download", redirectWindowsDownload);
 
 await app.register(registerAuthRoutes);
 await app.register(registerCatalogRoutes);

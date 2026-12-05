@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ApiTrack, Track, UserPlaylist, UserPlaylistItem } from "@offy/contracts";
 import { sql } from "../db.js";
 import { ApiError, int, iso, requireUserId, sendError } from "../http.js";
-import { ensureTrack, rowToTrack } from "../tracks.js";
+import { ensureTrack, ensureTracks, healTrackRows, rowToTrack } from "../tracks.js";
 
 function playlistJson(row: any): UserPlaylist {
   const covers = Array.isArray(row.cover_urls) ? (row.cover_urls as string[]).filter(Boolean) : [];
@@ -58,6 +58,24 @@ async function loadOwned(id: string, userId: string, db: Query = sql, allowPubli
     select p.*, u.username as owner_username, u.display_name as owner_display_name, u.avatar_url as owner_avatar_url,
            (select count(*) from playlist_items i where i.playlist_id = p.id) as track_count,
            (select coalesce(sum(t.duration_ms), 0) from playlist_items i join tracks t on t.id = i.track_id where i.playlist_id = p.id) as duration_ms,
+           (select coalesce(extract(epoch from max(t.refreshed_at))::bigint, 0)
+              from playlist_items i join tracks t on t.id = i.track_id
+              where i.playlist_id = p.id) as tracks_epoch,
+           exists(
+              select 1 from playlist_items i join tracks t on t.id = i.track_id
+              where i.playlist_id = p.id
+                and (
+                  t.title = t.id
+                  or btrim(t.title) = ''
+                  or jsonb_typeof(t.artists) <> 'array'
+                  or jsonb_array_length(t.artists) = 0
+                  or not exists (
+                    select 1 from jsonb_array_elements(t.artists) a
+                    where nullif(btrim(a->>'name'), '') is not null
+                      and lower(btrim(a->>'name')) not in ('unknown artist', 'unknown', 'artista desconhecido')
+                  )
+                )
+           ) as has_stub_tracks,
            (select coalesce(jsonb_agg(t.cover->>'url'), '[]'::jsonb)
               from (select t2.cover from playlist_items i2
                     join tracks t2 on t2.id = i2.track_id
@@ -71,7 +89,13 @@ async function loadOwned(id: string, userId: string, db: Query = sql, allowPubli
   return rows[0];
 }
 
-async function loadItems(playlistId: string, userId: string, limit?: number, db: Query = sql): Promise<UserPlaylistItem[]> {
+async function loadItems(
+  playlistId: string,
+  userId: string,
+  limit?: number,
+  db: Query = sql,
+  heal = false,
+): Promise<{ items: UserPlaylistItem[]; healedCount: number }> {
   const limiter = limit && limit > 0 ? Math.min(limit, MAX_ITEMS) : MAX_ITEMS;
   const rows = await db`
     select i.id as item_id, i.position, i.added_at, t.*,
@@ -81,7 +105,11 @@ async function loadItems(playlistId: string, userId: string, limit?: number, db:
     order by i.position asc, i.id
     limit ${limiter}
   `;
-  return rows.map(itemJson);
+  if (!heal) {
+    return { items: rows.map(itemJson), healedCount: 0 };
+  }
+  const { rows: healedRows, healedCount } = await healTrackRows(sql, rows as any[]);
+  return { items: healedRows.map(itemJson), healedCount };
 }
 
 function trackFrom(body: unknown): Track | null {
@@ -198,28 +226,32 @@ export async function registerPlaylistRoutes(app: FastifyInstance): Promise<void
       const userId = requireUserId(request);
       const { id } = request.params as { id: string };
       const query = request.query as Record<string, unknown>;
-      const playlist = await loadOwned(id, userId, sql, path === "/v1/playlists/:id");
-      const etag = `"${playlist.id}-${playlist.revision}"`;
-
-      if (request.headers["if-none-match"] === etag) {
-        return reply.status(304).send();
-      }
-
       const limit = query.limit
         ? int(query.limit, 100)
         : (query.compact === "true" ? 100 : undefined);
-      const items = await loadItems(id, userId, limit);
-      const durationMs = Number(playlist.duration_ms);
+      const playlist = await loadOwned(id, userId, sql, path === "/v1/playlists/:id");
+      const limitTag = limit ? `l${limit}` : "all";
+      const initialEtag = `"${playlist.id}-${playlist.revision}-${playlist.tracks_epoch ?? 0}-${limitTag}"`;
 
-      reply.header("etag", etag);
+      if (!playlist.has_stub_tracks && request.headers["if-none-match"] === initialEtag) {
+        return reply.status(304).send();
+      }
+
+      const { items, healedCount } = await loadItems(id, userId, limit, sql, true);
+      const finalPlaylist =
+        healedCount > 0 ? await loadOwned(id, userId, sql, path === "/v1/playlists/:id") : playlist;
+      const finalEtag = `"${finalPlaylist.id}-${finalPlaylist.revision}-${finalPlaylist.tracks_epoch ?? 0}-${limitTag}"`;
+      const durationMs = Number(finalPlaylist.duration_ms);
+
+      reply.header("etag", finalEtag);
       return reply.send({
-        playlist: playlistJson(playlist),
-        owner: { username: playlist.owner_username, displayName: playlist.owner_display_name, avatarUrl: playlist.owner_avatar_url },
+        playlist: playlistJson(finalPlaylist),
+        owner: { username: finalPlaylist.owner_username, displayName: finalPlaylist.owner_display_name, avatarUrl: finalPlaylist.owner_avatar_url },
         nextCursor: null,
         items,
-        trackCount: Number(playlist.track_count ?? items.length),
+        trackCount: Number(finalPlaylist.track_count ?? items.length),
         durationMs,
-        partial: Number(playlist.track_count ?? 0) > items.length,
+        partial: Number(finalPlaylist.track_count ?? 0) > items.length,
       });
     } catch (error) {
       return sendError(reply, error);
@@ -306,22 +338,27 @@ export async function registerPlaylistRoutes(app: FastifyInstance): Promise<void
         : typeof body.trackId === "string" ? [body] : [];
       if (!incoming.length) throw new ApiError(400, "NO_TRACKS", "NO_TRACKS");
       let rejected = 0;
-      const tracks: string[] = [];
+      const candidateInputs: Array<{ id: string; snapshot: Track | null }> = [];
       for (const input of incoming.slice(0, 2000)) {
         const record = (input ?? {}) as Record<string, unknown>;
-        const trackId = typeof record.trackId === "string" ? record.trackId : record.id;
-        if (typeof trackId !== "string" || !trackId.trim() || trackId.length > 128) {
+        const rawTrackId = typeof record.trackId === "string" ? record.trackId : record.id;
+        if (typeof rawTrackId !== "string" || !rawTrackId.trim() || rawTrackId.trim().length > 128) {
           rejected++;
           continue;
         }
+        const trackId = rawTrackId.trim();
         const snapshot = trackFrom(record) ?? trackFrom({ track: record });
         if (snapshot && snapshot.id !== trackId) {
           rejected++;
           continue;
         }
-        tracks.push(trackId);
-        await ensureTrack(sql, trackId, snapshot);
+        candidateInputs.push({ id: trackId, snapshot });
       }
+      const ensured = await ensureTracks(sql, candidateInputs);
+      rejected += ensured.rejectedIds.length;
+      const tracks = candidateInputs
+        .map((c) => c.id)
+        .filter((trackId) => ensured.resolvedIds.has(trackId));
       const result = await sql.begin(async (tx) => {
         await lockOwned(tx, id, userId);
         const existing = await tx`select track_id, position from playlist_items where playlist_id = ${id}
@@ -341,7 +378,7 @@ export async function registerPlaylistRoutes(app: FastifyInstance): Promise<void
         }
         if (created.size) await tx`update playlists set revision = revision + 1, updated_at = now() where id = ${id}`;
         if (legacy) {
-          const items = created.size ? await loadItems(id, userId, undefined, tx) : [];
+          const { items } = created.size ? await loadItems(id, userId, undefined, tx, false) : { items: [] };
           return { items: items.filter((item) => created.has(item.id)), added: created.size, rejected };
         }
         return { playlist: playlistJson(await loadOwned(id, userId, tx)),
@@ -401,7 +438,7 @@ export async function registerPlaylistRoutes(app: FastifyInstance): Promise<void
         await tx`update playlists set revision = revision + 1, updated_at = now() where id = ${id}`;
 
         const playlist = await loadOwned(id, userId, tx);
-        const items = await loadItems(id, userId, undefined, tx);
+        const { items } = await loadItems(id, userId, undefined, tx, false);
         return path.startsWith("/v1/me/") ? { playlist: playlistJson(playlist), items } : playlistJson(playlist);
       }));
     } catch (error) {

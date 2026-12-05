@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import type { ApiTrackDetails, SearchType } from "@offy/contracts";
-import { browseAlbum, browseArtist, browsePlaylist, fetchVideoMeta, search } from "@offy/core";
+import { browseAlbum, browseArtist, browsePlaylist, resolveTrackMeta, search } from "@offy/core";
 import { sql } from "../db.js";
 import { ApiError, int, requireUserId, sendError, str } from "../http.js";
 import { checkRateLimit } from "../rateLimit.js";
-import { rowToTrack, upsertTrack } from "../tracks.js";
+import { isStubTrack, rowToTrack, upsertTrack } from "../tracks.js";
 
 const SEARCH_TYPES: SearchType[] = ["all", "track", "artist", "album", "playlist"];
 
@@ -35,23 +35,16 @@ export async function registerCatalogRoutes(app: FastifyInstance): Promise<void>
       const { id } = request.params as { id: string };
 
       const rows = await sql`select * from tracks where id = ${id} limit 1`;
-      if (rows[0]) {
+      if (rows[0] && !isStubTrack(rows[0])) {
         const track = rowToTrack(rows[0]);
         return reply.send({ ...track, viewer: { liked: await isLiked(request, id) } } satisfies ApiTrackDetails);
       }
 
-      const meta = await fetchVideoMeta(id);
-      if (!meta) throw new ApiError(404, "TRACK_NOT_FOUND", "TRACK_NOT_FOUND");
+      const { track } = await resolveTrackMeta(id);
+      if (!track) throw new ApiError(404, "TRACK_NOT_FOUND", "TRACK_NOT_FOUND");
 
-      const track = {
-        id: meta.id,
-        title: meta.title,
-        artists: [{ id: meta.artistId ?? "unknown", name: meta.artists }],
-        durationMs: meta.durationMs,
-        ...(meta.coverUrl ? { cover: { url: meta.coverUrl, width: 544, height: 544 } } : {}),
-      };
       await upsertTrack(sql, track, true);
-      return reply.send({ ...track, viewer: { liked: false } } satisfies ApiTrackDetails);
+      return reply.send({ ...track, viewer: { liked: await isLiked(request, id) } } satisfies ApiTrackDetails);
     } catch (error) {
       return sendError(reply, error);
     }
