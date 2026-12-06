@@ -1,4 +1,10 @@
-:80 {
+http://100.73.202.124:80 {
+	reverse_proxy api:8080 {
+		header_up X-Offy-Tailscale 1
+	}
+}
+
+http://api.cloudfy.shop, http://cloudfy.shop {
 	redir https://api.cloudfy.shop{uri} permanent
 }
 
@@ -16,6 +22,11 @@ https://api.cloudfy.shop, https://cloudfy.shop {
 	@health path /health
 	handle @health {
 		reverse_proxy api:8080
+	}
+
+	handle_path /releases/* {
+		root * /srv/releases
+		file_server
 	}
 
 	@sseRoutes path /v1/jam/*/events /v1/tracks/*/lyrics
