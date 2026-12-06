@@ -192,8 +192,8 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
       set({
         status: "downloaded",
         updateInfo: {
-          version: info.version,
           ...get().updateInfo,
+          version: info.version,
         },
       });
     });

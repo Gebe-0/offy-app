@@ -64,36 +64,81 @@ export default function Dialog({
     return () => observer.disconnect();
   }, [animateHeight, open, mounted]);
 
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
+  const dialogPanelRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (!open) return;
 
-    const closeHandler = () => onOpenChange(false);
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const closeHandler = () => onOpenChangeRef.current(false);
     activeDialogs.push(closeHandler);
 
+    const rafFocus = requestAnimationFrame(() => {
+      const panel = dialogPanelRef.current;
+      if (!panel) return;
+      if (!panel.contains(document.activeElement)) {
+        const firstFocusable = panel.querySelector<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        (firstFocusable ?? panel).focus();
+      }
+    });
+
     const onKey = (e: KeyboardEvent) => {
+      if (activeDialogs[activeDialogs.length - 1] !== closeHandler) {
+        return;
+      }
       if (e.key === "Escape") {
         // A recorder (or similar) is waiting for keys: let it cancel itself first
         if (isEscapeGuarded()) return;
-        // Only the top-most open dialog closes on Escape; parent dialogs stay open
-        if (activeDialogs[activeDialogs.length - 1] !== closeHandler) {
-          return;
-        }
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        onOpenChange(false);
+        onOpenChangeRef.current(false);
+        return;
+      }
+      if (e.key === "Tab") {
+        const panel = dialogPanelRef.current;
+        if (!panel) return;
+        const focusables = Array.from(
+          panel.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter((el) => el.offsetParent !== null);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          panel.focus();
+          return;
+        }
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (e.shiftKey) {
+          if (document.activeElement === first || !panel.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !panel.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
 
     window.addEventListener("keydown", onKey, true);
     return () => {
+      cancelAnimationFrame(rafFocus);
       window.removeEventListener("keydown", onKey, true);
       const idx = activeDialogs.indexOf(closeHandler);
       if (idx !== -1) {
         activeDialogs.splice(idx, 1);
       }
+      if (previouslyFocused && document.contains(previouslyFocused)) {
+        previouslyFocused.focus();
+      }
     };
-  }, [open, onOpenChange]);
+  }, [open]);
 
   if (!mounted || typeof document === "undefined") return null;
 
@@ -152,6 +197,10 @@ export default function Dialog({
           style={zIndex ? { zIndex } : undefined}
         >
           <motion.div
+            ref={dialogPanelRef}
+            role="dialog"
+            aria-modal="true"
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.97, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 10 }}

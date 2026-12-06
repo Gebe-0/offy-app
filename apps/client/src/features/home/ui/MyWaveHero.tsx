@@ -153,21 +153,27 @@ function MyWaveHero() {
     ): Promise<boolean> => {
       if (starting) return false;
       setStarting(true);
-      const result = await playerEngine.startWave({
-        style: nextStyleId,
-        discovery: nextDiscovery,
-      });
-      setStarting(false);
-      if (result.ok) return true;
+      try {
+        const result = await playerEngine.startWave({
+          style: nextStyleId,
+          discovery: nextDiscovery,
+        });
+        if (result.ok) return true;
 
-      showToast(
-        t(
-          result.code === "WAVE_NO_TASTE"
-            ? "home.myWaveUnavailable"
-            : "home.myWaveStartFailed",
-        ),
-      );
-      return false;
+        showToast(
+          t(
+            result.code === "WAVE_NO_TASTE"
+              ? "home.myWaveUnavailable"
+              : "home.myWaveStartFailed",
+          ),
+        );
+        return false;
+      } catch {
+        showToast(t("home.myWaveStartFailed"));
+        return false;
+      } finally {
+        setStarting(false);
+      }
     },
     [starting, t],
   );

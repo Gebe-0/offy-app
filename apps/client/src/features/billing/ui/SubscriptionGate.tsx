@@ -28,6 +28,29 @@ export function openBillingModal() {
   window.dispatchEvent(new CustomEvent(OPEN_BILLING_EVENT));
 }
 
+const BILLING_ERROR_MESSAGES: Record<string, string> = {
+  KEY_INVALID: "Chave inválida. Verifique o código e tente novamente.",
+  KEY_ALREADY_USED: "Esta chave já foi utilizada.",
+  KEY_REVOKED: "Esta chave foi revogada.",
+  ALREADY_LIFETIME: "Sua conta já possui acesso vitalício.",
+  INVALID_PLAN: "Plano inválido ou indisponível no momento.",
+  PAYMENT_UNAVAILABLE: "Pagamento indisponível no momento. Tente novamente em instantes.",
+  PAYMENT_GATEWAY_ERROR: "Não foi possível iniciar o pagamento agora. Tente novamente.",
+  TOO_MANY_REQUESTS: "Muitas tentativas. Aguarde um minuto e tente novamente.",
+  UNAUTHORIZED: "Sua sessão expirou. Entre novamente no OFFY.",
+};
+
+function resolveBillingErrorMessage(err: unknown, fallback: string): string {
+  const code =
+    err && typeof err === "object" && typeof (err as { code?: unknown }).code === "string"
+      ? (err as { code: string }).code
+      : null;
+  if (code && BILLING_ERROR_MESSAGES[code]) {
+    return BILLING_ERROR_MESSAGES[code]!;
+  }
+  return fallback;
+}
+
 export async function billingFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const token = (await getValidAccessToken()) ?? getAuthSession()?.accessToken;
   const deviceFingerprint = await getDeviceFingerprint();
@@ -46,7 +69,9 @@ export async function billingFetch<T>(path: string, opts: RequestInit = {}): Pro
     code?: string;
   };
   if (!res.ok) {
-    throw new Error(data.message || data.code || `Erro ${res.status}`);
+    const error = new Error(data.code || `HTTP_${res.status}`) as Error & { code?: string };
+    error.code = data.code;
+    throw error;
   }
   return data;
 }
@@ -197,7 +222,7 @@ export default function SubscriptionGate() {
       setManualOpen(false);
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : "Chave inválida ou já usada.",
+        resolveBillingErrorMessage(err, "Chave inválida ou já usada."),
         "error",
       );
     } finally {
@@ -223,7 +248,7 @@ export default function SubscriptionGate() {
       );
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : "Erro ao iniciar checkout.",
+        resolveBillingErrorMessage(err, "Erro ao iniciar checkout. Tente novamente."),
         "error",
       );
     } finally {
@@ -242,6 +267,9 @@ export default function SubscriptionGate() {
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="OFFY Pro"
         className="relative w-full max-w-[540px] overflow-hidden rounded-[22px] border border-white/[0.08] shadow-[0_32px_96px_rgba(0,0,0,0.75)]"
         style={{ background: "var(--surface, #111114)" }}
       >

@@ -26,11 +26,18 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
   const { tracks: listeningNow, isLoading: tracksLoading } = useListeningNow();
   const { data: popularTracksAllTime, isLoading: allTimeLoading } =
     usePopularTracksAllTime(20);
-  const { data: recentlyPlayed, isLoading: recentLoading } =
-    useRecentlyPlayed(20);
+  const {
+    data: recentlyPlayed,
+    isLoading: recentLoading,
+    isError: recentError,
+  } = useRecentlyPlayed(20);
   const { items: popularAlbums, isLoading: albumsLoading } = usePopularAlbums();
   const { items: mostSaved, isLoading: savedLoading } = useMostSaved();
-  const { data: dailyMixes, isLoading: mixesLoading } = useDailyMixes();
+  const {
+    data: dailyMixes,
+    isLoading: mixesLoading,
+    isError: mixesError,
+  } = useDailyMixes();
   const hasMixes = dailyMixes.length > 0;
   const homeBackdrop = useHomeBackdrop(dailyMixes);
 
@@ -38,6 +45,8 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
   const isNewAccount =
     !recentLoading &&
     !mixesLoading &&
+    !recentError &&
+    !mixesError &&
     !hasMixes &&
     recentlyPlayed.length === 0;
   const isDataLoading =

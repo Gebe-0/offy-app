@@ -9,6 +9,7 @@ export type FrameTick = (now: number, elapsedMs: number) => FrameDemand;
 const POLL_MS = 50;
 
 export class FrameLoop {
+  private disposed = false;
   private rafId: number | null = null;
   private pollId: number | null = null;
   private lastFrame = 0;
@@ -16,11 +17,12 @@ export class FrameLoop {
 
   constructor(private readonly tick: FrameTick) {
     this.stopWatchingVisibility = onWindowVisibilityChange((visible) => {
-      if (visible) this.poke();
+      if (visible && !this.disposed) this.poke();
     });
   }
 
   poke() {
+    if (this.disposed) return;
     if (this.pollId !== null) {
       window.clearTimeout(this.pollId);
       this.pollId = null;
@@ -30,6 +32,7 @@ export class FrameLoop {
   }
 
   dispose() {
+    this.disposed = true;
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     if (this.pollId !== null) window.clearTimeout(this.pollId);
     this.rafId = null;
@@ -39,7 +42,7 @@ export class FrameLoop {
 
   private readonly onFrame = (now: number) => {
     this.rafId = null;
-    if (!isWindowVisible()) return;
+    if (this.disposed || !isWindowVisible()) return;
     const elapsed =
       this.lastFrame === 0 ? 16 : Math.min(100, now - this.lastFrame);
     this.lastFrame = now;

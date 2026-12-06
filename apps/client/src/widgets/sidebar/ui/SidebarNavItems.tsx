@@ -56,6 +56,7 @@ export function SidebarNavItems({
               >
                 <button
                   type="button"
+                  aria-label={tooltipLabel}
                   aria-pressed={searchOpen}
                   onClick={onSearchToggle}
                   className={cn(
@@ -89,6 +90,7 @@ export function SidebarNavItems({
               <Link
                 key={item.id}
                 to={item.href!}
+                aria-label={tooltipLabel}
                 aria-current={active ? "page" : undefined}
                 draggable={false}
                 onPointerDown={(event) => {

@@ -202,10 +202,11 @@ export class KawarpEngine {
   private transitionFBO: FboInfo;
   private warpFBO: FboInfo;
 
+  private disposed = false;
   private animationId: number | null = null;
   private readonly stopWatchingVisibility = onWindowVisibilityChange(
     (visible) => {
-      if (!visible || !this.isPlaying || this.animationId !== null) return;
+      if (this.disposed || !visible || !this.isPlaying || this.animationId !== null) return;
       this.lastFrameTime = performance.now();
       this.animationId = requestAnimationFrame(this.renderLoop);
     },
@@ -349,7 +350,7 @@ export class KawarpEngine {
     src: string,
     preDecoded?: HTMLImageElement,
   ): Promise<void> {
-    if (!src) return;
+    if (!src || this.disposed) return;
     const loadId = ++this.loadSequenceId;
 
     let bitmap: ImageBitmap | HTMLImageElement | null =
@@ -362,8 +363,8 @@ export class KawarpEngine {
       if (!bitmap) throw new Error(`Failed to load image: ${src}`);
     }
 
-    // drop out-of-order stale loads
-    if (loadId !== this.loadSequenceId) {
+    // drop out-of-order stale loads or post-dispose completions
+    if (this.disposed || loadId !== this.loadSequenceId) {
       if (
         "close" in bitmap &&
         typeof (bitmap as ImageBitmap).close === "function"
@@ -397,10 +398,10 @@ export class KawarpEngine {
         }
       } catch {}
 
-      if (!cleanBitmap) {
+      if (!cleanBitmap && !this.disposed) {
         try {
           const fallback = await prepareCoverFallback(src);
-          if (fallback) {
+          if (fallback && !this.disposed) {
             const res = await fetch(fallback, { mode: "cors" });
             if (res.ok) {
               const blob = await res.blob();
@@ -411,7 +412,8 @@ export class KawarpEngine {
       }
 
       if (cleanBitmap) {
-        if (loadId === this.loadSequenceId) {
+        if (!this.disposed && loadId === this.loadSequenceId) {
+          gl.bindTexture(gl.TEXTURE_2D, this.sourceTexture);
           gl.texImage2D(
             gl.TEXTURE_2D,
             0,
@@ -432,6 +434,7 @@ export class KawarpEngine {
       (bitmap as ImageBitmap).close();
     }
 
+    if (this.disposed || loadId !== this.loadSequenceId) return;
     this.processNewImage();
   }
 
@@ -708,6 +711,9 @@ export class KawarpEngine {
   }
 
   public dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    ++this.loadSequenceId;
     this.stop();
     this.stopWatchingVisibility();
     const gl = this.gl;
@@ -725,5 +731,6 @@ export class KawarpEngine {
     this.deleteFramebuffer(this.nextAlbumFBO);
     this.deleteFramebuffer(this.transitionFBO);
     this.deleteFramebuffer(this.warpFBO);
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 }

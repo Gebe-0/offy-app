@@ -19,6 +19,7 @@ export function SidebarSettingsButton() {
     <Tooltip content={tooltipLabel} side="right" sideOffset={12}>
       <button
         type="button"
+        aria-label={tooltipLabel}
         aria-pressed={settingsOpen}
         onClick={toggleSettings}
         className={cn(

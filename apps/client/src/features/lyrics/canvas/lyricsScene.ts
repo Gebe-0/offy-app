@@ -31,13 +31,17 @@ export class LyricsScene {
     void loadLyricsFonts(this.typography).then(this.remeasure);
   }
 
+  private disposed = false;
+
   private readonly remeasure = () => {
+    if (this.disposed) return;
     this.measure = createTextMeasure(this.ctx);
     this.relayout();
     this.onFontsReady();
   };
 
   dispose() {
+    this.disposed = true;
     document.fonts?.removeEventListener("loadingdone", this.remeasure);
   }
 

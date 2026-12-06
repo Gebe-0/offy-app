@@ -19,7 +19,8 @@ export default function UpdateModal() {
     isDialogOpen ||
     status === "available" ||
     status === "downloading" ||
-    status === "downloaded";
+    status === "downloaded" ||
+    status === "error";
 
   const releaseTag = updateInfo.version.startsWith("v")
     ? updateInfo.version

@@ -115,7 +115,11 @@ export default function CircleDitherCanvas({
 
       offscreenCtx.clearRect(0, 0, w, h);
       offscreenCtx.drawImage(img, drawX, drawY, drawW, drawH);
-      return offscreenCtx.getImageData(0, 0, w, h).data;
+      try {
+        return offscreenCtx.getImageData(0, 0, w, h).data;
+      } catch {
+        return null;
+      }
     };
 
     const draw = () => {
@@ -243,20 +247,22 @@ export default function CircleDitherCanvas({
     const surfaceSize = () => {
       const rect = container.getBoundingClientRect();
       return {
-        w: Math.floor(Math.max(rect.width, window.screen?.width ?? 0)),
-        h: Math.floor(Math.max(rect.height, window.screen?.height ?? 0)),
+        w: Math.floor(rect.width),
+        h: Math.floor(rect.height),
       };
     };
 
+    let currentDpr = 0;
     const handleResize = () => {
       const { w, h } = surfaceSize();
       if (w <= 0 || h <= 0) return;
-      if (w === currentWidth && h === currentHeight && cachedPixelData) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (w === currentWidth && h === currentHeight && dpr === currentDpr && cachedPixelData) return;
 
       currentWidth = w;
       currentHeight = h;
+      currentDpr = dpr;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       canvas.style.width = `${w}px`;

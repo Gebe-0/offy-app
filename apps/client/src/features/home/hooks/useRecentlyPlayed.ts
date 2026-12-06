@@ -70,7 +70,7 @@ async function loadRecentlyPlayed(limit: number): Promise<PopularItem[]> {
 export function useRecentlyPlayed(limit = 20) {
   const owner = useSessionOwner();
   const cacheKey = `home:recent:${owner}:${limit}`;
-  const { data, isLoading } = useCachedResource(
+  const { data, isLoading, isError } = useCachedResource(
     cacheKey,
     () => loadRecentlyPlayed(limit),
     RECENT_POLICY,
@@ -88,5 +88,5 @@ export function useRecentlyPlayed(limit = 20) {
     };
   }, [cacheKey, limit]);
 
-  return { data: data ?? EMPTY_ITEMS, isLoading };
+  return { data: data ?? EMPTY_ITEMS, isLoading, isError };
 }

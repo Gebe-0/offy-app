@@ -148,7 +148,7 @@ const DAILY_MIXES_POLICY = {
 export function useDailyMixes() {
   const { locale } = useTranslation();
   const owner = useSessionOwner();
-  const { data, isLoading } = useCachedResource(
+  const { data, isLoading, isError } = useCachedResource(
     dailyMixesCacheKey(owner),
     () =>
       loadWithRetry(
@@ -168,5 +168,5 @@ export function useDailyMixes() {
     primeMixCollections(visible);
   }, [visible, locale]);
 
-  return { data: visible, isLoading };
+  return { data: visible, isLoading, isError };
 }

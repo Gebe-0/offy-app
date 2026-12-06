@@ -77,7 +77,7 @@ export function useCachedResource<T>(
   key: string,
   load: () => Promise<T>,
   policy: CachePolicy,
-): { data: T | undefined; isLoading: boolean } {
+): { data: T | undefined; isLoading: boolean; isError: boolean } {
   const loadRef = useRef(load);
   loadRef.current = load;
   const policyRef = useRef(policy);
@@ -113,5 +113,9 @@ export function useCachedResource<T>(
     (!policy.maxAgeMs || Date.now() - entry.savedAt <= policy.maxAgeMs)
       ? entry
       : undefined;
-  return { data: usable?.data, isLoading: !usable && !failed };
+  return {
+    data: usable?.data,
+    isLoading: !usable && !failed,
+    isError: !usable && failed,
+  };
 }

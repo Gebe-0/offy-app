@@ -198,8 +198,13 @@ const SERVER_SNAPSHOT = {
   isLoading: true,
 };
 
+let reloadQueued = false;
+
 function load(force = false): Promise<void> {
-  if (request) return request;
+  if (request) {
+    if (force) reloadQueued = true;
+    return request;
+  }
   const session = getAuthSession();
   if (!session?.accessToken) {
     cache = EMPTY;
@@ -209,12 +214,15 @@ function load(force = false): Promise<void> {
   }
   if (loaded && !force) return Promise.resolve();
 
+  const owner = session.user?.id ?? null;
   hydrateOnce();
   if (!loaded && cache === EMPTY) emit(undefined, true);
 
   let failure: unknown;
   request = (async () => {
     const response = await api.listPlaylists();
+    // Discard stale response if the signed-in user changed while in-flight
+    if ((getAuthSession()?.user?.id ?? null) !== owner) return;
     const playlists = response.items.map(toSummary);
 
     cache = { playlists, total: playlists.length };
@@ -224,6 +232,7 @@ function load(force = false): Promise<void> {
     saveList();
   })()
     .catch((err) => {
+      if ((getAuthSession()?.user?.id ?? null) !== owner) return;
       failure = err;
       if (!loaded) {
         if (!readSavedList()) cache = EMPTY;
@@ -233,6 +242,10 @@ function load(force = false): Promise<void> {
     .finally(() => {
       request = null;
       emit(failure);
+      if (reloadQueued) {
+        reloadQueued = false;
+        void load(true);
+      }
     });
   return request;
 }
@@ -241,6 +254,12 @@ if (typeof window !== "undefined") {
   const handleRefresh = (event: Event) => {
     const session = getAuthSession();
     if (!session?.accessToken) {
+      if (retryTimer) {
+        window.clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      retryDelayMs = 0;
+      reloadQueued = false;
       cache = EMPTY;
       loaded = false;
       forgetSavedList();
