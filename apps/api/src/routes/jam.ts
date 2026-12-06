@@ -584,6 +584,23 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
       const code = (params.code ?? "").toUpperCase().trim();
       const userId = getUserIdFromSseRequest(request, code);
 
+      // Enforce active subscription before hijacking SSE (covers ?ticket= / ?token= auth)
+      const [subUser] = await sql`
+        select role, subscription_lifetime, subscription_expires_at
+        from users where id = ${userId} limit 1
+      `;
+      if (!subUser) {
+        return reply.status(401).send({ code: "UNAUTHORIZED", message: "Unauthorized" });
+      }
+      const subActive =
+        subUser.role === "admin" ||
+        Boolean(subUser.subscription_lifetime) ||
+        (subUser.subscription_expires_at != null &&
+          new Date(subUser.subscription_expires_at).getTime() > Date.now());
+      if (!subActive) {
+        return reply.status(402).send({ code: "SUBSCRIPTION_REQUIRED", message: "Subscription required" });
+      }
+
       const room = rooms.get(code);
       if (!room) {
         return reply.status(404).send({ code: "JAM_NOT_FOUND", message: "Jam not found" });
@@ -618,10 +635,11 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
       res.flushHeaders?.();
 
       let isCleanedUp = false;
+      let pingInterval: ReturnType<typeof setInterval> | undefined;
       const cleanup = () => {
         if (isCleanedUp) return;
         isCleanedUp = true;
-        clearInterval(pingInterval);
+        if (pingInterval) clearInterval(pingInterval);
         room.subscribers.delete(subscriber);
       };
 
@@ -653,13 +671,19 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
       // Envia imediatamente o estado inicial completo
       subscriber.send("init", sanitizeRoom(room));
 
-      const pingInterval = setInterval(() => {
-        try {
-          res.write(": ping\n\n");
-        } catch {
-          cleanup();
-        }
-      }, 10000);
+      if (!isCleanedUp) {
+        pingInterval = setInterval(() => {
+          try {
+            if (res.writableEnded || res.destroyed || res.writableLength > MAX_SSE_BUFFER_BYTES) {
+              subscriber.close();
+              return;
+            }
+            res.write(": ping\n\n");
+          } catch {
+            cleanup();
+          }
+        }, 10000);
+      }
 
       request.raw.on("close", () => {
         cleanup();

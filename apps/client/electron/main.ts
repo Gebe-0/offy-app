@@ -2233,7 +2233,13 @@ if (!gotTheLock) {
 
     ipcMain.handle("updater:quit-and-install", async (event) => {
       if (!isFromTrustedApp(event)) return false;
-      if (downloadedUpdateInfo) {
+      if (!downloadedUpdateInfo?.filePath) {
+        const msg = "Instalador da atualização não encontrado para verificação.";
+        console.error("\x1b[31m updater \x1b[0m", msg);
+        mainWindow?.webContents.send("updater:error", { message: msg });
+        return false;
+      }
+      try {
         const verification = await verifyReleaseInstaller(
           downloadedUpdateInfo.version,
           downloadedUpdateInfo.filePath,
@@ -2248,6 +2254,11 @@ if (!gotTheLock) {
           });
           return false;
         }
+      } catch (err: any) {
+        const msg = err?.message || "Falha ao verificar assinatura da atualização.";
+        console.error("\x1b[31m updater \x1b[0m Ed25519 verification threw:", msg);
+        mainWindow?.webContents.send("updater:error", { message: msg });
+        return false;
       }
       setImmediate(() => {
         autoUpdater.quitAndInstall(false, true);

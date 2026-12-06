@@ -63,12 +63,11 @@ function optionalUserId(request: any): string | null {
 
 function buildProfileUser(row: any) {
   const dcName = row.dc_display_name ? String(row.dc_display_name) : null;
-  const dcEmail = row.dc_email ? String(row.dc_email) : null;
   const dcAvatar = row.dc_avatar_url ? String(row.dc_avatar_url) : null;
   const dcId = row.dc_provider_user_id ? String(row.dc_provider_user_id) : null;
   const discord = dcId
     ? {
-        username: dcName || dcEmail || (row.discord_handle ? String(row.discord_handle) : dcId),
+        username: dcName || (row.discord_handle ? String(row.discord_handle) : dcId),
         displayName: dcName,
         avatarUrl: dcAvatar,
       }
@@ -634,8 +633,7 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
             select u.*,
               dc.provider_user_id as dc_provider_user_id,
               dc.display_name as dc_display_name,
-              dc.avatar_url as dc_avatar_url,
-              dc.email as dc_email
+              dc.avatar_url as dc_avatar_url
             from users u
             left join user_oauth_connections dc on dc.user_id = u.id and dc.provider = 'discord'
             where u.id = ${ref}
@@ -645,8 +643,7 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
             select u.*,
               dc.provider_user_id as dc_provider_user_id,
               dc.display_name as dc_display_name,
-              dc.avatar_url as dc_avatar_url,
-              dc.email as dc_email
+              dc.avatar_url as dc_avatar_url
             from users u
             left join user_oauth_connections dc on dc.user_id = u.id and dc.provider = 'discord'
             where lower(u.username) = ${ref.toLowerCase()}

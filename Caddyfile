@@ -18,6 +18,14 @@ https://api.cloudfy.shop, https://cloudfy.shop {
 		reverse_proxy api:8080
 	}
 
+	@sseRoutes path /v1/jam/*/events /v1/tracks/*/lyrics
+	handle @sseRoutes {
+		reverse_proxy api:8080 {
+			header_up -X-Offy-Tailscale
+			flush_interval -1
+		}
+	}
+
 	@appRoutes path /v1/* /track* /playlist* /album* /artist* /jam*
 	handle @appRoutes {
 		reverse_proxy api:8080 {

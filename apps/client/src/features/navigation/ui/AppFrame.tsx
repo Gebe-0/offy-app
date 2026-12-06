@@ -254,7 +254,10 @@ export default function AppFrame({ children }: AppFrameProps) {
   const isFullscreenPlayer = isFullscreenRoute || fullscreenPlayerOpen;
   const [subEpoch, setSubEpoch] = useState(0);
   useEffect(() => {
-    const onActivated = () => setSubEpoch((n) => n + 1);
+    const onActivated = () => {
+      setSubEpoch((n) => n + 1);
+      window.dispatchEvent(new Event("library:changed"));
+    };
     window.addEventListener("offy:subscription-activated", onActivated);
     return () => window.removeEventListener("offy:subscription-activated", onActivated);
   }, []);

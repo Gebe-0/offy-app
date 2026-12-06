@@ -168,10 +168,10 @@ export default function SubscriptionGate() {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [manualOpen, status?.active]);
 
-  if (!userId || !status) return null;
+  if (!userId || (!status && !manualOpen)) return null;
 
-  const isModalVisible = !status.active || manualOpen;
-  const canClose = status.active && manualOpen;
+  const isModalVisible = !status?.active || manualOpen;
+  const canClose = Boolean(status?.active) && manualOpen;
 
   if (!isModalVisible) {
     return null;
@@ -192,6 +192,7 @@ export default function SubscriptionGate() {
       });
       setKeyCode("");
       showToast("Assinatura ativada com sucesso!", "success");
+      window.dispatchEvent(new CustomEvent("offy:subscription-activated"));
       await refreshStatus();
       setManualOpen(false);
     } catch (err) {
@@ -257,10 +258,10 @@ export default function SubscriptionGate() {
               </span>
             </div>
             <h1 className="mt-1.5 text-[21px] font-bold tracking-[-0.02em] text-white">
-              {status.active ? "Renovar ou estender assinatura" : "Ative sua assinatura"}
+              {status?.active ? "Renovar ou estender assinatura" : "Ative sua assinatura"}
             </h1>
             <p className="mt-0.5 text-[13px] text-white/55">
-              {status.active
+              {status?.active
                 ? `Tempo atual: ${formatRemainingTime(status.expiresAt, status.lifetime)} — os novos dias somam ao seu saldo.`
                 : "Música sem anúncios, letras sincronizadas, Jam em tempo real e downloads offline."}
             </p>

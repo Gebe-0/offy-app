@@ -10,6 +10,10 @@ export const sql = postgres(env.databaseUrl, {
   idle_timeout: 20,
   connect_timeout: 10,
   prepare: false,
+  connection: {
+    statement_timeout: 15_000,
+    lock_timeout: 5_000,
+  },
   onnotice: () => undefined,
 });
 

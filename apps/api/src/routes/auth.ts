@@ -412,6 +412,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       const body = (request.body ?? {}) as { currentPassword?: unknown; newPassword?: unknown; signOutOtherSessions?: unknown };
       const password = requirePassword(body.newPassword);
       const [user] = await sql`select * from users where id = ${userId}`;
+      if (!user) throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
       if (user.has_password !== false) {
         if (typeof body.currentPassword !== "string" || !await verifyPassword(body.currentPassword, user.password_hash)) {
           throw new ApiError(401, "INVALID_CREDENTIALS", "INVALID_CREDENTIALS");
@@ -433,16 +434,23 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   app.put("/v1/me/email", async (request, reply) => {
     try {
       const userId = requireUserId(request);
+      checkRateLimit(`email-change:${userId}`, 5, 60 * 60_000);
       const body = (request.body ?? {}) as { email?: unknown; password?: unknown };
       const email = requireEmail(body.email);
       const [user] = await sql`select * from users where id = ${userId}`;
+      if (!user) throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
       if (user.has_password !== false && (typeof body.password !== "string" || !await verifyPassword(body.password, user.password_hash))) {
         throw new ApiError(401, "INVALID_CREDENTIALS", "INVALID_CREDENTIALS");
       }
       const [updated] = await sql`update users set email = ${email} where id = ${userId} returning *`;
       if (!updated) throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
       return reply.send(accountUser(updated));
-    } catch (error) { return sendError(reply, error); }
+    } catch (error) {
+      if (error && typeof error === "object" && (error as { code?: string }).code === "23505") {
+        return sendError(reply, new ApiError(409, "EMAIL_ALREADY_USED", "EMAIL_ALREADY_USED"));
+      }
+      return sendError(reply, error);
+    }
   });
 
   app.put("/v1/me/username", async (request, reply) => {
@@ -465,8 +473,10 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   app.delete("/v1/me", async (request, reply) => {
     try {
       const userId = requireUserId(request);
+      checkRateLimit(`account-delete:${userId}`, 5, 60 * 60_000);
       const body = (request.body ?? {}) as { password?: unknown; confirmation?: unknown };
       const [user] = await sql`select * from users where id = ${userId}`;
+      if (!user) throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
       if (user.has_password === false) {
         if (body.confirmation !== user.username) throw new ApiError(400, "CONFIRMATION_REQUIRED", "CONFIRMATION_REQUIRED");
       } else if (typeof body.password !== "string" || !await verifyPassword(body.password, user.password_hash)) {

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { ImportJob, ImportReview } from "@/shared/api";
+import { getAuthSession, type ImportJob, type ImportReview } from "@/shared/api";
 import type { ImportSource, Track } from "@/shared/contracts";
 import { notifyLibraryChanged } from "../hooks/usePlaylists";
 import { detectImportSource } from "../services/import";
@@ -101,6 +101,9 @@ export const useImportStore = create<ActiveImportState>((set, get) => ({
       approvedTracks: null,
     });
 
+    const ownerId = getAuthSession()?.user?.id ?? null;
+    const isSameOwner = () => (getAuthSession()?.user?.id ?? null) === ownerId;
+
     void (async () => {
       try {
         const outcome = await runClientImport(url, {
@@ -108,7 +111,7 @@ export const useImportStore = create<ActiveImportState>((set, get) => ({
           onProgress: (progress) =>
             updateLocalImportJob(job.id, progressPatch(progress)),
         });
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || !isSameOwner()) return;
         const meta = {
           title: outcome.title,
           description: outcome.description,
@@ -125,6 +128,7 @@ export const useImportStore = create<ActiveImportState>((set, get) => ({
         }
 
         if (outcome.reviewItems.length > 0) {
+          if (!isSameOwner()) return;
           updateLocalImportJob(
             job.id,
             { ...meta, status: "awaiting_decision", requiresDecision: true },
@@ -149,6 +153,7 @@ export const useImportStore = create<ActiveImportState>((set, get) => ({
           return;
         }
 
+        if (!isSameOwner()) return;
         updateLocalImportJob(job.id, meta);
         await finalizeLocalImport(
           job.id,
@@ -156,6 +161,7 @@ export const useImportStore = create<ActiveImportState>((set, get) => ({
           outcome.title,
           outcome.description,
         );
+        if (!isSameOwner()) return;
         set({ isPolling: false });
         notifyLibraryChanged();
       } catch (error) {

@@ -67,10 +67,10 @@
     },
     "deb": {
       "packageName": "offy",
-      "artifactName": "offy__."
+      "artifactName": "offy_${version}_${arch}.${ext}"
     },
     "appImage": {
-      "artifactName": "OFFY-."
+      "artifactName": "OFFY-${version}-${arch}.${ext}"
     },
     "win": {
       "executableName": "offy",

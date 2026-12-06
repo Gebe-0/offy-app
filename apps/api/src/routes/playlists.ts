@@ -304,12 +304,16 @@ export async function registerPlaylistRoutes(app: FastifyInstance): Promise<void
 
       const item = await sql.begin(async (tx) => {
         await lockOwned(tx, id, userId);
-        const next = await tx`
-          select coalesce(max(position) + 1, 0) as position from playlist_items where playlist_id = ${id}
+        const [stats] = await tx`
+          select count(*)::int as total, coalesce(max(position) + 1, 0)::int as next_pos
+          from playlist_items where playlist_id = ${id}
         `;
+        if (Number(stats?.total ?? 0) >= MAX_ITEMS) {
+          throw new ApiError(400, "PLAYLIST_FULL", "PLAYLIST_FULL");
+        }
         const inserted = await tx`
           insert into playlist_items (playlist_id, track_id, position)
-          values (${id}, ${trackId}, ${next[0].position})
+          values (${id}, ${trackId}, ${Number(stats?.next_pos ?? 0)})
           returning id, position, added_at
         `;
         await tx`update playlists set revision = revision + 1, updated_at = now() where id = ${id}`;
@@ -364,17 +368,30 @@ export async function registerPlaylistRoutes(app: FastifyInstance): Promise<void
         const existing = await tx`select track_id, position from playlist_items where playlist_id = ${id}
           order by position desc`;
         const known = new Set(existing.map((row) => String(row.track_id)));
-        const created = new Set<string>();
+        const toInsertTrackIds: string[] = [];
+        const toInsertPositions: number[] = [];
         let position = existing.length ? Number(existing[0].position) + 1 : 0;
         let duplicates = 0;
         let overLimit = Math.max(0, incoming.length - 2000);
         for (const trackId of tracks) {
           if (!legacy && known.has(trackId)) { duplicates++; continue; }
-          if (existing.length + created.size >= MAX_ITEMS) { overLimit++; continue; }
-          const [row] = await tx`insert into playlist_items (playlist_id, track_id, position)
-            values (${id}, ${trackId}, ${position++}) returning id`;
-          created.add(String(row.id));
+          if (existing.length + toInsertTrackIds.length >= MAX_ITEMS) { overLimit++; continue; }
+          toInsertTrackIds.push(trackId);
+          toInsertPositions.push(position++);
           known.add(trackId);
+        }
+        const created = new Set<string>();
+        if (toInsertTrackIds.length > 0) {
+          const insertedRows = await tx`
+            insert into playlist_items (playlist_id, track_id, position)
+            select ${id}, t_id, pos
+            from unnest(
+              ${tx.array(toInsertTrackIds, 25)}::text[],
+              ${tx.array(toInsertPositions, 23)}::int4[]
+            ) as v(t_id, pos)
+            returning id
+          `;
+          for (const row of insertedRows) created.add(String(row.id));
         }
         if (created.size) await tx`update playlists set revision = revision + 1, updated_at = now() where id = ${id}`;
         if (legacy) {
@@ -432,8 +449,13 @@ export async function registerPlaylistRoutes(app: FastifyInstance): Promise<void
         const target = beforeItemId ? order.indexOf(beforeItemId) : order.length;
         order.splice(target === -1 ? order.length : target, 0, itemId);
 
-        for (let index = 0; index < order.length; index += 1) {
-          await tx`update playlist_items set position = ${index} where id = ${order[index]} and playlist_id = ${id}`;
+        if (order.length > 0) {
+          await tx`
+            update playlist_items p
+            set position = (v.ord - 1)::int
+            from unnest(${tx.array(order, 2950)}::uuid[]) with ordinality as v(item_id, ord)
+            where p.id = v.item_id and p.playlist_id = ${id}
+          `;
         }
         await tx`update playlists set revision = revision + 1, updated_at = now() where id = ${id}`;
 

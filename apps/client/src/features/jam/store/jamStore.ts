@@ -486,8 +486,16 @@ function isCurrentRoom(code: string, version: number) {
   return roomVersion === version && useJamStore.getState().code === code;
 }
 
+let sseReconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let sseReconnectAttempts = 0;
+const MAX_SSE_RECONNECT_ATTEMPTS = 6;
+
 function stopRealtimeSync() {
   ++realtimeVersion;
+  if (sseReconnectTimer) {
+    clearTimeout(sseReconnectTimer);
+    sseReconnectTimer = null;
+  }
   if (activeEventSource) {
     activeEventSource.close();
     activeEventSource = null;
@@ -498,9 +506,10 @@ function stopRealtimeSync() {
   }
 }
 
-async function startRealtimeSync(code: string, token: string) {
+async function startRealtimeSync(code: string, token: string, attempt = 0) {
   if (useJamStore.getState().code !== code) return;
   stopRealtimeSync();
+  sseReconnectAttempts = attempt;
   const version = realtimeVersion;
   const isCurrent = () =>
     version === realtimeVersion && useJamStore.getState().code === code;
@@ -514,6 +523,14 @@ async function startRealtimeSync(code: string, token: string) {
         headers: { Authorization: `Bearer ${token}` },
       },
     );
+    if (!isCurrent()) return;
+    if (ticketRes.status === 404 || ticketRes.status === 401 || ticketRes.status === 402) {
+      void useJamStore.getState().leaveJam();
+      if (ticketRes.status === 404) {
+        showToast.info(translate("jam.expired"));
+      }
+      return;
+    }
     if (ticketRes.ok) {
       const { ticket } = (await ticketRes.json()) as { ticket?: string };
       if (ticket) {
@@ -531,6 +548,7 @@ async function startRealtimeSync(code: string, token: string) {
   // Estado inicial completo recebido ao conectar
   es.addEventListener("init", (e) => {
     if (!isCurrent()) return;
+    sseReconnectAttempts = 0;
     try {
       const room = JSON.parse(e.data) as JamRoomState;
       const currentUserId = getAuthSession()?.user.id;
@@ -648,16 +666,26 @@ async function startRealtimeSync(code: string, token: string) {
   });
 
   es.onerror = () => {
-    // Se a conexão cair ou fechar, reconecta com token renovado evitando loop cego
+    // Se a conexão cair ou fechar, reconecta com backoff exponencial e limite máximo
     if (!isCurrent() || es.readyState !== EventSource.CLOSED) return;
-    void getValidAccessToken().then((freshToken) => {
+    if (sseReconnectAttempts >= MAX_SSE_RECONNECT_ATTEMPTS) {
+      void useJamStore.getState().leaveJam();
+      return;
+    }
+    const nextAttempt = sseReconnectAttempts + 1;
+    const delayMs = Math.min(30_000, 1_000 * 2 ** (nextAttempt - 1)) + Math.floor(Math.random() * 500);
+    sseReconnectTimer = setTimeout(() => {
+      sseReconnectTimer = null;
       if (!isCurrent()) return;
-      if (freshToken) {
-        void startRealtimeSync(code, freshToken);
-      } else {
-        void useJamStore.getState().leaveJam();
-      }
-    });
+      void getValidAccessToken().then((freshToken) => {
+        if (!isCurrent()) return;
+        if (freshToken) {
+          void startRealtimeSync(code, freshToken, nextAttempt);
+        } else {
+          void useJamStore.getState().leaveJam();
+        }
+      });
+    }, delayMs);
   };
 
   // Polling de contingência a cada 4 segundos (garante consistência mesmo se a rede falhar)
@@ -665,7 +693,8 @@ async function startRealtimeSync(code: string, token: string) {
     if (!isCurrent() || useJamStore.getState().isHost) return;
 
     try {
-      const accessToken = getAuthSession()?.accessToken;
+      const accessToken = await getValidAccessToken();
+      if (!isCurrent() || useJamStore.getState().isHost) return;
       const res = await fetch(`${getApiBaseUrl()}/v1/jam/${code}`, {
         headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
       });

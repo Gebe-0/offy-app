@@ -43,10 +43,12 @@ async function fetchPlayer(videoId: string, profile: InnertubeProfile, signal?: 
   );
 }
 
-async function reachable(url: string): Promise<boolean> {
+async function reachable(url: string, contentLength?: number | null): Promise<boolean> {
   try {
     const probe = new URL(url);
-    probe.searchParams.set("range", `${PROBE_OFFSET}-${PROBE_OFFSET}`);
+    const offset =
+      typeof contentLength === "number" && contentLength > PROBE_OFFSET ? PROBE_OFFSET : 0;
+    probe.searchParams.set("range", `${offset}-${offset}`);
     const res = await fetch(probe, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
     await res.body?.cancel().catch(() => undefined);
     return res.ok;
@@ -114,7 +116,9 @@ async function resolveWithProfile(
   if (!best) throw new Error(`${profile.name}: no audio formats`);
 
   const stream = toPlaybackStream(best);
-  if (!(await reachable(stream.url))) throw new Error(`${profile.name}: stream url dead`);
+  if (!(await reachable(stream.url, stream.contentLength))) {
+    throw new Error(`${profile.name}: stream url dead`);
+  }
   return stream;
 }
 

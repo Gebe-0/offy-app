@@ -127,6 +127,10 @@ app.addHook("onRequest", async (request, reply) => {
         uid = null;
       }
       if (uid && lastSeenClientVersion.get(uid) !== ver) {
+        if (lastSeenClientVersion.size >= 10_000) {
+          const oldest = lastSeenClientVersion.keys().next().value;
+          if (oldest !== undefined) lastSeenClientVersion.delete(oldest);
+        }
         lastSeenClientVersion.set(uid, ver);
         void sql`update users set last_client_version = ${ver} where id = ${uid}`.catch(() => undefined);
       }

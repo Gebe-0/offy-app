@@ -1,5 +1,3 @@
-begin;
-
 alter table users
   add column if not exists profile_name_font text,
   add column if not exists telegram_handle text,
@@ -15,5 +13,3 @@ alter table playlists add column if not exists source_playlist_id uuid;
 -- Invalidate attempts created before provider email was immutable.
 update oauth_login_attempts set status = 'failed', reason = 'expired'
 where status in ('pending', 'ready');
-
-commit;

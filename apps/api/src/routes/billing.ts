@@ -169,7 +169,10 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
         const [currentUser] = await tx`
           select subscription_lifetime from users where id = ${userId} for update
         `;
-        if (currentUser?.subscription_lifetime) {
+        if (!currentUser) {
+          throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
+        }
+        if (currentUser.subscription_lifetime) {
           throw new ApiError(400, "Sua conta já possui acesso vitalício.", "ALREADY_LIFETIME");
         }
         const days = Number(key.duration_days);
@@ -222,6 +225,9 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
       }
 
       const [user] = await sql`select email from users where id = ${userId} limit 1`;
+      if (!user) {
+        throw new ApiError(401, "UNAUTHORIZED", "UNAUTHORIZED");
+      }
       const unitPrice = Number(plan.price_cents) / 100;
       const publicBase = (process.env.PUBLIC_API_URL || "https://api.cloudfy.shop").replace(/\/+$/, "");
 
@@ -231,6 +237,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
           Authorization: `Bearer ${mpToken}`,
           "Content-Type": "application/json",
         },
+        signal: AbortSignal.timeout(10_000),
         body: JSON.stringify({
           items: [
             {
@@ -309,6 +316,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
           "Content-Type": "application/json",
           "X-Idempotency-Key": crypto.randomUUID(),
         },
+        signal: AbortSignal.timeout(10_000),
         body: JSON.stringify({
           transaction_amount: unitPrice,
           description: `OFFY — ${plan.label}`,
@@ -384,8 +392,15 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
         headers: { Authorization: `Bearer ${mpToken}` },
         signal: AbortSignal.timeout(10_000),
       });
-      if (!payRes.ok) return reply.status(200).send({ ok: true });
+      if (!payRes.ok) {
+        if (payRes.status === 404) {
+          return reply.status(200).send({ ok: true });
+        }
+        request.log.error({ status: payRes.status, dataId }, "mercadopago payment fetch transient failure");
+        return reply.status(502).send({ code: "UPSTREAM_ERROR" });
+      }
       const payment = (await payRes.json()) as any;
+      const canonicalPaymentId = String(payment?.id ?? dataId).trim();
       const status = String(payment?.status ?? "").toLowerCase();
       const currency = String(payment?.currency_id ?? "").toUpperCase();
       const extRef = String(payment?.external_reference ?? "");
@@ -393,13 +408,25 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
       const amountCents = Math.round(Number(payment?.transaction_amount ?? 0) * 100);
 
       if (status === "approved" && currency === "BRL" && userId && planCode) {
-        await creditSubscriptionDays(userId, planCode, `pay:${dataId}`, amountCents, status);
+        const credited = await creditSubscriptionDays(
+          userId,
+          planCode,
+          `pay:${canonicalPaymentId}`,
+          amountCents,
+          status,
+        );
+        if (!credited) {
+          request.log.warn(
+            { canonicalPaymentId, userId, planCode, amountCents },
+            "approved mercadopago payment was not credited (already processed or amount/plan mismatch)",
+          );
+        }
       }
 
       return reply.status(200).send({ ok: true });
     } catch (error) {
       request.log.error(error, "mercadopago webhook error");
-      return reply.status(200).send({ ok: true });
+      return reply.status(500).send({ code: "WEBHOOK_PROCESSING_ERROR" });
     }
   });
 }

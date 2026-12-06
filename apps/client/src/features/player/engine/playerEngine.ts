@@ -883,14 +883,14 @@ class PlayerEngine {
     }
     const store = usePlayerStore.getState();
     const wasLoading = store.status === "loading";
-    if (wasLoading) {
-      playerRuntime?.cancelPendingLoad();
-    }
     const audioEl = document.getElementById(
       "liner-audio",
     ) as HTMLAudioElement | null;
-    if (audioEl && !Number.isNaN(audioEl.currentTime)) {
+    if (!wasLoading && audioEl && !Number.isNaN(audioEl.currentTime)) {
       store.setPosition(Math.round(audioEl.currentTime * 1000));
+    }
+    if (wasLoading) {
+      playerRuntime?.cancelPendingLoad();
     }
     store.setStatus("paused");
     if (playerRuntime && !wasLoading) {

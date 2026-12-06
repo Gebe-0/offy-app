@@ -10,16 +10,21 @@ const MAX_KEYS = 50_000;
 const buckets = new Map<string, Bucket>();
 
 function normalizeKey(rawKey: string): string {
-  // Normalize IPv4-mapped IPv6 and bucket IPv6 addresses to /64 to prevent rotation bypass
-  const idx = rawKey.lastIndexOf(":");
-  if (idx === -1) return rawKey;
-  const maybeIp = rawKey.slice(idx + 1).trim();
-  // Also handle keys ending in an IPv6 address (which contains multiple colons)
-  const firstColon = rawKey.indexOf(":");
-  const suffix = rawKey.slice(firstColon + 1).trim();
-  const candidate = net.isIP(suffix) ? suffix : net.isIP(maybeIp) ? maybeIp : null;
+  // Find the longest valid IP suffix after any ':' separator so compound keys
+  // like "login:ip:2001:db8::1" or "login:ip:::ffff:1.2.3.4" normalize properly.
+  let candidate: string | null = null;
+  let prefix = "";
+  let pos = rawKey.indexOf(":");
+  while (pos !== -1) {
+    const suffix = rawKey.slice(pos + 1).trim();
+    if (suffix && net.isIP(suffix)) {
+      candidate = suffix;
+      prefix = rawKey.slice(0, pos + 1);
+      break;
+    }
+    pos = rawKey.indexOf(":", pos + 1);
+  }
   if (!candidate) return rawKey;
-  const prefix = rawKey.slice(0, rawKey.length - candidate.length);
   const lower = candidate.toLowerCase();
   if (lower.startsWith("::ffff:")) {
     const v4 = lower.slice(7);
@@ -37,7 +42,7 @@ function normalizeKey(rawKey: string): string {
       return `${prefix}${full.slice(0, 4).join(":")}::/64`;
     }
   }
-  return rawKey;
+  return `${prefix}${lower}`;
 }
 
 export function checkRateLimit(

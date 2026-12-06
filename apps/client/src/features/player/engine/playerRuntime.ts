@@ -159,7 +159,9 @@ export class PlayerRuntime {
       }
       if (state.volume !== prevState.volume) {
         this.cancelFade();
-        if (!this.audio.paused) {
+        if (state.status === "paused") {
+          if (!this.audio.paused) this.audio.pause();
+        } else if (!this.audio.paused) {
           this.audio.volume = Math.min(1, state.volume);
         }
       }
@@ -715,16 +717,19 @@ export class PlayerRuntime {
         this.isResetting = false;
       }
     };
-    this.audio.addEventListener(
-      "loadedmetadata",
-      () => {
-        if (this.loadEpoch !== expectedEpoch || this.audio.src !== url) return;
-        this.audio.currentTime = position;
-        if (wasPlaying) void this.audio.play().then(settle, settle);
-        else settle();
-      },
-      { once: true },
-    );
+    const onLoaded = () => {
+      this.audio.removeEventListener("error", onError);
+      if (this.loadEpoch !== expectedEpoch || this.audio.src !== url) return;
+      this.audio.currentTime = position;
+      if (wasPlaying) void this.audio.play().then(settle, settle);
+      else settle();
+    };
+    const onError = () => {
+      this.audio.removeEventListener("loadedmetadata", onLoaded);
+      settle();
+    };
+    this.audio.addEventListener("loadedmetadata", onLoaded, { once: true });
+    this.audio.addEventListener("error", onError, { once: true });
     log("cyan", "playback", "switched to the fully downloaded source");
   }
 
@@ -880,19 +885,10 @@ export class PlayerRuntime {
     this.pendingStartPositionMs = startPositionMs;
     const epoch = ++this.loadEpoch;
 
-    if (this.currentTrackId !== track.id) {
+    const prevTrackId = this.currentTrackId;
+    if (prevTrackId !== track.id) {
       this.recoveryAttempts = 0;
       this.recoveryHoldUntilMs = null;
-    }
-
-    if (this.preloadingTrackId === track.id && this.preloadingPromise) {
-      await this.preloadingPromise;
-      if (epoch !== this.loadEpoch) return;
-    } else if (this.preloadingTrackId && this.preloadingTrackId !== track.id) {
-      this.preloadAbortController?.abort();
-      this.preloadAbortController = null;
-      this.preloadingTrackId = null;
-      this.preloadingPromise = null;
     }
 
     this.loadAbortController?.abort();
@@ -904,7 +900,7 @@ export class PlayerRuntime {
     this.backgroundCacheAbortController = bgCacheController;
 
     const store = usePlayerStore.getState();
-    if (!store.keepSpeedAcrossTracks && this.currentTrackId !== track.id) {
+    if (!store.keepSpeedAcrossTracks && prevTrackId !== track.id) {
       store.resetSpeedAndPitch();
     }
     this.currentTrackId = track.id;
@@ -915,6 +911,19 @@ export class PlayerRuntime {
     store.setPosition(startPositionMs > 0 ? startPositionMs : 0);
 
     this.pauseForTransition();
+
+    if (this.preloadingTrackId === track.id && this.preloadingPromise) {
+      await Promise.race([
+        this.preloadingPromise,
+        new Promise<void>((r) => setTimeout(r, 3_000)),
+      ]);
+      if (epoch !== this.loadEpoch || controller.signal.aborted) return;
+    } else if (this.preloadingTrackId && this.preloadingTrackId !== track.id) {
+      this.preloadAbortController?.abort();
+      this.preloadAbortController = null;
+      this.preloadingTrackId = null;
+      this.preloadingPromise = null;
+    }
 
     try {
       const cachedAudio =

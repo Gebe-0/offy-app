@@ -18,7 +18,10 @@ import {
 } from "@/shared/cache/screenCache";
 import { useSearchHistoryStore } from "@/features/search/store/searchHistoryStore";
 import { useDiscordLinkStore } from "@/features/discord/store/discordLinkStore";
+import { useImportStore } from "@/features/library/store/importStore";
 import { prefersSignOutWithLiner, signOutYoutube } from "@/shared/youtube";
+
+let logoutInFlight: Promise<void> | null = null;
 
 export type AuthStatus = "initializing" | "authenticated" | "anonymous";
 export type AuthState = {
@@ -165,29 +168,44 @@ export const useAuthStore = create<AuthState>((set) => ({
     set({ user });
   },
   logout: async () => {
-    void useJamStore.getState().leaveJam();
-    await clearPlayback();
+    if (logoutInFlight) return logoutInFlight;
+    const task = (async () => {
+      const departingUserId = getAuthSession()?.user?.id ?? null;
+      useImportStore.getState().reset();
+      void useJamStore.getState().leaveJam();
+      await clearPlayback();
+      try {
+        window.linerElectron?.closeOverlay?.();
+        window.linerElectron?.sendOverlayAction?.({ type: "closeOverlay" });
+      } catch {}
+      if (
+        typeof window !== "undefined" &&
+        window.location.hash.includes("/player")
+      ) {
+        window.location.hash = "#/";
+      }
+      if (prefersSignOutWithLiner()) void signOutYoutube().catch(() => {});
+      queryCache.clear();
+      clearScreenCache();
+      clearPersistedScreenCache();
+      useSearchHistoryStore.getState().clearHistory();
+      useDiscordLinkStore.getState().reset();
+      await runSignOutTasks(SIGN_OUT_TASKS_TIMEOUT_MS);
+      // Only clear session & transition to anonymous if another user hasn't signed in concurrently
+      const currentUserId = getAuthSession()?.user?.id ?? null;
+      if (currentUserId === departingUserId) {
+        await clearAuthSession();
+        set({ status: "anonymous", user: null });
+      }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("library:changed"));
+      }
+    })();
+    logoutInFlight = task;
     try {
-      window.linerElectron?.closeOverlay?.();
-      window.linerElectron?.sendOverlayAction?.({ type: "closeOverlay" });
-    } catch {}
-    if (
-      typeof window !== "undefined" &&
-      window.location.hash.includes("/player")
-    ) {
-      window.location.hash = "#/";
-    }
-    await clearAuthSession();
-    if (prefersSignOutWithLiner()) void signOutYoutube().catch(() => {});
-    queryCache.clear();
-    clearScreenCache();
-    clearPersistedScreenCache();
-    useSearchHistoryStore.getState().clearHistory();
-    useDiscordLinkStore.getState().reset();
-    await runSignOutTasks(SIGN_OUT_TASKS_TIMEOUT_MS);
-    set({ status: "anonymous", user: null });
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("library:changed"));
+      await task;
+    } finally {
+      if (logoutInFlight === task) logoutInFlight = null;
     }
   },
 }));
