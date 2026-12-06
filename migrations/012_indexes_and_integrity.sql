@@ -43,12 +43,20 @@ create index if not exists idx_playlists_public_updated
   on playlists (updated_at desc)
   where is_public = true;
 
--- 4. Deduplicate any existing reversed friend_requests pairs before adding unordered unique index
-delete from friend_requests a
-using friend_requests b
-where a.id > b.id
-  and least(a.requester_id, a.recipient_id) = least(b.requester_id, b.recipient_id)
-  and greatest(a.requester_id, a.recipient_id) = greatest(b.requester_id, b.recipient_id);
+-- 4. Deduplicate any existing reversed friend_requests pairs prioritizing accepted > pending > newest
+delete from friend_requests
+where id in (
+  select id from (
+    select
+      id,
+      row_number() over (
+        partition by least(requester_id, recipient_id), greatest(requester_id, recipient_id)
+        order by (status = 'accepted') desc, (status = 'pending') desc, updated_at desc, id asc
+      ) as rn
+    from friend_requests
+  ) ranked
+  where rn > 1
+);
 
 create unique index if not exists uq_friend_requests_pair
   on friend_requests (least(requester_id, recipient_id), greatest(requester_id, recipient_id));

@@ -7,6 +7,7 @@ import { useUpdaterStore } from "../store/updaterStore";
 export default function UpdateModal() {
   const { t } = useTranslation();
   const status = useUpdaterStore((state) => state.status);
+  const error = useUpdaterStore((state) => state.error);
   const isDialogOpen = useUpdaterStore((state) => state.isDialogOpen);
   const updateInfo = useUpdaterStore((state) => state.updateInfo);
   const downloadProgress = useUpdaterStore((state) => state.downloadProgress);
@@ -43,10 +44,16 @@ export default function UpdateModal() {
               ? t("updater.downloaded_title")
               : status === "downloading"
                 ? t("updater.downloading_title")
-                : t("updater.modal_title")
+                : status === "error"
+                  ? t("updater.error_title")
+                  : t("updater.modal_title")
           }
           description={
-            status === "downloading" ? (
+            status === "error" ? (
+              <span>
+                {error || t("updater.error_desc")}
+              </span>
+            ) : status === "downloading" ? (
               downloadProgress && downloadProgress.total > 0 ? (
                 <span>
                   {`v${updateInfo.version} · ${downloadProgress.percent}% (${(downloadProgress.transferred / (1024 * 1024)).toFixed(1)} / ${(downloadProgress.total / (1024 * 1024)).toFixed(1)} MB)`}
@@ -95,7 +102,9 @@ export default function UpdateModal() {
             >
               {status === "downloading"
                 ? t("updater.downloading_title")
-                : t("updater.update_button")}
+                : status === "error"
+                  ? t("offline.try_again")
+                  : t("updater.update_button")}
             </DialogButton>
           )}
         </DialogActions>

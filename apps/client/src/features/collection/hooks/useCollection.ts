@@ -25,7 +25,7 @@ async function loadCollection(
   type: string,
   id: string,
 ): Promise<CollectionPageData> {
-  const decodedId = id ? decodeURIComponent(id) : "";
+  const decodedId = id ?? "";
 
   if (type === "playlist" && decodedId.startsWith("spotify:")) {
     const spotifyId = decodedId.slice("spotify:".length).trim();

@@ -9,6 +9,7 @@ class QueryCacheStore {
   private store = new Map<string, CacheRecord<any>>();
   private listeners = new Map<string, Set<(data: any) => void>>();
   private inFlight = new Map<string, Promise<any>>();
+  private clearEpoch = 0;
 
   public get<T>(key: string): T | undefined {
     const record = this.store.get(key);
@@ -46,6 +47,7 @@ class QueryCacheStore {
   }
 
   public clear(): void {
+    this.clearEpoch += 1;
     this.store.clear();
     this.inFlight.clear();
   }
@@ -108,13 +110,18 @@ class QueryCacheStore {
 
     let promise = this.inFlight.get(key);
     if (!promise) {
+      const epoch = this.clearEpoch;
       promise = (async () => {
         try {
           const freshData = await fetcher();
-          this.set(key, freshData, staleTimeMs, gcTimeMs);
+          if (this.clearEpoch === epoch) {
+            this.set(key, freshData, staleTimeMs, gcTimeMs);
+          }
           return freshData;
         } finally {
-          this.inFlight.delete(key);
+          if (this.clearEpoch === epoch) {
+            this.inFlight.delete(key);
+          }
         }
       })();
       this.inFlight.set(key, promise);
@@ -131,13 +138,18 @@ class QueryCacheStore {
     gcTimeMs: number,
   ): Promise<void> {
     if (this.inFlight.has(key)) return;
+    const epoch = this.clearEpoch;
     const promise = (async () => {
       try {
         const freshData = await fetcher();
-        this.set(key, freshData, staleTimeMs, gcTimeMs);
+        if (this.clearEpoch === epoch) {
+          this.set(key, freshData, staleTimeMs, gcTimeMs);
+        }
       } catch {
       } finally {
-        this.inFlight.delete(key);
+        if (this.clearEpoch === epoch) {
+          this.inFlight.delete(key);
+        }
       }
     })();
     this.inFlight.set(key, promise);

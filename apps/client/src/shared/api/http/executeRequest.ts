@@ -174,7 +174,10 @@ export async function executeRequest(input: RequestInput): Promise<unknown> {
     if (next) res = await send(input, trace, next);
   }
 
-  const refusal = input.edgeRetry === false ? null : edgeRefusal(res);
+  const refusal =
+    input.edgeRetry === false || input.path === "/v1/edge/key"
+      ? null
+      : edgeRefusal(res);
   if (refusal && (await recoverFromEdge(refusal))) {
     return executeRequest({ ...input, edgeRetry: false });
   }

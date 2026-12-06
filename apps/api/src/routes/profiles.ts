@@ -498,15 +498,21 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
         throw new ApiError(429, "TOO_MANY_UPLOADS", "TOO_MANY_UPLOADS");
       }
       const uploadId = crypto.randomUUID();
+      const createdAt = Date.now();
+      const exp = createdAt + PENDING_UPLOAD_TTL_MS;
+      const sig = crypto
+        .createHmac("sha256", env.authSecret)
+        .update(`upload:${uploadId}:${userId}:${exp}`)
+        .digest("base64url");
       pendingMediaUploads.set(uploadId, {
         userId,
         kind: "avatar",
         contentType,
         sizeBytes,
-        createdAt: Date.now(),
+        createdAt,
         buffer: null,
       });
-      const url = `${env.publicApiUrl}/v1/media/upload/${uploadId}`;
+      const url = `${env.publicApiUrl}/v1/media/upload/${uploadId}?exp=${exp}&sig=${encodeURIComponent(sig)}`;
       return reply.status(201).send({
         uploadId,
         method: "PUT",
@@ -520,12 +526,26 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
 
   app.put("/v1/media/upload/:uploadId", async (request, reply) => {
     try {
-      const userId = requireUserId(request);
-      checkRateLimit(`media-put:${userId}`, 15, 60_000);
+      checkRateLimit(`media-put:${request.ip}`, 15, 60_000);
       const { uploadId } = request.params as { uploadId?: string };
+      const query = (request.query ?? {}) as { exp?: string; sig?: string };
       const pending = uploadId ? pendingMediaUploads.get(uploadId) : undefined;
-      if (!pending || pending.userId !== userId) {
+      if (!pending) {
         throw new ApiError(404, "UPLOAD_NOT_FOUND", "UPLOAD_NOT_FOUND");
+      }
+      const exp = Number(query.exp ?? 0);
+      const sig = typeof query.sig === "string" ? query.sig : "";
+      if (!Number.isFinite(exp) || exp < Date.now() || !sig) {
+        throw new ApiError(403, "UPLOAD_SIGNATURE_INVALID", "UPLOAD_SIGNATURE_INVALID");
+      }
+      const expectedSig = crypto
+        .createHmac("sha256", env.authSecret)
+        .update(`upload:${uploadId}:${pending.userId}:${exp}`)
+        .digest("base64url");
+      const a = Buffer.from(sig, "utf8");
+      const b = Buffer.from(expectedSig, "utf8");
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        throw new ApiError(403, "UPLOAD_SIGNATURE_INVALID", "UPLOAD_SIGNATURE_INVALID");
       }
       if (pending.buffer) {
         throw new ApiError(409, "UPLOAD_ALREADY_COMPLETED", "UPLOAD_ALREADY_COMPLETED");

@@ -3,6 +3,7 @@ import { env } from "./env.js";
 
 export interface AccessPayload {
   sub: string;
+  sid?: string;
   iat: number;
   exp: number;
 }
@@ -33,13 +34,24 @@ export function getDummyPasswordHash(): Promise<string> {
   return dummyHashPromise;
 }
 
-export function signAccessToken(userId: string): string {
+export function signAccessToken(userId: string, sessionId?: string): string {
   const header = b64url(JSON.stringify({ alg: "HS256", typ: "JWT" }));
   const now = Math.floor(Date.now() / 1000);
-  const payload: AccessPayload = { sub: userId, iat: now, exp: now + ACCESS_TTL_SECONDS };
+  const payload: AccessPayload = {
+    sub: userId,
+    ...(sessionId ? { sid: sessionId } : {}),
+    iat: now,
+    exp: now + ACCESS_TTL_SECONDS,
+  };
   const body = b64url(JSON.stringify(payload));
   const signature = createHmac("sha256", env.authSecret).update(`${header}.${body}`).digest("base64url");
   return `${header}.${body}.${signature}`;
+}
+
+export function extractSessionIdFromAuthHeader(authHeader: string | undefined): string | null {
+  if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
+  const payload = verifyAccessToken(authHeader.slice(7).trim());
+  return typeof payload?.sid === "string" && payload.sid.length > 0 ? payload.sid : null;
 }
 
 export function verifyAccessToken(token: string): AccessPayload | null {

@@ -1643,7 +1643,8 @@ if (!gotTheLock) {
     });
 
     // signing ipc handlers
-    ipcMain.handle("signer:sign-cover-url", (_event, payload: string) => {
+    ipcMain.handle("signer:sign-cover-url", (event, payload: string) => {
+      if (!isFromTrustedApp(event)) return payload;
       try {
         return signCoverUrl(payload);
       } catch (err: any) {
@@ -1654,7 +1655,8 @@ if (!gotTheLock) {
 
     ipcMain.handle(
       "signer:sign-request",
-      (_event, request: SignRequestInput) => {
+      (event, request: SignRequestInput) => {
+        if (!isFromTrustedApp(event)) return { error: "Unauthorized" };
         try {
           return signRequest(request);
         } catch (err: any) {
@@ -1666,7 +1668,8 @@ if (!gotTheLock) {
 
     ipcMain.handle(
       "signer:sign-monitor-request",
-      (_event, request: SignRequestInput) => {
+      (event, request: SignRequestInput) => {
+        if (!isFromTrustedApp(event)) return { error: "Unauthorized" };
         try {
           return signMonitorRequest(request);
         } catch (err: any) {
@@ -1681,7 +1684,8 @@ if (!gotTheLock) {
 
     ipcMain.handle(
       "signer:sign-raw-payload",
-      (_event, payload: number[] | Uint8Array) => {
+      (event, payload: number[] | Uint8Array) => {
+        if (!isFromTrustedApp(event)) return "";
         try {
           const buf = Buffer.from(payload);
           return signRawPayload(buf);
@@ -1697,7 +1701,8 @@ if (!gotTheLock) {
 
     ipcMain.handle(
       "signer:sync-time",
-      (_event, dateHeaderOrMs: string | number) => {
+      (event, dateHeaderOrMs: string | number) => {
+        if (!isFromTrustedApp(event)) return 0;
         try {
           return syncServerTime(dateHeaderOrMs);
         } catch (err) {
@@ -1710,7 +1715,8 @@ if (!gotTheLock) {
       },
     );
 
-    ipcMain.handle("signer:get-time-offset", () => {
+    ipcMain.handle("signer:get-time-offset", (event) => {
+      if (!isFromTrustedApp(event)) return 0;
       return getServerTimeOffset();
     });
 
@@ -1727,7 +1733,10 @@ if (!gotTheLock) {
     // hosts come from the renderer but are re-validated here.
     ipcMain.handle(
       "net:diagnose",
-      async (_event, hosts: unknown): Promise<MainNetResult> => {
+      async (event, hosts: unknown): Promise<MainNetResult> => {
+        if (!isFromTrustedApp(event)) {
+          throw new Error("Unauthorized");
+        }
         const list = (
           Array.isArray(hosts)
             ? hosts.filter(

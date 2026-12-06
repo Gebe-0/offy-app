@@ -31,14 +31,17 @@ const EMPTY = {
 
 // closed here while the server may not know yet: a load racing the request must not bring them back
 const closed = new Set<string>();
+let loadEpoch = 0;
 
 export const useNotificationsStore = create<NotificationsState>()(
   (set, get) => ({
     ...EMPTY,
 
     load: async () => {
+      const epoch = ++loadEpoch;
       try {
         const page = await api.listNotifications({ limit: PAGE });
+        if (epoch !== loadEpoch) return;
         const unread = page.items.filter(
           (item) => item.readAt === null && !closed.has(item.id),
         );
@@ -94,6 +97,7 @@ export const useNotificationsStore = create<NotificationsState>()(
     },
 
     reset: () => {
+      loadEpoch += 1;
       closed.clear();
       set(EMPTY);
     },

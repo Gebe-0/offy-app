@@ -6,6 +6,7 @@ import { sendPasswordResetEmail } from "../email.js";
 import { claimTrialIfEligible, extractDeviceFingerprint } from "../trial.js";
 import {
   accessTokenExpiry,
+  extractSessionIdFromAuthHeader,
   getDummyPasswordHash,
   hashPassword,
   hashRefreshToken,
@@ -45,10 +46,12 @@ function requirePassword(value: unknown): string {
 
 async function issueTokens(row: any, db: any = sql): Promise<AuthTokens> {
   const refresh = newRefreshToken();
-  await db`
+  const [createdSession] = await db`
     insert into refresh_tokens (user_id, token_hash, expires_at)
     values (${row.id}, ${hashRefreshToken(refresh)}, ${refreshExpiry()})
+    returning id
   `;
+  const sessionId = createdSession ? String(createdSession.id) : undefined;
   // Limite de no máximo 2 dispositivos/sessões ativas por conta
   await db`
     update refresh_tokens
@@ -61,7 +64,7 @@ async function issueTokens(row: any, db: any = sql): Promise<AuthTokens> {
     )
   `;
   return {
-    accessToken: signAccessToken(String(row.id)),
+    accessToken: signAccessToken(String(row.id), sessionId),
     refreshToken: refresh,
     accessTokenExpiresAt: accessTokenExpiry(),
     user: accountUser(row),
@@ -375,6 +378,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/me/sessions", async (request, reply) => {
     try {
       const userId = requireUserId(request);
+      const currentSid = extractSessionIdFromAuthHeader(request.headers.authorization);
       const rows = await sql`select id, created_at, expires_at, revoked_at from refresh_tokens
         where user_id = ${userId} and revoked_at is null and expires_at > now()
         order by created_at desc`;
@@ -383,7 +387,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         device: { os: null, client: "desktop", appVersion: null, browser: null },
         signedInAt: row.created_at.toISOString(),
         lastActiveAt: row.created_at.toISOString(),
-        current: index === 0,
+        current: currentSid ? String(row.id) === currentSid : index === 0,
       })) });
     } catch (error) { return sendError(reply, error); }
   });
@@ -402,9 +406,15 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   app.delete("/v1/me/sessions", async (request, reply) => {
     try {
       const userId = requireUserId(request);
-      await sql`update refresh_tokens set revoked_at = now()
-        where user_id = ${userId} and revoked_at is null
-          and id <> (select id from refresh_tokens where user_id = ${userId} and revoked_at is null order by created_at desc limit 1)`;
+      const currentSid = extractSessionIdFromAuthHeader(request.headers.authorization);
+      if (currentSid) {
+        await sql`update refresh_tokens set revoked_at = now()
+          where user_id = ${userId} and revoked_at is null and id::text <> ${currentSid}`;
+      } else {
+        await sql`update refresh_tokens set revoked_at = now()
+          where user_id = ${userId} and revoked_at is null
+            and id <> (select id from refresh_tokens where user_id = ${userId} and revoked_at is null and expires_at > now() order by created_at desc limit 1)`;
+      }
       return reply.status(204).send();
     } catch (error) { return sendError(reply, error); }
   });
@@ -412,6 +422,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   app.put("/v1/me/password", async (request, reply) => {
     try {
       const userId = requireUserId(request);
+      const currentSid = extractSessionIdFromAuthHeader(request.headers.authorization);
       checkRateLimit(`password-change:${userId}`, 5, 60 * 60_000);
       const body = (request.body ?? {}) as { currentPassword?: unknown; newPassword?: unknown; signOutOtherSessions?: unknown };
       const password = requirePassword(body.newPassword);
@@ -426,9 +437,14 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       await sql.begin(async (tx: any) => {
         await tx`update users set password_hash = ${passwordHash}, has_password = true, password_changed_at = now() where id = ${userId}`;
         if (body.signOutOtherSessions !== false) {
-          await tx`update refresh_tokens set revoked_at = now()
-            where user_id = ${userId} and revoked_at is null
-              and id <> (select id from refresh_tokens where user_id = ${userId} and revoked_at is null order by created_at desc limit 1)`;
+          if (currentSid) {
+            await tx`update refresh_tokens set revoked_at = now()
+              where user_id = ${userId} and revoked_at is null and id::text <> ${currentSid}`;
+          } else {
+            await tx`update refresh_tokens set revoked_at = now()
+              where user_id = ${userId} and revoked_at is null
+                and id <> (select id from refresh_tokens where user_id = ${userId} and revoked_at is null and expires_at > now() order by created_at desc limit 1)`;
+          }
         }
       });
       return reply.status(204).send();

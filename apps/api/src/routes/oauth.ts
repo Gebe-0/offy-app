@@ -313,10 +313,12 @@ function isVerifiedProviderEmail(attempt: { provider_email?: unknown; provider_e
 
 async function issueTokens(tx: postgres.TransactionSql, row: any): Promise<AuthTokens> {
   const refresh = newRefreshToken();
-  await tx`
+  const [createdSession] = await tx`
     insert into refresh_tokens (user_id, token_hash, expires_at)
     values (${row.id}, ${hashRefreshToken(refresh)}, ${refreshExpiry()})
+    returning id
   `;
+  const sessionId = createdSession ? String(createdSession.id) : undefined;
   await tx`
     update refresh_tokens set revoked_at = now()
     where user_id = ${row.id} and revoked_at is null
@@ -328,7 +330,7 @@ async function issueTokens(tx: postgres.TransactionSql, row: any): Promise<AuthT
       )
   `;
   return {
-    accessToken: signAccessToken(String(row.id)),
+    accessToken: signAccessToken(String(row.id), sessionId),
     refreshToken: refresh,
     accessTokenExpiresAt: accessTokenExpiry(),
     user: accountUser(row),
@@ -837,6 +839,20 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
           if (!isVerifiedProviderEmail(attempt, email)) {
             throw new ApiError(403, "EMAIL_NOT_VERIFIED", "EMAIL_NOT_VERIFIED");
           }
+          // Lock user row and wipe previous credentials/sessions/other OAuth links
+          await tx`select id from users where id = ${user.id} for update`;
+          const replacementHash = await hashPassword(crypto.randomBytes(32).toString("hex"));
+          await tx`
+            update users
+            set password_hash = ${replacementHash},
+                has_password = false,
+                password_changed_at = now(),
+                discord_handle = case when ${attempt.provider} = 'discord' then discord_handle else null end
+            where id = ${user.id}
+          `;
+          await tx`update refresh_tokens set revoked_at = now() where user_id = ${user.id} and revoked_at is null`;
+          await tx`delete from user_oauth_connections where user_id = ${user.id} and provider <> ${attempt.provider}`;
+          user.has_password = false;
         } else {
           const password = typeof body.password === "string" ? body.password : "";
           const ok = user.has_password !== false && await verifyPassword(password, user.password_hash);

@@ -598,13 +598,29 @@ const api: OffyElectronApi = {
   },
 };
 
+const isAllowedAppOrigin = (() => {
+  if (location.protocol === "file:") {
+    const href = location.href.replace(/\\/g, "/").toLowerCase();
+    return (
+      href.includes("/dist/") ||
+      href.includes("/bundles/") ||
+      href.includes("/app.asar/")
+    );
+  }
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl) {
+    try {
+      return location.origin === new URL(devUrl).origin;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+})();
+
 if (location.hostname === "www.youtube.com") {
   startPoTokenWorker();
-} else if (
-  location.protocol === "file:" ||
-  location.hostname === "localhost" ||
-  location.hostname === "127.0.0.1"
-) {
+} else if (isAllowedAppOrigin) {
   contextBridge.exposeInMainWorld("offyElectron", api);
   contextBridge.exposeInMainWorld("linerElectron", api);
 }

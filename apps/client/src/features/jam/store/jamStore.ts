@@ -6,8 +6,30 @@ import {
 } from "@/languages";
 import { getApiBaseUrl } from "@/shared/api/baseUrl";
 import { getValidAccessToken, getAuthSession } from "@/shared/api/auth-session";
-import { getServerTimeOffset } from "@/shared/api/requestSigner";
+import { getServerTimeOffset, syncServerTime } from "@/shared/api/requestSigner";
 import { toClientTrack } from "@/shared/api/track";
+import pkg from "../../../../package.json";
+
+async function jamFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers);
+  if (!headers.has("X-Client-Version")) {
+    headers.set("X-Client-Version", pkg.version);
+  }
+  const res = await fetch(url, {
+    ...init,
+    credentials: "include",
+    headers,
+  });
+  const dateHeader = res.headers.get("date");
+  if (dateHeader) {
+    try {
+      syncServerTime(dateHeader);
+    } catch {
+      // ignore
+    }
+  }
+  return res;
+}
 import { showToast } from "@/shared/ui";
 import { playerEngine, playerRuntime } from "@/features/player";
 import { usePlayerStore } from "@/features/player/store/playerStore";
@@ -106,7 +128,7 @@ export const useJamStore = create<JamState>((set, get) => ({
       const currentPlayerState = usePlayerStore.getState();
       const currentTrack = currentPlayerState.currentTrack ?? undefined;
 
-      const res = await fetch(`${getApiBaseUrl()}/v1/jam/create`, {
+      const res = await jamFetch(`${getApiBaseUrl()}/v1/jam/create`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -234,7 +256,7 @@ export const useJamStore = create<JamState>((set, get) => ({
         throw new JamActionError("jam.sign_in_required");
       }
 
-      const res = await fetch(`${getApiBaseUrl()}/v1/jam/${cleanCode}/join`, {
+      const res = await jamFetch(`${getApiBaseUrl()}/v1/jam/${cleanCode}/join`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -346,7 +368,7 @@ export const useJamStore = create<JamState>((set, get) => ({
       if (previous === allowGuestControl) return;
       set({ allowGuestControl });
 
-      const res = await fetch(`${getApiBaseUrl()}/v1/jam/${code}/settings`, {
+      const res = await jamFetch(`${getApiBaseUrl()}/v1/jam/${code}/settings`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -387,7 +409,7 @@ export const useJamStore = create<JamState>((set, get) => ({
       if (!token || !isCurrentRoom(code, version)) return;
       if (!get().isHost && !get().allowGuestControl) return;
 
-      const res = await fetch(`${getApiBaseUrl()}/v1/jam/${code}/queue`, {
+      const res = await jamFetch(`${getApiBaseUrl()}/v1/jam/${code}/queue`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -470,7 +492,7 @@ export const useJamStore = create<JamState>((set, get) => ({
       try {
         const token = await getValidAccessToken();
         if (token && get().code !== code) {
-          void fetch(`${getApiBaseUrl()}/v1/jam/${code}/leave`, {
+          void jamFetch(`${getApiBaseUrl()}/v1/jam/${code}/leave`, {
             method: "POST",
             headers: {
               Authorization: `Bearer ${token}`,
@@ -699,7 +721,7 @@ async function startRealtimeSync(code: string, token: string, attempt = 0) {
     try {
       const accessToken = await getValidAccessToken();
       if (!isCurrent() || useJamStore.getState().isHost) return;
-      const res = await fetch(`${getApiBaseUrl()}/v1/jam/${code}`, {
+      const res = await jamFetch(`${getApiBaseUrl()}/v1/jam/${code}`, {
         headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
       });
       if (!isCurrent() || useJamStore.getState().isHost) return;
@@ -773,7 +795,7 @@ async function sendJamSync(
   },
 ) {
   try {
-    await fetch(`${getApiBaseUrl()}/v1/jam/${code}/sync`, {
+    await jamFetch(`${getApiBaseUrl()}/v1/jam/${code}/sync`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -1010,7 +1032,7 @@ if (typeof window !== "undefined") {
     void getValidAccessToken()
       .then((accessToken) => {
         if (!isCurrentGuest()) return null;
-        return fetch(`${getApiBaseUrl()}/v1/jam/${code}`, {
+        return jamFetch(`${getApiBaseUrl()}/v1/jam/${code}`, {
           headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
         });
       })

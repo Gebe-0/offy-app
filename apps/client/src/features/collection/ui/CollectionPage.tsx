@@ -84,7 +84,7 @@ function CollectionContent() {
     return best;
   }, [type, data]);
   const entityType = type === "playlist" ? "playlist" : "album";
-  const decodedId = id ? decodeURIComponent(id) : "";
+  const decodedId = id ?? "";
   const isDailyMix = Boolean(
     data?.isDailyMix ||
     (type === "playlist" &&

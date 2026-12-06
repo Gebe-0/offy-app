@@ -99,6 +99,7 @@ export async function retryConnection(): Promise<boolean> {
     return true;
   }
   if (detected !== previous) {
+    latest.clearIssue();
     applyDetectedIssue(detected);
   }
   return false;

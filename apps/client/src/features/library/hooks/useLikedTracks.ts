@@ -258,17 +258,32 @@ export function applyOptimisticUnlike(trackId: string): () => void {
 }
 
 if (typeof window !== "undefined") {
+  let lastOwnerId: string | null = getAuthSession()?.user?.id ?? null;
+  const resetLikeModuleState = () => {
+    cache = EMPTY;
+    loaded = false;
+    fetchedFromServer = false;
+    desiredLikes.clear();
+    optimisticOverrides.clear();
+    likeSettledEpoch.clear();
+    syncingLikes.clear();
+    for (const [trackId] of likeWaiters) {
+      settleLikeWaiters(trackId);
+    }
+  };
   const handleRefresh = () => {
     const session = getAuthSession();
+    const nextOwnerId = session?.user?.id ?? null;
     if (!session?.accessToken) {
-      cache = EMPTY;
-      loaded = false;
-      fetchedFromServer = false;
-      desiredLikes.clear();
-      optimisticOverrides.clear();
-      likeSettledEpoch.clear();
+      lastOwnerId = null;
+      resetLikeModuleState();
       emit(false);
     } else {
+      if (nextOwnerId !== lastOwnerId) {
+        lastOwnerId = nextOwnerId;
+        resetLikeModuleState();
+        emit(false);
+      }
       void load(true);
     }
   };

@@ -76,10 +76,13 @@ export function createFriendsStore(api: FriendsApi, options: Options = {}) {
       lingering.delete(userId);
     };
 
+    let storeEpoch = 0;
+
     return {
       ...EMPTY,
 
       load: async () => {
+        const epoch = ++storeEpoch;
         set((state) => ({
           friendsStatus:
             state.friends.length > 0 ? state.friendsStatus : "loading",
@@ -93,6 +96,7 @@ export function createFriendsStore(api: FriendsApi, options: Options = {}) {
           api.listRequests("incoming"),
           api.listRequests("outgoing"),
         ]);
+        if (epoch !== storeEpoch) return;
         set((state) => {
           const keptAccepted = state.incoming.filter((item) => item.accepted);
           return {
@@ -302,6 +306,8 @@ export function createFriendsStore(api: FriendsApi, options: Options = {}) {
         }),
 
       reset: () => {
+        storeEpoch += 1;
+        loadingMore = false;
         for (const timer of lingering.values()) clearTimeout(timer);
         lingering.clear();
         set({ ...EMPTY });

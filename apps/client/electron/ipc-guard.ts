@@ -1,10 +1,18 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
+  app,
   ipcMain,
   shell,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   type WebContents,
 } from "electron";
+
+function isWithinDir(filePath: string, rootDir: string): boolean {
+  const rel = path.relative(path.resolve(rootDir), path.resolve(filePath));
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
 
 export function isAppUrl(
   url: string | undefined,
@@ -17,7 +25,19 @@ export function isAppUrl(
   } catch {
     return false;
   }
-  if (!devServerUrl) return target.protocol === "file:";
+  if (!devServerUrl) {
+    if (target.protocol !== "file:") return false;
+    try {
+      const resolvedPath = path.resolve(fileURLToPath(target));
+      const allowedRoots = [
+        path.join(app.getAppPath(), "dist"),
+        path.join(app.getPath("userData"), "bundles"),
+      ];
+      return allowedRoots.some((root) => isWithinDir(resolvedPath, root));
+    } catch {
+      return false;
+    }
+  }
   try {
     return target.origin === new URL(devServerUrl).origin;
   } catch {

@@ -1,6 +1,12 @@
 http://100.73.202.124:80 {
-	reverse_proxy api:8080 {
-		header_up X-Offy-Tailscale 1
+	@tailscale remote_ip 100.64.0.0/10 127.0.0.1/8 ::1/128
+	handle @tailscale {
+		reverse_proxy api:8080 {
+			header_up X-Offy-Tailscale 1
+		}
+	}
+	handle {
+		respond 404
 	}
 }
 

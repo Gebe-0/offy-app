@@ -107,7 +107,7 @@ function ArtistContent() {
   const shownIdRef = useRef(id);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const decodedId = id ? decodeURIComponent(id) : "";
+  const decodedId = id ?? "";
   const { data: savedArtists } = useExternalItems("artist");
   const inLibrary = savedArtists.some((artist) => artist.id === decodedId);
 

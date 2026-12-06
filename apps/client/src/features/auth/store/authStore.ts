@@ -190,11 +190,13 @@ export const useAuthStore = create<AuthState>((set) => ({
       clearPersistedScreenCache();
       useSearchHistoryStore.getState().clearHistory();
       useDiscordLinkStore.getState().reset();
-      await runSignOutTasks(SIGN_OUT_TASKS_TIMEOUT_MS);
-      // Only clear session & transition to anonymous if another user hasn't signed in concurrently
-      const currentUserId = getAuthSession()?.user?.id ?? null;
-      if (currentUserId === departingUserId) {
+      const currentBeforeClear = getAuthSession()?.user?.id ?? null;
+      if (currentBeforeClear === departingUserId) {
         await clearAuthSession();
+      }
+      await runSignOutTasks(SIGN_OUT_TASKS_TIMEOUT_MS);
+      // Only transition to anonymous if another user hasn't signed in while sign-out tasks ran
+      if (!getAuthSession()) {
         set({ status: "anonymous", user: null });
       }
       if (typeof window !== "undefined") {

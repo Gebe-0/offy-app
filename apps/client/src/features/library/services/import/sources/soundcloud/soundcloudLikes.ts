@@ -14,11 +14,7 @@ export function isSoundCloudUserEntity(
   body: JsonRecord,
   isLikesUrl: boolean,
 ): boolean {
-  return (
-    body.kind === "user" ||
-    isLikesUrl ||
-    (typeof body.id === "number" && !body.tracks)
-  );
+  return body.kind === "user" || isLikesUrl;
 }
 
 function likedTrack(item: unknown): JsonRecord | undefined {

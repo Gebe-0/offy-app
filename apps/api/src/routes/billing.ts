@@ -41,19 +41,29 @@ function verifyMercadoPagoSignature(
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+const BILLING_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function creditSubscriptionDays(
   userId: string,
   planCode: string,
   providerPaymentId: string,
   amountCents: number,
   status: string,
+  quotedPriceCents?: number | null,
 ): Promise<boolean> {
+  if (!BILLING_UUID_RE.test(userId)) return false;
   return sql.begin(async (tx) => {
     const [plan] = await tx`
       select code, duration_days, price_cents from subscription_plans where code = ${planCode} limit 1
     `;
     if (!plan) return false;
-    if (amountCents < Number(plan.price_cents)) return false;
+    const expectedPriceCents =
+      typeof quotedPriceCents === "number" &&
+      Number.isFinite(quotedPriceCents) &&
+      quotedPriceCents >= 100
+        ? Math.min(quotedPriceCents, Number(plan.price_cents))
+        : Number(plan.price_cents);
+    if (amountCents < expectedPriceCents) return false;
 
     const [userExists] = await tx`select id from users where id = ${userId} limit 1`;
     if (!userExists) return false;
@@ -250,7 +260,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
           ],
           payer: user?.email ? { email: String(user.email) } : undefined,
           statement_descriptor: "OFFY",
-          external_reference: `${userId}:${plan.code}`,
+          external_reference: `${userId}:${plan.code}:${Number(plan.price_cents)}`,
           notification_url: `${publicBase}/v1/billing/webhook/mercadopago`,
           back_urls: {
             success: `${publicBase}/?payment=success`,
@@ -321,7 +331,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
           transaction_amount: unitPrice,
           description: `OFFY — ${plan.label}`,
           payment_method_id: "pix",
-          external_reference: `${userId}:${plan.code}`,
+          external_reference: `${userId}:${plan.code}:${Number(plan.price_cents)}`,
           notification_url: `${publicBase}/v1/billing/webhook/mercadopago`,
           date_of_expiration: expiresAt,
           payer: { email: String(user.email) },
@@ -404,7 +414,8 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
       const status = String(payment?.status ?? "").toLowerCase();
       const currency = String(payment?.currency_id ?? "").toUpperCase();
       const extRef = String(payment?.external_reference ?? "");
-      const [userId, planCode] = extRef.split(":");
+      const [userId, planCode, quotedRaw] = extRef.split(":");
+      const quotedPriceCents = quotedRaw ? Number.parseInt(quotedRaw, 10) : null;
       const amountCents = Math.round(Number(payment?.transaction_amount ?? 0) * 100);
 
       if (status === "approved" && currency === "BRL" && userId && planCode) {
@@ -414,6 +425,7 @@ export async function registerBillingRoutes(app: FastifyInstance): Promise<void>
           `pay:${canonicalPaymentId}`,
           amountCents,
           status,
+          quotedPriceCents,
         );
         if (!credited) {
           request.log.warn(
