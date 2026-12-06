@@ -948,6 +948,7 @@ export class PlayerRuntime {
       }
 
       if (cachedAudio && isValidCachedBlob) {
+        void linerDb.touchAudio(track.id).catch(() => undefined);
         const origin = getStreamOrigin(track.id);
         this.ttfbMs = Math.round(performance.now() - this.loadStartTime);
         this.streamMeta = {

@@ -520,10 +520,11 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
 
   app.put("/v1/media/upload/:uploadId", async (request, reply) => {
     try {
-      checkRateLimit(`media-put:${request.ip}`, 15, 60_000);
+      const userId = requireUserId(request);
+      checkRateLimit(`media-put:${userId}`, 15, 60_000);
       const { uploadId } = request.params as { uploadId?: string };
       const pending = uploadId ? pendingMediaUploads.get(uploadId) : undefined;
-      if (!pending) {
+      if (!pending || pending.userId !== userId) {
         throw new ApiError(404, "UPLOAD_NOT_FOUND", "UPLOAD_NOT_FOUND");
       }
       if (pending.buffer) {

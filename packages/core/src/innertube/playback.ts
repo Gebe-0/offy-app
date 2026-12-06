@@ -124,6 +124,27 @@ async function resolveWithProfile(
 
 const inflight = new Map<string, Promise<PlaybackStream>>();
 
+function raceWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
 export async function resolveStream(videoId: string, signal?: AbortSignal): Promise<PlaybackStream> {
   const cached = cache.get(videoId);
   if (cached) {
@@ -132,7 +153,7 @@ export async function resolveStream(videoId: string, signal?: AbortSignal): Prom
   }
 
   const running = inflight.get(videoId);
-  if (running) return running;
+  if (running) return raceWithSignal(running, signal);
 
   const task = (async () => {
     const problems: string[] = [];
@@ -143,12 +164,11 @@ export async function resolveStream(videoId: string, signal?: AbortSignal): Prom
         continue;
       }
       try {
-        const stream = await resolveWithProfile(videoId, profile, signal);
+        const stream = await resolveWithProfile(videoId, profile);
         noteSuccess(profile);
         remember(videoId, stream);
         return stream;
       } catch (error) {
-        if (signal?.aborted) throw error;
         noteFailure(profile);
         problems.push(error instanceof Error ? error.message : String(error));
       }
@@ -158,7 +178,7 @@ export async function resolveStream(videoId: string, signal?: AbortSignal): Prom
   })().finally(() => inflight.delete(videoId));
 
   inflight.set(videoId, task);
-  return task;
+  return raceWithSignal(task, signal);
 }
 
 export async function fetchVideoMeta(videoId: string, signal?: AbortSignal): Promise<VideoMeta | null> {

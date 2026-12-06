@@ -2,7 +2,10 @@ import crypto from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { sql } from "../db.js";
 import { ApiError, requireUserId, sendError } from "../http.js";
+import { checkRateLimit } from "../rateLimit.js";
 import { hashSubscriptionKey } from "./billing.js";
+
+const ADMIN_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function getClientIp(request: FastifyRequest): string {
   return String(request.ip ?? "").trim().replace(/^::ffff:/, "");
@@ -34,6 +37,7 @@ async function requireAdmin(request: FastifyRequest): Promise<{ userId: string; 
   if (!user || user.role !== "admin") {
     throw new ApiError(403, "FORBIDDEN", "Acesso restrito ao administrador.");
   }
+  checkRateLimit(`admin:${userId}`, 120, 60_000);
   return { userId, ip };
 }
 
@@ -1506,7 +1510,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
     try {
       const { userId, ip } = await requireAdmin(request);
       const { id } = request.params as { id: string };
-      if (!id) throw new ApiError(400, "INVALID_USER", "ID inválido.");
+      if (!id || !ADMIN_UUID_RE.test(id)) throw new ApiError(400, "INVALID_USER", "ID inválido.");
       const [u] = await sql`select id, username from users where id = ${id} limit 1`;
       if (!u) throw new ApiError(404, "USER_NOT_FOUND", "Usuário não encontrado.");
 
@@ -1522,7 +1526,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
     try {
       const { userId, ip } = await requireAdmin(request);
       const { id } = request.params as { id: string };
-      if (!id) throw new ApiError(400, "INVALID_USER", "ID inválido.");
+      if (!id || !ADMIN_UUID_RE.test(id)) throw new ApiError(400, "INVALID_USER", "ID inválido.");
       if (id === userId) throw new ApiError(400, "CANNOT_DELETE_SELF", "Você não pode excluir sua própria conta admin.");
 
       const [u] = await sql`select id, username, role from users where id = ${id} limit 1`;

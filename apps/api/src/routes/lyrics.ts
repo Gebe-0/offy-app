@@ -57,12 +57,15 @@ export async function registerLyricsRoutes(app: FastifyInstance): Promise<void> 
       const title = str(query.title).trim();
       if (!title) throw new ApiError(400, "TITLE_REQUIRED", "TITLE_REQUIRED");
 
-      const { best } = await runLyricsChain({
-        title,
-        artist: str(query.artist).trim() || "Unknown Artist",
-        durationMs: query.durationMs ? int(query.durationMs, 0) : undefined,
-        videoId: str(query.videoId).trim() || undefined,
-      });
+      const { best } = await runLyricsChain(
+        {
+          title,
+          artist: str(query.artist).trim() || "Unknown Artist",
+          durationMs: query.durationMs ? int(query.durationMs, 0) : undefined,
+          videoId: str(query.videoId).trim() || undefined,
+        },
+        { signal: AbortSignal.timeout(15_000) },
+      );
 
       if (!best) return reply.send(null);
       return reply.send({ provider: best.provider, cached: false, candidate: best });
@@ -234,6 +237,7 @@ export async function registerLyricsRoutes(app: FastifyInstance): Promise<void> 
       const res = await fetch(webhookUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(8_000),
         body: JSON.stringify({
           username: "OFFY • Report de Letra",
           embeds: [

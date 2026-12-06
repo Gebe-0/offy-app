@@ -221,6 +221,10 @@ export const useJamStore = create<JamState>((set, get) => ({
       return false;
     }
 
+    if (get().code && get().code !== cleanCode) {
+      await get().leaveJam();
+    }
+
     let version = roomVersion;
     set({ isConnecting: true, error: null });
     try {
@@ -1003,12 +1007,15 @@ if (typeof window !== "undefined") {
     const version = roomVersion;
     const isCurrentGuest = () =>
       isCurrentRoom(code, version) && !useJamStore.getState().isHost;
-    const accessToken = getAuthSession()?.accessToken;
-    void fetch(`${getApiBaseUrl()}/v1/jam/${code}`, {
-      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
-    })
-      .then((res) => {
+    void getValidAccessToken()
+      .then((accessToken) => {
         if (!isCurrentGuest()) return null;
+        return fetch(`${getApiBaseUrl()}/v1/jam/${code}`, {
+          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+        });
+      })
+      .then((res) => {
+        if (!res || !isCurrentGuest()) return null;
         if (res.status === 404) {
           useJamStore.getState().leaveJam();
           return null;

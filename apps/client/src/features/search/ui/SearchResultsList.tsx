@@ -38,7 +38,10 @@ export const SearchResultsList = memo(function SearchResultsList({
     count: items.length,
     getScrollElement: () => containerRef.current,
     estimateSize: () => 64,
-    getItemKey: (index) => items[index]?.id || index,
+    getItemKey: (index) => {
+      const item = items[index] as { _type?: string; id?: string } | undefined;
+      return `${item?._type ?? "item"}-${item?.id ?? index}-${index}`;
+    },
     gap: 6,
     overscan: 5,
   });

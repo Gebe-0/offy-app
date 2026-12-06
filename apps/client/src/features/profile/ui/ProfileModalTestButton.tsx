@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuthStore } from "@/features/auth";
 import { useMyBadges } from "@/features/discord";
 import { LinerBadges } from "@/entities/badge";
@@ -89,7 +89,11 @@ function OwnProfileButton({ user }: { user: PublicUser }) {
     [username, t],
   );
 
+  const stopDiscordPollRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopDiscordPollRef.current?.(), []);
+
   const connectDiscord = useCallback(() => {
+    stopDiscordPollRef.current?.();
     api
       .connectAccount("discord")
       .then(({ authorizeUrl }) => {
@@ -101,6 +105,9 @@ function OwnProfileButton({ user }: { user: PublicUser }) {
           stopped = true;
           window.clearInterval(timer);
           window.removeEventListener("focus", check);
+          if (stopDiscordPollRef.current === stop) {
+            stopDiscordPollRef.current = null;
+          }
         };
         const check = () => {
           if (Date.now() - startedAt > 3 * 60_000) {
@@ -119,6 +126,7 @@ function OwnProfileButton({ user }: { user: PublicUser }) {
         };
         const timer = window.setInterval(check, 2_500);
         window.addEventListener("focus", check);
+        stopDiscordPollRef.current = stop;
       })
       .catch(() => showToast(t("profile.edit.errors.discord_failed"), "error"));
   }, [loadIdentity, t]);

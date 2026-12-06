@@ -110,6 +110,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       });
       return reply.send(await issueTokens(created));
     } catch (error) {
+      if (error && typeof error === "object" && (error as { code?: string }).code === "23505") {
+        return sendError(reply, new ApiError(409, "ACCOUNT_EXISTS", "ACCOUNT_EXISTS"));
+      }
       return sendError(reply, error);
     }
   });
@@ -155,6 +158,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
 
   app.get("/v1/auth/username-available", async (request, reply) => {
     try {
+      checkRateLimit(`username-check:${request.ip}`, 30, 60_000);
       const q = request.query as Record<string, unknown>;
       const username = typeof q.username === "string" ? q.username.trim().toLowerCase() : "";
       if (!USERNAME_PATTERN.test(username)) {

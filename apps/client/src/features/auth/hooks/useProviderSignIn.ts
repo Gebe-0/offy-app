@@ -154,17 +154,19 @@ export function useProviderSignIn(onSignedIn: () => void) {
       if (gen !== attemptGen.current) return;
       setError(errorOf(err));
     } finally {
-      setStarting(null);
+      if (gen === attemptGen.current) setStarting(null);
     }
   }, []);
 
   const connect = useCallback(
     async (proof: { password: string } | { takeOver: true }) => {
       if (!attempt) return;
+      const gen = attemptGen.current;
       const tokens = await api.connectProviderSignIn(attempt.attemptId, {
         secret: attempt.secret,
         ...proof,
       });
+      if (gen !== attemptGen.current) return;
       finish(tokens);
     },
     [attempt, finish],
@@ -173,14 +175,16 @@ export function useProviderSignIn(onSignedIn: () => void) {
   const finishSignUp = useCallback(
     async (email: string) => {
       if (!attempt) return;
+      const gen = attemptGen.current;
       try {
-        finish(
-          await api.finishProviderSignUp(attempt.attemptId, {
-            secret: attempt.secret,
-            email,
-          }),
-        );
+        const tokens = await api.finishProviderSignUp(attempt.attemptId, {
+          secret: attempt.secret,
+          email,
+        });
+        if (gen !== attemptGen.current) return;
+        finish(tokens);
       } catch (err) {
+        if (gen !== attemptGen.current) return;
         if (!(err instanceof ApiError && err.code === "EMAIL_ALREADY_USED")) {
           throw err;
         }
@@ -188,6 +192,7 @@ export function useProviderSignIn(onSignedIn: () => void) {
           attempt.attemptId,
           attempt.secret,
         );
+        if (gen !== attemptGen.current) return;
         if (next.status !== "link_required" || !next.link) throw err;
         setSignUp(null);
         setLink({ provider: attempt.provider, ...next.link });

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { sql } from "../db.js";
 import { ApiError, int, requireUserId, sendError, str } from "../http.js";
+import { checkRateLimit } from "../rateLimit.js";
 import { isSafeHttpsUrl } from "../tracks.js";
 import { USERNAME_PATTERN, userProfile } from "../users.js";
 
@@ -48,15 +49,17 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
   app.get("/v1/users/search", async (request, reply) => {
     try {
       const viewer = requireUserId(request);
+      checkRateLimit(`users:search:${viewer}`, 30, 60_000);
       const query = request.query as Record<string, unknown>;
-      const term = str(query.q).trim();
+      const term = str(query.q).trim().slice(0, 80);
       if (!term) return reply.send([]);
+      const escaped = term.toLowerCase().replace(/[\\%_]/g, "\\$&");
       const limit = Math.min(50, Math.max(1, int(query.limit, 20)));
       const rows = await sql`
         select * from users
         where (is_public = true or id = ${viewer})
-          and (lower(username) like ${`%${term.toLowerCase()}%`}
-            or lower(coalesce(display_name, '')) like ${`%${term.toLowerCase()}%`})
+          and (lower(username) like ${`%${escaped}%`} escape '\\'
+            or lower(coalesce(display_name, '')) like ${`%${escaped}%`} escape '\\')
         order by username asc
         limit ${limit}
       `;

@@ -28,6 +28,10 @@ export const useWindowAnimationStore = create<WindowAnimationStore>(
       set({ phase: "closing" });
       setTimeout(() => {
         void window.linerElectron?.close?.();
+        // Reset phase in case close() minimizes to tray or is cancelled
+        setTimeout(() => {
+          if (get().phase === "closing") set({ phase: "idle" });
+        }, 500);
       }, 120);
     },
   }),

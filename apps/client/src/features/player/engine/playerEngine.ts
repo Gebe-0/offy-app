@@ -165,7 +165,7 @@ function lyricsHint(track: Track): LyricsHint {
 
 function radioSourceLabel(source: RadioSource): string {
   return source === "liner"
-    ? "LINER radio"
+    ? "OFFY radio"
     : `${source.toUpperCase()} radio (fallback)`;
 }
 

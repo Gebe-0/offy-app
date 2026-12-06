@@ -113,17 +113,22 @@ export default function SharedProfileModal({
     setFriendsOpen(false);
   }, [view]);
 
+  const viewRef = useRef(view);
+  viewRef.current = view;
+
   const change = useCallback(
     async (
       optimistic: ApiProfileFriendship,
       countDelta: number,
       task: () => Promise<ApiProfileFriendship | void>,
     ) => {
+      const targetId = viewRef.current?.user.id ?? null;
       const before = state.current;
       setFriendship(optimistic);
       setFriendCount((count) => Math.max(0, count + countDelta));
       try {
         const result = await task();
+        if (viewRef.current?.user.id !== targetId) return;
         if (result) {
           setFriendship(result);
           if (result.status === "friends" && optimistic.status !== "friends") {
@@ -131,8 +136,10 @@ export default function SharedProfileModal({
           }
         }
       } catch {
-        setFriendship(before.friendship);
-        setFriendCount(before.friendCount);
+        if (viewRef.current?.user.id === targetId) {
+          setFriendship(before.friendship);
+          setFriendCount(before.friendCount);
+        }
         showToast(latest.current.t("friends.action_failed"), "error");
       }
     },

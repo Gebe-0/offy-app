@@ -516,6 +516,7 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/jam/:code/sync", async (request, reply) => {
     try {
       const userId = requireUserId(request);
+      checkRateLimit(`jam:sync:${userId}`, 90, 60_000);
       const params = request.params as { code?: string };
       const code = (params.code ?? "").toUpperCase().trim();
 
@@ -533,6 +534,10 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
         track?: unknown;
         positionMs?: number;
       };
+      const allowedActions = new Set(["PLAY", "PAUSE", "SEEK", "TRACK_CHANGE", "SKIP_NEXT", "SKIP_PREV"]);
+      if (typeof body.action !== "string" || !allowedActions.has(body.action)) {
+        throw new ApiError(400, "Ação de sincronização inválida.", "INVALID_SYNC_ACTION");
+      }
 
       const safePos = (pos: unknown) => {
         const n = Number(pos);

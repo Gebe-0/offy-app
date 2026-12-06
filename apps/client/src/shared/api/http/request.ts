@@ -1,6 +1,13 @@
+import { getAuthSession } from "../auth-session";
 import { executeRequest, type RequestInput } from "./executeRequest";
 
 const inFlightGets = new Map<string, Promise<unknown>>();
+
+if (typeof window !== "undefined") {
+  window.addEventListener("auth:changed", () => {
+    inFlightGets.clear();
+  });
+}
 
 function sharable(input: RequestInput): boolean {
   return (
@@ -13,7 +20,8 @@ function sharable(input: RequestInput): boolean {
 
 export function request(input: RequestInput): Promise<unknown> {
   if (!sharable(input)) return executeRequest(input);
-  const key = `${input.path}::${input.allowRefresh !== false}`;
+  const owner = getAuthSession()?.user?.id ?? "anon";
+  const key = `${owner}::${input.path}::${input.allowRefresh !== false}`;
   const inFlight = inFlightGets.get(key);
   if (inFlight) return inFlight;
   const promise = executeRequest(input).finally(() => {

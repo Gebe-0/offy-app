@@ -75,26 +75,26 @@ export default function App() {
 
   return (
     <HashRouter>
-      <CoverSwRegistrar />
-      <ThemeProvider
-        attribute="data-theme"
-        defaultTheme="system"
-        enableSystem={true}
-        disableTransitionOnChange
-      >
-        <GlobalTooltip />
-        <ThemeSync />
-        <AppIconSync />
-        <HiddenSync />
-        <TouchBarSync />
-        <OverlaySync />
-        <DiscordSync />
-        <AppleEmojiProvider>
-          <I18nProvider>
-            <ToastProvider>
-              <RealtimeSync />
-              <NotificationToastBridge />
-              <RootErrorBoundary>
+      <RootErrorBoundary>
+        <CoverSwRegistrar />
+        <ThemeProvider
+          attribute="data-theme"
+          defaultTheme="system"
+          enableSystem={true}
+          disableTransitionOnChange
+        >
+          <GlobalTooltip />
+          <ThemeSync />
+          <AppIconSync />
+          <HiddenSync />
+          <TouchBarSync />
+          <OverlaySync />
+          <DiscordSync />
+          <AppleEmojiProvider>
+            <I18nProvider>
+              <ToastProvider>
+                <RealtimeSync />
+                <NotificationToastBridge />
                 <WindowAnimationContainer>
                   <DeeplinkHandler />
                   <EnvironmentWarning />
@@ -104,11 +104,11 @@ export default function App() {
                     <AppRoutes />
                   </AuthLock>
                 </WindowAnimationContainer>
-              </RootErrorBoundary>
-            </ToastProvider>
-          </I18nProvider>
-        </AppleEmojiProvider>
-      </ThemeProvider>
+              </ToastProvider>
+            </I18nProvider>
+          </AppleEmojiProvider>
+        </ThemeProvider>
+      </RootErrorBoundary>
     </HashRouter>
   );
 }

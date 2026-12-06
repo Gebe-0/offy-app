@@ -3,10 +3,7 @@ import type { ConnectionProbe } from "./classify";
 
 const API_PROBE_TIMEOUT_MS = 6000;
 
-const DEFAULT_STATUS_URLS = [
-  "https://raw.githubusercontent.com/tryliner/status/main/status.json",
-  "https://cdn.jsdelivr.net/gh/tryliner/status@main/status.json",
-];
+const DEFAULT_STATUS_URLS: string[] = [];
 
 function configuredStatusUrls(): string[] {
   const custom = (

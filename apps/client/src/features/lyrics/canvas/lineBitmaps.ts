@@ -58,12 +58,20 @@ export class LineBitmaps {
   }
 
   end() {
-    for (const index of this.bitmaps.keys()) {
-      if (!this.seen.has(index)) this.bitmaps.delete(index);
+    for (const [index, bitmap] of this.bitmaps.entries()) {
+      if (!this.seen.has(index)) {
+        bitmap.canvas.width = 0;
+        bitmap.canvas.height = 0;
+        this.bitmaps.delete(index);
+      }
     }
   }
 
   clear() {
+    for (const bitmap of this.bitmaps.values()) {
+      bitmap.canvas.width = 0;
+      bitmap.canvas.height = 0;
+    }
     this.bitmaps.clear();
   }
 }
