@@ -41,14 +41,17 @@ export async function registerRecommendationRoutes(app: FastifyInstance): Promis
       const ranked = [...byArtist.entries()].sort((a, b) => b[1].plays - a[1].plays).slice(0, 3);
       const day = new Date().toISOString().slice(0, 10);
 
-      const items: DailyMixItem[] = ranked.map(([artist, bucket], index) => ({
-        id: `mix-${day}-${index + 1}`,
-        title: `Mix ${index + 1}`,
-        description: `Baseado em ${artist}`,
-        clusterArtists: [artist],
-        trackCount: bucket.tracks.length,
-        tracks: bucket.tracks.slice(0, 50),
-      }));
+      const items: DailyMixItem[] = ranked.map(([artist, bucket], index) => {
+        const tracks = bucket.tracks.slice(0, 50);
+        return {
+          id: `mix-${day}-${index + 1}`,
+          title: `Mix ${index + 1}`,
+          description: `Baseado em ${artist}`,
+          clusterArtists: [artist],
+          trackCount: tracks.length,
+          tracks,
+        };
+      });
 
       const payload: DailyMixesResponse = { items, generatedAt: new Date().toISOString() };
       return reply.send(payload);
@@ -101,10 +104,17 @@ export async function registerRecommendationRoutes(app: FastifyInstance): Promis
   app.get("/v1/me/wave", async (request, reply) => {
     try {
       const userId = requireUserId(request);
-      const query = request.query as { k?: string | number; exclude?: string; style?: string; discovery?: string };
+      const query = request.query as {
+        k?: string | number;
+        exclude?: string | string[];
+        style?: string | string[];
+        discovery?: string;
+      };
       const limit = Math.min(100, Math.max(1, int(query.k, 20)));
-      const exclude = (query.exclude ?? "").split(",").map((id) => id.trim()).filter(Boolean).slice(0, 200);
-      const styles = (query.style ?? "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, 20);
+      const rawExclude = Array.isArray(query.exclude) ? query.exclude.join(",") : String(query.exclude ?? "");
+      const rawStyle = Array.isArray(query.style) ? query.style.join(",") : String(query.style ?? "");
+      const exclude = rawExclude.split(",").map((id) => id.trim()).filter(Boolean).slice(0, 200);
+      const styles = rawStyle.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 20);
       const stylesLower = styles.map((s) => s.toLowerCase());
       const discovery = query.discovery ?? "balanced";
       const rows = await sql`
@@ -163,6 +173,17 @@ export async function registerRecommendationRoutes(app: FastifyInstance): Promis
           left join likes l on l.track_id = t.id and l.user_id = ${userId}
           where not (t.id = any(${sql.array(exclude, 25)}::text[]))
             and not exists(select 1 from hidden_recommendations h where h.user_id = ${userId} and h.track_id = t.id)
+            and not exists(
+              select 1
+              from hidden_recommendations ha
+              join tracks ht on ht.id = ha.track_id
+              cross join lateral jsonb_array_elements(coalesce(ht.artists, '[]'::jsonb)) ha_a
+              cross join lateral jsonb_array_elements(coalesce(t.artists, '[]'::jsonb)) ta
+              where ha.user_id = ${userId}
+                and ha.kind = 'artist'
+                and lower(trim(ta->>'name')) = lower(trim(ha_a->>'name'))
+                and nullif(trim(ha_a->>'name'), '') is not null
+            )
           group by t.id
         )
         select *

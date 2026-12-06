@@ -57,8 +57,7 @@ export function onTrusted(
 }
 
 function openIfWeb(url: string): void {
-  if (url.startsWith("https:") || url.startsWith("http:"))
-    void shell.openExternal(url);
+  if (url.startsWith("https:")) void shell.openExternal(url);
 }
 
 export function confineToApp(contents: WebContents): void {

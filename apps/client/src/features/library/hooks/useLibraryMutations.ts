@@ -89,7 +89,12 @@ export function useCreatePlaylist() {
 export function useDeletePlaylist() {
   return useMutation(async ({ playlistId }: { playlistId: string }) => {
     evictPlaylistFromCache(playlistId);
-    await api.deletePlaylist(playlistId);
+    try {
+      await api.deletePlaylist(playlistId);
+    } catch (error) {
+      notifyLibraryChanged();
+      throw error;
+    }
   });
 }
 
@@ -104,6 +109,7 @@ export function useSaveExternalItem() {
         : await api.saveCollection(`${input.type}s`, input.id, input.snapshot);
     } catch (error) {
       reloadSavedItems(input.type);
+      if (input.type === "playlist") notifyLibraryChanged();
       throw error;
     }
   });
@@ -146,6 +152,7 @@ export function useRemoveExternalItem() {
       return await removeExternalItem(input);
     } catch (error) {
       reloadSavedItems(input.type);
+      if (input.type === "playlist") notifyLibraryChanged();
       throw error;
     }
   });

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { sql } from "../db.js";
 import { ApiError, requireUserId, sendError } from "../http.js";
+import { checkRateLimit } from "../rateLimit.js";
 import { rowToTrack } from "../tracks.js";
 
 function extractCoverUrl(cover: unknown): string {
@@ -402,6 +403,7 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
   const sendFriendRequestHandler = async (request: any, reply: any) => {
     try {
       const userId = requireUserId(request);
+      checkRateLimit(`friends:request:${userId}`, 30, 60_000);
       const body = (request.body ?? {}) as { targetUserId?: unknown; username?: unknown; userId?: unknown };
       const lookup =
         typeof body.userId === "string" && body.userId.trim()
@@ -465,6 +467,9 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
       await sql`insert into user_notifications(user_id, actor_user_id, kind) values (${targetId}, ${userId}, 'friend_request')`;
       return reply.send({ status: "sent", requestId: String(inserted[0].id) });
     } catch (error) {
+      if (error && typeof error === "object" && (error as { code?: string }).code === "23505") {
+        return reply.send({ status: "sent" });
+      }
       return sendError(reply, error);
     }
   };

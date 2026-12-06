@@ -16,7 +16,7 @@ const READ_HEAL_MAX_INLINE_IDS = 150;
 const READ_HEAL_MAX_INLINE_FALLBACK = 24;
 
 const negativeHealCache = new Map<string, number>();
-const inflightSingle = new Map<string, Promise<Track | null>>();
+const inflightSingle = new Map<string, Promise<{ track: Track | null; notFound: boolean }>>();
 const backgroundQueue = new Set<string>();
 let backgroundRunning = false;
 
@@ -296,21 +296,15 @@ export async function upsertTracks(sql: Sql, tracks: Track[], allowOverwrite = f
 async function resolveSingleCoalesced(id: string): Promise<{ track: Track | null; notFound: boolean }> {
   const existing = inflightSingle.get(id);
   if (existing) {
-    const track = await existing;
-    return { track, notFound: false };
+    return await existing;
   }
-  let notFound = false;
   const task = resolveTrackMeta(id)
-    .then((res) => {
-      notFound = res.notFound;
-      return res.track;
-    })
+    .then((res) => ({ track: res.track, notFound: res.notFound }))
     .finally(() => {
       inflightSingle.delete(id);
     });
   inflightSingle.set(id, task);
-  const track = await task;
-  return { track, notFound };
+  return await task;
 }
 
 /**

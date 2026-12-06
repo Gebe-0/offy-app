@@ -316,10 +316,12 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
       const type = str(query.type, "all");
       const limit = Math.min(50, Math.max(1, int(query.limit, 20)));
       const rows = await sql`
-        select kind, item_id, snapshot, count(*) as saves
+        select kind, item_id,
+          (array_agg(snapshot order by saved_at desc))[1] as snapshot,
+          count(*)::int as saves
         from collections
         where (${type} = 'all' or kind = ${type === "album" ? "albums" : type === "playlist" ? "playlists" : type})
-        group by kind, item_id, snapshot
+        group by kind, item_id
         having count(distinct user_id) >= 2
         order by count(*) desc
         limit ${limit}

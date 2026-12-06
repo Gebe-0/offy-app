@@ -1376,7 +1376,11 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
     try {
       const { userId, ip } = await requireAdmin(request);
       const { id } = request.params as { id: string };
-      await sql`update subscription_keys set status = 'revoked' where id = ${id} and status = 'active'`;
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+        throw new ApiError(400, "INVALID_KEY_ID", "ID de chave inválido.");
+      }
+      const updated = await sql`update subscription_keys set status = 'revoked' where id = ${id} and status = 'active' returning id`;
+      if (!updated[0]) throw new ApiError(404, "KEY_NOT_FOUND", "Key ativa não encontrada.");
       await audit(userId, "revoke_key", id, {}, ip);
       return reply.send({ ok: true });
     } catch (error) {
@@ -1389,13 +1393,19 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
       const { userId, ip } = await requireAdmin(request);
       const { code } = request.params as { code: string };
       const body = (request.body ?? {}) as { priceCents?: unknown; checkoutEnabled?: unknown };
-      const priceCents = Math.max(100, Math.floor(Number(body.priceCents ?? 0)));
+      const rawPrice = Number(body.priceCents);
+      if (!Number.isFinite(rawPrice) || rawPrice < 100) {
+        throw new ApiError(400, "INVALID_PRICE", "Preço inválido (mínimo R$ 1,00).");
+      }
+      const priceCents = Math.floor(rawPrice);
       const checkoutEnabled = Boolean(body.checkoutEnabled);
-      await sql`
+      const updated = await sql`
         update subscription_plans
         set price_cents = ${priceCents}, checkout_enabled = ${checkoutEnabled}, updated_at = now()
         where code = ${code}
+        returning code
       `;
+      if (!updated[0]) throw new ApiError(404, "PLAN_NOT_FOUND", "Plano não encontrado.");
       await audit(userId, "update_plan", code, { priceCents, checkoutEnabled }, ip);
       return reply.send({ ok: true });
     } catch (error) {
@@ -1411,6 +1421,9 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
       const target = typeof body.target === "string" ? body.target.trim().replace(/^@/, "").toLowerCase() : "";
       const action = typeof body.action === "string" ? body.action : "";
       if (!targetUserId && !target) throw new ApiError(400, "INVALID_TARGET", "Informe usuário, email ou username.");
+      if (targetUserId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetUserId)) {
+        throw new ApiError(400, "INVALID_USER_ID", "ID de usuário inválido.");
+      }
 
       const [u] = targetUserId
         ? await sql`select id, username from users where id = ${targetUserId} limit 1`

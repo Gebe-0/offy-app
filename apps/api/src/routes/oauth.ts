@@ -546,6 +546,8 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
         `;
         if (!pending) throw new ApiError(409, "ATTEMPT_FINISHED", "ATTEMPT_FINISHED");
         if (attempt.mode === "connect" && attempt.user_id) {
+          // Lock users before user_oauth_connections to match DELETE lock order (prevents 40P01 deadlock)
+          await tx`select id from users where id = ${attempt.user_id} for update`;
           const [existingOwner] = await tx`
             select user_id from user_oauth_connections
             where provider = ${provider} and provider_user_id = ${profile.providerUserId}

@@ -104,8 +104,16 @@ export async function registerLyricsRoutes(app: FastifyInstance): Promise<void> 
         "x-accel-buffering": "no",
       });
 
+      const abortController = new AbortController();
+      request.raw.once("close", () => abortController.abort());
+
       const emit = (event: LyricsStreamEvent) => {
-        reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
+        if (reply.raw.writableEnded || reply.raw.destroyed) return;
+        try {
+          reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
+        } catch {
+          // ignore write errors on closed socket
+        }
       };
 
       emit({
@@ -123,7 +131,7 @@ export async function registerLyricsRoutes(app: FastifyInstance): Promise<void> 
       const result = cached ? { best: cached.best, missed: [] } : await runLyricsChain(
         { title, artist, durationMs, videoId: trackId },
         {
-          signal: AbortSignal.timeout(20_000),
+          signal: AbortSignal.any([AbortSignal.timeout(20_000), abortController.signal]),
           onFound: (candidate) => {
             found.push(candidate);
           },

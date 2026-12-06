@@ -858,13 +858,15 @@ export class PlayerRuntime {
     this.pendingStartPositionMs = positionMs;
     usePlayerStore.getState().setPosition(positionMs);
     if (this.audio.src && this.audio.src !== window.location.href) {
+      const epoch = this.loadEpoch;
       try {
-        if (this.audio.readyState >= 1) {
+        if (this.audio.readyState >= 1 && this.attachedTrackId === this.currentTrackId) {
           this.audio.currentTime = positionMs / 1000;
         } else {
           this.audio.addEventListener(
             "loadedmetadata",
             () => {
+              if (this.loadEpoch !== epoch || this.attachedTrackId !== this.currentTrackId) return;
               try {
                 this.audio.currentTime = positionMs / 1000;
               } catch {}
@@ -1284,13 +1286,15 @@ export class PlayerRuntime {
 
   public seek(positionMs: number) {
     if (!this.audio.src || this.audio.src === window.location.href) return;
+    const epoch = this.loadEpoch;
     try {
-      if (this.audio.readyState >= 1) {
+      if (this.audio.readyState >= 1 && this.attachedTrackId === this.currentTrackId) {
         this.audio.currentTime = positionMs / 1000;
       } else {
         this.audio.addEventListener(
           "loadedmetadata",
           () => {
+            if (this.loadEpoch !== epoch || this.attachedTrackId !== this.currentTrackId) return;
             try {
               this.audio.currentTime = positionMs / 1000;
             } catch {}

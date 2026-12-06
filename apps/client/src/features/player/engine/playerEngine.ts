@@ -487,6 +487,7 @@ class PlayerEngine {
         const restoredTrack = state.currentTrack;
         if (restoredTrack) {
           prevTrackId = restoredTrack.id;
+          this.telemetry.startTrack(restoredTrack, state.playbackContext);
           void this.fetchLyricsForTrack(restoredTrack);
           this.preloadNextTrack(state);
         }

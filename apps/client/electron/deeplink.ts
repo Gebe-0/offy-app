@@ -46,7 +46,12 @@ export function parseDeeplink(raw: string): DeeplinkTarget | null {
   if (ids.length === 1 && ids[0]) {
     id = ids[0];
   } else if (url.pathname && url.pathname.length > 1) {
-    id = url.pathname.replace(/^\/+/, "").split("/")[0] ?? "";
+    const rawSegment = url.pathname.replace(/^\/+/, "").split("/")[0] ?? "";
+    try {
+      id = decodeURIComponent(rawSegment);
+    } catch {
+      id = rawSegment;
+    }
   }
 
   if (!id || !pattern.test(id)) return null;
@@ -57,5 +62,5 @@ export function parseDeeplink(raw: string): DeeplinkTarget | null {
 }
 
 export function findDeeplinkArg(argv: string[]): string | undefined {
-  return argv.find((arg) => arg.startsWith("offy://"));
+  return argv.find((arg) => /^offy:\/\//i.test(arg));
 }

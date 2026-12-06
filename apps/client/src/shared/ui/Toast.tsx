@@ -671,6 +671,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         data-toast
+        role="region"
+        aria-live="polite"
+        aria-atomic="true"
         className="fixed top-[44px] left-1/2 -translate-x-1/2 z-[9999] pointer-events-none"
       >
         {/* every card sits in the one grid cell, so a leaving card never moves the others and can

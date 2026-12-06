@@ -43,7 +43,9 @@ function WaveGlyph({ playing = false, className = "" }: WaveGlyphProps) {
 
     let { isLight, accentColor } = readThemePalette();
 
-    const reducedMotion = false;
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
     const cell = 5;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -80,7 +82,6 @@ function WaveGlyph({ playing = false, className = "" }: WaveGlyphProps) {
     let tempoScale = 1;
 
     const render = (now: number) => {
-      syncMetrics();
       if (drawW <= 1 || drawH <= 1) return;
 
       const dt = Math.min((now - lastTs) / 1000, 0.05);
@@ -192,8 +193,13 @@ function WaveGlyph({ playing = false, className = "" }: WaveGlyphProps) {
     };
 
     const observer = new ResizeObserver(() => {
+      const wasZero = drawW <= 1 || drawH <= 1;
       syncMetrics();
-      if (reducedMotion) render(performance.now());
+      if (reducedMotion) {
+        render(performance.now());
+      } else if (wasZero && drawW > 1 && drawH > 1 && !document.hidden) {
+        start();
+      }
     });
     observer.observe(canvas);
 

@@ -39,54 +39,55 @@ export default function DeeplinkHandler() {
     const authWaits = new Set<() => void>();
     const desktop = window.linerElectron ?? window.offyElectron;
     const off = desktop?.onDeeplink((target: DeeplinkTarget) => {
-      if (target.type === "jam") {
-        let cancel: (() => void) | undefined;
-        cancel = waitForAuthReady((authenticated) => {
-          if (cancel) authWaits.delete(cancel);
-          if (!authenticated) return;
+      let cancel: (() => void) | undefined;
+      cancel = waitForAuthReady((authenticated) => {
+        if (cancel) authWaits.delete(cancel);
+        if (!authenticated) return;
+
+        if (target.type === "jam") {
           void useJamStore.getState().joinJam(target.id);
           useJamStore.getState().openModal();
-        });
-        if (useAuthStore.getState().status === "initializing") {
-          authWaits.add(cancel);
+          return;
         }
-        return;
-      }
-      void (async () => {
-        try {
-          switch (target.type) {
-            case "artist":
-              navigate(`/artist?id=${encodeURIComponent(target.id)}`);
-              break;
-            case "album":
-              navigate(
-                `/collection?type=album&id=${encodeURIComponent(target.id)}`,
-              );
-              break;
-            case "playlist":
-              navigate(
-                `/collection?type=playlist&id=${encodeURIComponent(target.id)}`,
-              );
-              break;
-            case "track": {
-              const track = toClientTrack(await api.getTrack(target.id));
-              playerEngine.playTrack(
-                track,
-                [track],
-                track.artists,
-                track.coverUrl,
-              );
-              navigate("/player");
-              break;
+        void (async () => {
+          try {
+            switch (target.type) {
+              case "artist":
+                navigate(`/artist?id=${encodeURIComponent(target.id)}`);
+                break;
+              case "album":
+                navigate(
+                  `/collection?type=album&id=${encodeURIComponent(target.id)}`,
+                );
+                break;
+              case "playlist":
+                navigate(
+                  `/collection?type=playlist&id=${encodeURIComponent(target.id)}`,
+                );
+                break;
+              case "track": {
+                const track = toClientTrack(await api.getTrack(target.id));
+                playerEngine.playTrack(
+                  track,
+                  [track],
+                  track.artists,
+                  track.coverUrl,
+                );
+                navigate("/player");
+                break;
+              }
+              case "profile":
+                setProfileUsername(target.id);
+                break;
             }
-            case "profile":
-              setProfileUsername(target.id);
-              break;
+          } catch {
+            // unknown id or offline, stay where we are
           }
-        } catch {
-          // unknown id or offline, stay where we are
-        }
-      })();
+        })();
+      });
+      if (useAuthStore.getState().status === "initializing") {
+        authWaits.add(cancel);
+      }
     });
     return () => {
       off?.();
