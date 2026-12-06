@@ -11,6 +11,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const ERROR_KEYS: Record<string, string> = {
   INVALID_INPUT: "login.sign_up_email.errors.invalid",
+  INVALID_EMAIL: "login.sign_up_email.errors.invalid",
   NETWORK_ACCOUNT_LIMIT: "login.sign_up_email.errors.network_limit",
   ATTEMPT_NOT_FOUND: "login.link.errors.expired",
   PROVIDER_ACCOUNT_TAKEN: "login.link.errors.taken",

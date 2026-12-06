@@ -94,8 +94,31 @@ function OwnProfileButton({ user }: { user: PublicUser }) {
       .connectAccount("discord")
       .then(({ authorizeUrl }) => {
         window.open(authorizeUrl, "_blank", "noopener,noreferrer");
-        // the account shows up once the user is back from the browser
-        window.addEventListener("focus", loadIdentity, { once: true });
+        const startedAt = Date.now();
+        let stopped = false;
+        const stop = () => {
+          if (stopped) return;
+          stopped = true;
+          window.clearInterval(timer);
+          window.removeEventListener("focus", check);
+        };
+        const check = () => {
+          if (Date.now() - startedAt > 3 * 60_000) {
+            stop();
+            return;
+          }
+          void api
+            .getMyProfile()
+            .then((next) => {
+              if (next.identity.discord) {
+                loadIdentity();
+                stop();
+              }
+            })
+            .catch(() => undefined);
+        };
+        const timer = window.setInterval(check, 2_500);
+        window.addEventListener("focus", check);
       })
       .catch(() => showToast(t("profile.edit.errors.discord_failed"), "error"));
   }, [loadIdentity, t]);

@@ -38,6 +38,96 @@ interface ProviderProfile {
 
 const ATTEMPT_TTL_MS = 10 * 60 * 1000;
 const HEX_64_RE = /^[a-f0-9]{64}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const OAUTH_USER_AGENT = "OFFY-API/1.0 (+https://api.cloudfy.shop)";
+const OAUTH_FETCH_TIMEOUT_MS = 10_000;
+
+class OAuthProviderError extends Error {
+  readonly provider: OAuthProvider;
+  readonly stage: "token" | "userinfo";
+  readonly httpStatus: number;
+  readonly oauthError: string | null;
+  readonly oauthErrorDescription: string | null;
+
+  constructor(opts: {
+    provider: OAuthProvider;
+    stage: "token" | "userinfo";
+    httpStatus: number;
+    oauthError?: string | null;
+    oauthErrorDescription?: string | null;
+    message: string;
+  }) {
+    super(opts.message);
+    this.name = "OAuthProviderError";
+    this.provider = opts.provider;
+    this.stage = opts.stage;
+    this.httpStatus = opts.httpStatus;
+    this.oauthError = opts.oauthError ?? null;
+    this.oauthErrorDescription = opts.oauthErrorDescription ?? null;
+  }
+}
+
+async function fetchWithRetry(url: string, init: RequestInit): Promise<Response> {
+  let lastRes: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(OAUTH_FETCH_TIMEOUT_MS),
+    });
+    if (res.status !== 429 && res.status < 500) return res;
+    lastRes = res;
+    if (attempt === 0) {
+      const retryAfterSec = Number(res.headers.get("retry-after"));
+      const delayMs =
+        Number.isFinite(retryAfterSec) && retryAfterSec > 0
+          ? Math.min(3_000, Math.round(retryAfterSec * 1_000))
+          : 500;
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+  return lastRes!;
+}
+
+async function readProviderErrorBody(res: Response): Promise<{
+  oauthError: string | null;
+  oauthErrorDescription: string | null;
+}> {
+  try {
+    const raw = (await res.text()).slice(0, 512);
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      return {
+        oauthError: typeof parsed.error === "string" ? parsed.error.slice(0, 120) : null,
+        oauthErrorDescription:
+          typeof parsed.error_description === "string"
+            ? parsed.error_description.slice(0, 200)
+            : typeof parsed.message === "string"
+              ? parsed.message.slice(0, 200)
+              : null,
+      };
+    } catch {
+      return {
+        oauthError: null,
+        oauthErrorDescription: raw.replace(/\s+/g, " ").trim().slice(0, 200) || null,
+      };
+    }
+  } catch {
+    return { oauthError: null, oauthErrorDescription: null };
+  }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function isPgUniqueViolation(err: unknown): boolean {
+  return Boolean(err && typeof err === "object" && (err as { code?: string }).code === "23505");
+}
 
 function parseProvider(raw: unknown): OAuthProvider {
   if (raw === "google" || raw === "discord") return raw;
@@ -60,7 +150,7 @@ function getProviderConfig(provider: OAuthProvider): ProviderConfig | null {
     clientId: env.discordClientId,
     clientSecret: env.discordClientSecret,
     authorizeUrl: "https://discord.com/api/oauth2/authorize",
-    tokenUrl: "https://discord.com/api/oauth2/token",
+    tokenUrl: "https://discord.com/api/v10/oauth2/token",
     scope: "identify email",
   };
 }
@@ -109,24 +199,53 @@ async function exchangeCodeForProfile(
     redirect_uri: callbackUrl(provider),
   });
 
-  const tokenRes = await fetch(cfg.tokenUrl, {
+  const tokenRes = await fetchWithRetry(cfg.tokenUrl, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      accept: "application/json",
+      "user-agent": OAUTH_USER_AGENT,
+    },
     body: body.toString(),
   });
   if (!tokenRes.ok) {
-    throw new Error(`oauth token exchange failed (${tokenRes.status})`);
+    const details = await readProviderErrorBody(tokenRes);
+    throw new OAuthProviderError({
+      provider,
+      stage: "token",
+      httpStatus: tokenRes.status,
+      ...details,
+      message: `oauth token exchange failed (${tokenRes.status})${details.oauthError ? `: ${details.oauthError}` : ""}`,
+    });
   }
   const tokenJson = (await tokenRes.json()) as { access_token?: string };
   if (!tokenJson.access_token) {
-    throw new Error("missing access_token from provider");
+    throw new OAuthProviderError({
+      provider,
+      stage: "token",
+      httpStatus: tokenRes.status,
+      message: "missing access_token from provider",
+    });
   }
 
   if (provider === "google") {
-    const profileRes = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
-      headers: { authorization: `Bearer ${tokenJson.access_token}` },
+    const profileRes = await fetchWithRetry("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: {
+        authorization: `Bearer ${tokenJson.access_token}`,
+        accept: "application/json",
+        "user-agent": OAUTH_USER_AGENT,
+      },
     });
-    if (!profileRes.ok) throw new Error(`google userinfo failed (${profileRes.status})`);
+    if (!profileRes.ok) {
+      const details = await readProviderErrorBody(profileRes);
+      throw new OAuthProviderError({
+        provider,
+        stage: "userinfo",
+        httpStatus: profileRes.status,
+        ...details,
+        message: `google userinfo failed (${profileRes.status})`,
+      });
+    }
     const data = (await profileRes.json()) as {
       sub?: string;
       email?: string;
@@ -144,10 +263,23 @@ async function exchangeCodeForProfile(
     };
   }
 
-  const profileRes = await fetch("https://discord.com/api/v10/users/@me", {
-    headers: { authorization: `Bearer ${tokenJson.access_token}` },
+  const profileRes = await fetchWithRetry("https://discord.com/api/v10/users/@me", {
+    headers: {
+      authorization: `Bearer ${tokenJson.access_token}`,
+      accept: "application/json",
+      "user-agent": OAUTH_USER_AGENT,
+    },
   });
-  if (!profileRes.ok) throw new Error(`discord userinfo failed (${profileRes.status})`);
+  if (!profileRes.ok) {
+    const details = await readProviderErrorBody(profileRes);
+    throw new OAuthProviderError({
+      provider,
+      stage: "userinfo",
+      httpStatus: profileRes.status,
+      ...details,
+      message: `discord userinfo failed (${profileRes.status})`,
+    });
+  }
   const data = (await profileRes.json()) as {
     id?: string;
     email?: string | null;
@@ -201,7 +333,7 @@ async function generateUniqueUsername(tx: postgres.TransactionSql, seed: string)
     .slice(0, 22);
   const base = cleaned.length >= 3 ? cleaned : `user_${crypto.randomBytes(3).toString("hex")}`;
   for (let i = 0; i < 8; i++) {
-    const candidate = i === 0 ? base : `${base.slice(0, 22)}_${crypto.randomBytes(2).toString("hex")}`;
+    const candidate = i === 0 ? base : `${base.slice(0, 19)}_${crypto.randomBytes(2).toString("hex")}`;
     const exists = await tx`select 1 from users where lower(username) = ${candidate} limit 1`;
     if (!exists[0]) return candidate;
   }
@@ -228,8 +360,16 @@ async function createOAuthUser(
   const randomPasswordHash = await hashPassword(crypto.randomBytes(32).toString("hex"));
 
   const inserted = await tx`
-    insert into users (email, password_hash, username, display_name, avatar_url, has_password)
-    values (${email}, ${randomPasswordHash}, ${username}, ${displayName}, ${profile.avatarUrl}, false)
+    insert into users (email, password_hash, username, display_name, avatar_url, has_password, discord_handle)
+    values (
+      ${email},
+      ${randomPasswordHash},
+      ${username},
+      ${displayName},
+      ${profile.avatarUrl},
+      false,
+      ${provider === "discord" ? (profile.displayName || profile.providerUserId) : null}
+    )
     returning *
   `;
   const user = inserted[0];
@@ -258,14 +398,31 @@ async function createOAuthUser(
   return user;
 }
 
-function renderCallbackHtml(ok: boolean, message: string): string {
-  const title = ok ? "Login concluído" : "Não foi possível concluir o login";
+function renderCallbackHtml(
+  ok: boolean,
+  message: string,
+  mode: "sign_in" | "connect" | "generic" = "generic",
+): string {
+  const title =
+    mode === "connect"
+      ? ok
+        ? "Conta conectada"
+        : "Não foi possível conectar sua conta"
+      : mode === "sign_in"
+        ? ok
+          ? "Login concluído"
+          : "Não foi possível concluir o login"
+        : ok
+          ? "Autenticação concluída"
+          : "Não foi possível concluir a autenticação";
+  const safeTitle = escapeHtml(title);
+  const safeMessage = escapeHtml(message);
   return `<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>OFFY — ${title}</title>
+  <title>OFFY — ${safeTitle}</title>
   <style>
     body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0a0c;color:#f4f4f6;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
     .card{max-width:420px;padding:28px 32px;border-radius:16px;background:#141418;border:1px solid rgba(255,255,255,.08);text-align:center}
@@ -275,8 +432,8 @@ function renderCallbackHtml(ok: boolean, message: string): string {
 </head>
 <body>
   <div class="card">
-    <h1>${title}</h1>
-    <p>${message}</p>
+    <h1>${safeTitle}</h1>
+    <p>${safeMessage}</p>
   </div>
 </body>
 </html>`;
@@ -318,6 +475,7 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
 
   // 2. OAuth provider callback (browser redirect)
   app.get("/v1/auth/oauth/:provider/callback", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
     const { provider: rawProvider } = request.params as { provider?: string };
     const query = (request.query ?? {}) as {
       code?: string;
@@ -326,11 +484,11 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
     };
 
     const attemptId = typeof query.state === "string" ? query.state.trim() : "";
-    if (!attemptId) {
+    if (!attemptId || !UUID_RE.test(attemptId)) {
       return reply
         .type("text/html; charset=utf-8")
         .status(400)
-        .send(renderCallbackHtml(false, "Parâmetro de estado ausente. Volte ao OFFY e tente novamente."));
+        .send(renderCallbackHtml(false, "Parâmetro de estado inválido ou ausente. Volte ao OFFY e tente novamente.", "generic"));
     }
 
     let provider: OAuthProvider;
@@ -340,7 +498,7 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
       return reply
         .type("text/html; charset=utf-8")
         .status(400)
-        .send(renderCallbackHtml(false, "Provedor OAuth não suportado."));
+        .send(renderCallbackHtml(false, "Provedor OAuth não suportado.", "generic"));
     }
 
     const cfg = getProviderConfig(provider);
@@ -348,7 +506,7 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
       return reply
         .type("text/html; charset=utf-8")
         .status(503)
-        .send(renderCallbackHtml(false, "Este provedor ainda não está configurado no servidor."));
+        .send(renderCallbackHtml(false, "Este provedor ainda não está configurado no servidor.", "generic"));
     }
 
     const rows = await sql`
@@ -357,11 +515,12 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
       limit 1
     `;
     const attempt = rows[0];
+    const mode: "sign_in" | "connect" = attempt?.mode === "connect" ? "connect" : "sign_in";
     if (!attempt || attempt.status !== "pending" || new Date(attempt.expires_at).getTime() < Date.now()) {
       return reply
         .type("text/html; charset=utf-8")
         .status(400)
-        .send(renderCallbackHtml(false, "Esta tentativa expirou. Volte ao OFFY e tente novamente."));
+        .send(renderCallbackHtml(false, "Esta tentativa expirou ou já foi utilizada. Volte ao OFFY e tente novamente.", mode));
     }
 
     if (query.error || !query.code) {
@@ -372,9 +531,10 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
       `;
       return reply
         .type("text/html; charset=utf-8")
-        .send(renderCallbackHtml(false, "Autenticação cancelada. Você já pode fechar esta aba."));
+        .send(renderCallbackHtml(false, "Autenticação cancelada. Você já pode fechar esta aba.", mode));
     }
 
+    const providerLabel = provider === "discord" ? "Discord" : "Google";
     try {
       const profile = await exchangeCodeForProfile(provider, cfg, query.code);
 
@@ -386,6 +546,14 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
         `;
         if (!pending) throw new ApiError(409, "ATTEMPT_FINISHED", "ATTEMPT_FINISHED");
         if (attempt.mode === "connect" && attempt.user_id) {
+          const [existingOwner] = await tx`
+            select user_id from user_oauth_connections
+            where provider = ${provider} and provider_user_id = ${profile.providerUserId}
+            for update
+          `;
+          if (existingOwner && String(existingOwner.user_id) !== String(attempt.user_id)) {
+            throw new ApiError(409, "PROVIDER_ACCOUNT_TAKEN", "PROVIDER_ACCOUNT_TAKEN");
+          }
           await tx`
             insert into user_oauth_connections (
               user_id, provider, provider_user_id, email, display_name, avatar_url
@@ -400,6 +568,14 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
                   display_name = excluded.display_name,
                   avatar_url = excluded.avatar_url
           `;
+          if (provider === "discord") {
+            const handle = profile.displayName || profile.providerUserId;
+            await tx`
+              update users
+              set discord_handle = ${handle}
+              where id = ${attempt.user_id}
+            `;
+          }
           await tx`
             update oauth_login_attempts
             set status = 'linked',
@@ -426,13 +602,60 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
         return false;
       });
       if (linked) {
-        return reply.type("text/html; charset=utf-8")
-          .send(renderCallbackHtml(true, "Conta conectada com sucesso! Pode fechar esta aba e voltar para o OFFY."));
+        return reply
+          .type("text/html; charset=utf-8")
+          .send(renderCallbackHtml(true, `Sua conta do ${providerLabel} foi conectada! Pode fechar esta aba e voltar para o OFFY.`, "connect"));
       }
       return reply
         .type("text/html; charset=utf-8")
-        .send(renderCallbackHtml(true, "Autenticação concluída! Você já pode fechar esta aba e voltar para o OFFY."));
-    } catch {
+        .send(renderCallbackHtml(true, "Autenticação concluída! Você já pode fechar esta aba e voltar para o OFFY.", "sign_in"));
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "PROVIDER_ACCOUNT_TAKEN") {
+        await sql`
+          update oauth_login_attempts
+          set status = 'failed', reason = 'already_linked'
+          where id = ${attemptId} and status = 'pending'
+        `;
+        request.log.warn({ provider, mode, attemptId }, "oauth connect rejected: provider account already linked to another user");
+        return reply
+          .type("text/html; charset=utf-8")
+          .status(409)
+          .send(renderCallbackHtml(false, `Esta conta do ${providerLabel} já está conectada a outra conta OFFY. Desconecte-a da outra conta primeiro ou use outra conta do ${providerLabel}.`, mode));
+      }
+      if (err instanceof ApiError && err.code === "ATTEMPT_FINISHED") {
+        return reply
+          .type("text/html; charset=utf-8")
+          .status(400)
+          .send(renderCallbackHtml(false, "Esta tentativa já foi concluída ou expirou. Volte ao OFFY.", mode));
+      }
+
+      const pgCode = err && typeof err === "object" ? (err as { code?: string }).code : undefined;
+      if (err instanceof OAuthProviderError) {
+        request.log.error(
+          {
+            provider: err.provider,
+            mode,
+            attemptId,
+            stage: err.stage,
+            httpStatus: err.httpStatus,
+            oauthError: err.oauthError,
+            oauthErrorDescription: err.oauthErrorDescription,
+          },
+          "oauth provider callback failed",
+        );
+      } else {
+        request.log.error(
+          {
+            provider,
+            mode,
+            attemptId,
+            pgCode,
+            errMessage: err instanceof Error ? err.message : String(err),
+          },
+          "oauth callback failed",
+        );
+      }
+
       await sql`
         update oauth_login_attempts
         set status = 'failed', reason = 'failed'
@@ -441,23 +664,25 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
       return reply
         .type("text/html; charset=utf-8")
         .status(500)
-        .send(renderCallbackHtml(false, "Erro ao validar sua conta com o provedor. Tente novamente no OFFY."));
+        .send(renderCallbackHtml(false, `Erro ao validar sua conta com o ${providerLabel}. Tente novamente no OFFY.`, mode));
     }
   });
 
   // 3. Poll / claim OAuth sign-in attempt
   app.post("/v1/auth/oauth/attempts/:attemptId", async (request, reply) => {
     try {
-      checkRateLimit(`oauth:claim:${request.ip}`, 60);
+      checkRateLimit(`oauth:claim:${request.ip}`, 120);
       const { attemptId } = request.params as { attemptId?: string };
-      if (!attemptId) throw new ApiError(404, "ATTEMPT_NOT_FOUND", "ATTEMPT_NOT_FOUND");
+      if (!attemptId || !UUID_RE.test(attemptId)) {
+        throw new ApiError(404, "ATTEMPT_NOT_FOUND", "ATTEMPT_NOT_FOUND");
+      }
       const body = (request.body ?? {}) as { secret?: unknown };
       const secret = typeof body.secret === "string" ? body.secret : "";
 
       return reply.send(await sql.begin(async (tx) => {
         const rows = await tx`select * from oauth_login_attempts where id = ${attemptId} for update`;
         const attempt = rows[0];
-        if (!attempt || !verifySecret(secret, attempt.secret_hash)) {
+        if (!attempt || attempt.mode !== "sign_in" || !verifySecret(secret, attempt.secret_hash)) {
           throw new ApiError(404, "ATTEMPT_NOT_FOUND", "ATTEMPT_NOT_FOUND");
         }
         if (new Date(attempt.expires_at).getTime() < Date.now()) {
@@ -567,7 +792,9 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
     try {
       checkRateLimit(`oauth:connect:${request.ip}`, 15);
       const { attemptId } = request.params as { attemptId?: string };
-      if (!attemptId) throw new ApiError(404, "ATTEMPT_NOT_FOUND", "ATTEMPT_NOT_FOUND");
+      if (!attemptId || !UUID_RE.test(attemptId)) {
+        throw new ApiError(404, "ATTEMPT_NOT_FOUND", "ATTEMPT_NOT_FOUND");
+      }
       const body = (request.body ?? {}) as {
         secret?: unknown;
         password?: unknown;
@@ -580,6 +807,7 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
         const attempt = rows[0];
         if (
           !attempt ||
+          attempt.mode !== "sign_in" ||
           attempt.status !== "ready" ||
           new Date(attempt.expires_at).getTime() < Date.now() ||
           !verifySecret(secret, attempt.secret_hash)
@@ -603,6 +831,15 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
           if (!ok) throw new ApiError(401, "INVALID_CREDENTIALS", "INVALID_CREDENTIALS");
         }
 
+        const [existingOwner] = await tx`
+          select user_id from user_oauth_connections
+          where provider = ${attempt.provider} and provider_user_id = ${attempt.provider_user_id}
+          for update
+        `;
+        if (existingOwner && String(existingOwner.user_id) !== String(user.id)) {
+          throw new ApiError(409, "PROVIDER_ACCOUNT_TAKEN", "PROVIDER_ACCOUNT_TAKEN");
+        }
+
         await tx`
           insert into user_oauth_connections (
             user_id, provider, provider_user_id, email, display_name, avatar_url
@@ -617,10 +854,17 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
                 display_name = excluded.display_name,
                 avatar_url = excluded.avatar_url
         `;
+        if (attempt.provider === "discord") {
+          const handle = attempt.provider_display_name || attempt.provider_user_id;
+          await tx`update users set discord_handle = ${handle} where id = ${user.id}`;
+        }
         await tx`update oauth_login_attempts set status = 'consumed' where id = ${attemptId}`;
         return (await issueTokens(tx, user));
       }));
     } catch (error) {
+      if (isPgUniqueViolation(error)) {
+        return sendError(reply, new ApiError(409, "PROVIDER_ACCOUNT_TAKEN", "PROVIDER_ACCOUNT_TAKEN"));
+      }
       return sendError(reply, error);
     }
   });
@@ -630,7 +874,9 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
     try {
       checkRateLimit(`oauth:signup:${request.ip}`, 15);
       const { attemptId } = request.params as { attemptId?: string };
-      if (!attemptId) throw new ApiError(404, "ATTEMPT_NOT_FOUND", "ATTEMPT_NOT_FOUND");
+      if (!attemptId || !UUID_RE.test(attemptId)) {
+        throw new ApiError(404, "ATTEMPT_NOT_FOUND", "ATTEMPT_NOT_FOUND");
+      }
       const body = (request.body ?? {}) as { secret?: unknown; email?: unknown };
       const secret = typeof body.secret === "string" ? body.secret : "";
       const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -644,6 +890,7 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
         const attempt = rows[0];
         if (
           !attempt ||
+          attempt.mode !== "sign_in" ||
           attempt.status !== "ready" ||
           new Date(attempt.expires_at).getTime() < Date.now() ||
           !verifySecret(secret, attempt.secret_hash)
@@ -723,12 +970,15 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
   app.post("/v1/me/connections/:provider", async (request, reply) => {
     try {
       const userId = requireUserId(request);
+      checkRateLimit(`oauth:link:${userId}`, 15);
       const { provider: rawProvider } = request.params as { provider?: string };
       const provider = parseProvider(rawProvider);
       const cfg = getProviderConfig(provider);
       if (!cfg) {
         throw new ApiError(503, "PROVIDER_NOT_CONFIGURED", "PROVIDER_NOT_CONFIGURED");
       }
+
+      void sql`delete from oauth_login_attempts where expires_at < now() - interval '1 hour'`.catch(() => undefined);
 
       const expiresAt = new Date(Date.now() + ATTEMPT_TTL_MS).toISOString();
       const inserted = await sql`
@@ -738,7 +988,38 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
       `;
       const attemptId = String(inserted[0].id);
       return reply.send({
+        attemptId,
         authorizeUrl: buildAuthorizeUrl(provider, cfg, attemptId),
+      });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  // 7b. Poll status of a connect attempt for logged-in user
+  app.get("/v1/me/connections/attempts/:attemptId", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      const { attemptId } = request.params as { attemptId?: string };
+      if (!attemptId || !UUID_RE.test(attemptId)) {
+        throw new ApiError(404, "ATTEMPT_NOT_FOUND", "ATTEMPT_NOT_FOUND");
+      }
+      const rows = await sql`
+        select status, reason, expires_at
+        from oauth_login_attempts
+        where id = ${attemptId} and user_id = ${userId} and mode = 'connect'
+        limit 1
+      `;
+      const attempt = rows[0];
+      if (!attempt) {
+        throw new ApiError(404, "ATTEMPT_NOT_FOUND", "ATTEMPT_NOT_FOUND");
+      }
+      if (attempt.status === "pending" && new Date(attempt.expires_at).getTime() < Date.now()) {
+        return reply.send({ status: "failed", reason: "expired" });
+      }
+      return reply.send({
+        status: String(attempt.status),
+        reason: attempt.reason ? String(attempt.reason) : null,
       });
     } catch (error) {
       return sendError(reply, error);
@@ -760,6 +1041,9 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
           throw new ApiError(409, "ONLY_SIGN_IN_METHOD", "ONLY_SIGN_IN_METHOD");
         }
         await tx`delete from user_oauth_connections where user_id = ${userId} and provider = ${provider}`;
+        if (provider === "discord") {
+          await tx`update users set discord_handle = null where id = ${userId}`;
+        }
       });
       return reply.status(204).send();
     } catch (error) {

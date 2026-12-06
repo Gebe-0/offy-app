@@ -10,7 +10,9 @@ const PROVIDER_NAMES = { google: "Google", discord: "Discord" } as const;
 
 const ERROR_KEYS: Record<string, string> = {
   WRONG_PASSWORD: "login.link.errors.wrong_password",
+  INVALID_CREDENTIALS: "login.link.errors.wrong_password",
   PASSWORD_CHECKS_LIMITED: "login.link.errors.too_many_attempts",
+  TOO_MANY_REQUESTS: "login.link.errors.too_many_attempts",
   ATTEMPT_NOT_FOUND: "login.link.errors.expired",
   PROVIDER_ACCOUNT_TAKEN: "login.link.errors.taken",
   ACCOUNT_BLOCKED: "login.link.errors.blocked",

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "@/shared/api";
+import { api, ApiError, getApiBaseUrl, getAuthSession } from "@/shared/api";
 import type { DiscordConnection } from "@/shared/contracts";
 import { useAuthStore } from "@/features/auth";
 import { useDiscordLinkStore } from "../store/discordLinkStore";
@@ -8,6 +8,29 @@ const POLL_MS = 2_000;
 const WAIT_LIMIT_MS = 10 * 60_000;
 
 export type DiscordConnectionError = "not_configured" | "timeout" | "failed";
+
+async function pollConnectAttempt(
+  attemptId: string,
+): Promise<{ status: string; reason: string | null } | null> {
+  try {
+    const token = getAuthSession()?.accessToken;
+    if (!token) return null;
+    const res = await fetch(
+      `${getApiBaseUrl()}/v1/me/connections/attempts/${encodeURIComponent(attemptId)}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+      },
+    );
+    if (!res.ok) return null;
+    return (await res.json()) as { status: string; reason: string | null };
+  } catch {
+    return null;
+  }
+}
 
 export interface DiscordConnectionState {
   signedIn: boolean;
@@ -41,6 +64,9 @@ export function useDiscordConnection(): DiscordConnectionState {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DiscordConnectionError | null>(null);
   const waitStarted = useRef(0);
+  const attemptIdRef = useRef<string | null>(null);
+  const attemptGenRef = useRef(0);
+  const inFlightRef = useRef(false);
 
   const refresh = useCallback(async () => {
     if (!userId) return null;
@@ -56,17 +82,41 @@ export function useDiscordConnection(): DiscordConnectionState {
 
   useEffect(() => {
     if (!waiting) return;
+    const gen = attemptGenRef.current;
     const check = () => {
+      if (inFlightRef.current || gen !== attemptGenRef.current) return;
       if (Date.now() - waitStarted.current > WAIT_LIMIT_MS) {
+        attemptIdRef.current = null;
         setWaiting(false);
         setError("timeout");
         return;
       }
-      void refresh()
-        .then((found) => {
-          if (found) setWaiting(false);
-        })
-        .catch(() => undefined);
+      inFlightRef.current = true;
+      void (async () => {
+        try {
+          const activeAttemptId = attemptIdRef.current;
+          if (activeAttemptId) {
+            const attemptStatus = await pollConnectAttempt(activeAttemptId);
+            if (gen !== attemptGenRef.current) return;
+            if (attemptStatus?.status === "failed") {
+              attemptIdRef.current = null;
+              setWaiting(false);
+              setError(attemptStatus.reason === "expired" ? "timeout" : "failed");
+              return;
+            }
+          }
+          const found = await refresh();
+          if (gen !== attemptGenRef.current) return;
+          if (found) {
+            attemptIdRef.current = null;
+            setWaiting(false);
+          }
+        } catch {
+          // ignore transient poll errors
+        } finally {
+          inFlightRef.current = false;
+        }
+      })();
     };
     const timer = window.setInterval(check, POLL_MS);
     window.addEventListener("focus", check);
@@ -79,10 +129,15 @@ export function useDiscordConnection(): DiscordConnectionState {
   const connect = useCallback(async () => {
     setBusy(true);
     setError(null);
+    attemptGenRef.current += 1;
     try {
-      const { authorizeUrl } = await api.connectAccount("discord");
+      const res = (await api.connectAccount("discord")) as {
+        authorizeUrl: string;
+        attemptId?: string;
+      };
+      attemptIdRef.current = res.attemptId ?? null;
       waitStarted.current = Date.now();
-      window.open(authorizeUrl, "_blank", "noopener,noreferrer");
+      window.open(res.authorizeUrl, "_blank", "noopener,noreferrer");
       setWaiting(true);
     } catch (err) {
       setError(
@@ -99,6 +154,8 @@ export function useDiscordConnection(): DiscordConnectionState {
     if (!userId) return;
     setBusy(true);
     setError(null);
+    attemptGenRef.current += 1;
+    attemptIdRef.current = null;
     try {
       await api.disconnectAccount("discord");
       setConnection(userId, null);
@@ -111,6 +168,8 @@ export function useDiscordConnection(): DiscordConnectionState {
   }, [userId, setConnection]);
 
   const cancel = useCallback(() => {
+    attemptGenRef.current += 1;
+    attemptIdRef.current = null;
     setWaiting(false);
     setError(null);
   }, []);

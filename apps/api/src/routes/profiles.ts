@@ -62,6 +62,20 @@ function optionalUserId(request: any): string | null {
 }
 
 function buildProfileUser(row: any) {
+  const dcName = row.dc_display_name ? String(row.dc_display_name) : null;
+  const dcEmail = row.dc_email ? String(row.dc_email) : null;
+  const dcAvatar = row.dc_avatar_url ? String(row.dc_avatar_url) : null;
+  const dcId = row.dc_provider_user_id ? String(row.dc_provider_user_id) : null;
+  const discord = dcId
+    ? {
+        username: dcName || dcEmail || (row.discord_handle ? String(row.discord_handle) : dcId),
+        displayName: dcName,
+        avatarUrl: dcAvatar,
+      }
+    : row.discord_handle
+      ? { username: String(row.discord_handle), displayName: null, avatarUrl: null }
+      : null;
+
   return {
     id: String(row.id),
     username: row.username ?? null,
@@ -70,7 +84,7 @@ function buildProfileUser(row: any) {
     bio: row.bio ?? null,
     nameFont: row.profile_name_font ?? null,
     telegramHandle: row.telegram_handle ?? null,
-    discord: row.discord_handle ? { username: String(row.discord_handle), displayName: null, avatarUrl: null } : null,
+    discord,
     badges: [],
   };
 }
@@ -314,8 +328,17 @@ function friendUser(row: any) {
 }
 
 async function readOwnProfile(db: typeof sql | postgres.TransactionSql, userId: string) {
-  const [row] = await db`select u.*, (select count(*) from friend_requests
-    where recipient_id = u.id and status = 'pending') as incoming from users u where u.id = ${userId}`;
+  const [row] = await db`
+    select u.*,
+      dc.provider_user_id as dc_provider_user_id,
+      dc.display_name as dc_display_name,
+      dc.avatar_url as dc_avatar_url,
+      dc.email as dc_email,
+      (select count(*) from friend_requests where recipient_id = u.id and status = 'pending') as incoming
+    from users u
+    left join user_oauth_connections dc on dc.user_id = u.id and dc.provider = 'discord'
+    where u.id = ${userId}
+  `;
   if (!row) throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
   const { displayName, bio, nameFont, telegramHandle, discord, badges } = buildProfileUser(row);
   return {
@@ -607,8 +630,28 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
       if (!ref) throw new ApiError(400, "INVALID_PROFILE_REF", "INVALID_PROFILE_REF");
 
       const rows = UUID_RE.test(ref)
-        ? await sql`select * from users where id = ${ref} limit 1`
-        : await sql`select * from users where lower(username) = ${ref.toLowerCase()} limit 1`;
+        ? await sql`
+            select u.*,
+              dc.provider_user_id as dc_provider_user_id,
+              dc.display_name as dc_display_name,
+              dc.avatar_url as dc_avatar_url,
+              dc.email as dc_email
+            from users u
+            left join user_oauth_connections dc on dc.user_id = u.id and dc.provider = 'discord'
+            where u.id = ${ref}
+            limit 1
+          `
+        : await sql`
+            select u.*,
+              dc.provider_user_id as dc_provider_user_id,
+              dc.display_name as dc_display_name,
+              dc.avatar_url as dc_avatar_url,
+              dc.email as dc_email
+            from users u
+            left join user_oauth_connections dc on dc.user_id = u.id and dc.provider = 'discord'
+            where lower(u.username) = ${ref.toLowerCase()}
+            limit 1
+          `;
 
       const row = rows[0];
       if (!row) throw new ApiError(404, "PROFILE_NOT_FOUND", "PROFILE_NOT_FOUND");

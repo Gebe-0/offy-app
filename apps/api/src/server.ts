@@ -37,7 +37,7 @@ function isTrustedProxyAddress(address: string): boolean {
 
 function redactUrlSecrets(url: string | undefined): string | undefined {
   if (!url || !url.includes("?")) return url;
-  return url.replace(/([?&](?:token|ticket)=)[^&]+/gi, "$1[REDACTED]");
+  return url.replace(/([?&](?:token|ticket|code|state)=)[^&]+/gi, "$1[REDACTED]");
 }
 
 const app = Fastify({

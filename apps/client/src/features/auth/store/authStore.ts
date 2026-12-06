@@ -17,6 +17,7 @@ import {
   clearScreenCache,
 } from "@/shared/cache/screenCache";
 import { useSearchHistoryStore } from "@/features/search/store/searchHistoryStore";
+import { useDiscordLinkStore } from "@/features/discord/store/discordLinkStore";
 import { prefersSignOutWithLiner, signOutYoutube } from "@/shared/youtube";
 
 export type AuthStatus = "initializing" | "authenticated" | "anonymous";
@@ -182,6 +183,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     clearScreenCache();
     clearPersistedScreenCache();
     useSearchHistoryStore.getState().clearHistory();
+    useDiscordLinkStore.getState().reset();
     await runSignOutTasks(SIGN_OUT_TASKS_TIMEOUT_MS);
     set({ status: "anonymous", user: null });
     if (typeof window !== "undefined") {
