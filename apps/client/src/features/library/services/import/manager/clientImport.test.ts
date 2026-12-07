@@ -165,7 +165,7 @@ describe("finalizeImportedPlaylist", () => {
     await expect(
       finalizeImportedPlaylist("Mine", undefined, [track, track]),
     ).resolves.toEqual({ playlistId: "pl_1", saved: 1, overLimit: 0 });
-    expect(bulk).toHaveBeenCalledWith("pl_1", [track.id]);
+    expect(bulk).toHaveBeenCalledWith("pl_1", [track]);
   });
 
   it("reports the tracks the playlist limit left out", async () => {

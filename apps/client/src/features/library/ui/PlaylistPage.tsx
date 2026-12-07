@@ -214,7 +214,7 @@ function LibraryPlaylistContent() {
   useSavedTracksStore((state) => state.records);
   const currentUser = useAuthStore((state) => state.user);
   const likesOwnerName = userDisplayName(currentUser);
-  const decodedId = id ? decodeURIComponent(id) : null;
+  const decodedId = id ?? null;
   const scrollRef = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
 

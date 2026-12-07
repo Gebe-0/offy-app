@@ -342,6 +342,7 @@ export function usePlaylist(id: string | null) {
   const [isLoading, setIsLoading] = useState(!cached && Boolean(id));
 
   useEffect(() => {
+    setError(undefined);
     if (!id || !cacheKey) {
       setData(null);
       setIsLoading(false);
@@ -369,6 +370,7 @@ export function usePlaylist(id: string | null) {
         if (!active || complete || response.notModified) return;
         const detail = toDetail(response);
         setData(detail);
+        setError(undefined);
         setIsLoading(false);
       } catch {}
     };
@@ -382,7 +384,10 @@ export function usePlaylist(id: string | null) {
         const response = await api.readUserPlaylist(id, { etag });
         if (!active) return;
         complete = true;
-        if (response.notModified) return;
+        if (response.notModified) {
+          setError(undefined);
+          return;
+        }
 
         const detail = toDetail(response);
         queryCache.set(cacheKey, detail);

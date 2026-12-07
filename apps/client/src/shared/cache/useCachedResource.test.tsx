@@ -11,7 +11,11 @@ import {
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-let latest: { data: string[] | undefined; isLoading: boolean } | null = null;
+let latest: {
+  data: string[] | undefined;
+  isLoading: boolean;
+  isError: boolean;
+} | null = null;
 let renders = 0;
 
 function Probe({
@@ -66,7 +70,11 @@ describe("useCachedResource", () => {
       root.render(<Probe cacheKey="fresh" load={load} />);
     });
     expect(load).not.toHaveBeenCalled();
-    expect(latest).toEqual({ data: ["cached"], isLoading: false });
+    expect(latest).toEqual({
+      data: ["cached"],
+      isLoading: false,
+      isError: false,
+    });
   });
 
   it("revalidates stale data and skips a rerender when nothing changed", async () => {
@@ -91,9 +99,17 @@ describe("useCachedResource", () => {
       root.render(<SessionProbe cacheKey="mixes" load={load} />);
     });
     expect(load).toHaveBeenCalledTimes(1);
-    expect(latest).toEqual({ data: undefined, isLoading: true });
+    expect(latest).toEqual({
+      data: undefined,
+      isLoading: true,
+      isError: false,
+    });
     await act(async () => resolve(["from server"]));
-    expect(latest).toEqual({ data: ["from server"], isLoading: false });
+    expect(latest).toEqual({
+      data: ["from server"],
+      isLoading: false,
+      isError: false,
+    });
     expect(readScreenCache("mixes")?.sessionOnly).toBe(true);
   });
 
@@ -104,6 +120,53 @@ describe("useCachedResource", () => {
     await act(async () => {
       root.render(<Probe cacheKey="failing" load={load} />);
     });
-    expect(latest).toEqual({ data: undefined, isLoading: false });
+    expect(latest).toEqual({
+      data: undefined,
+      isLoading: false,
+      isError: true,
+    });
+  });
+
+  it("exits loading when a maxAgeMs-expired entry revalidates with identical data", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    writeScreenCache("expiring", ["same"]);
+    vi.setSystemTime(Date.now() + 120_000);
+    let resolve: (value: string[]) => void = () => undefined;
+    const load = vi.fn(() => new Promise<string[]>((done) => (resolve = done)));
+
+    function MaxAgeProbe() {
+      latest = useCachedResource("expiring", load, {
+        isFresh: freshFor(10_000),
+        maxAgeMs: 60_000,
+      });
+      return null;
+    }
+
+    await act(async () => {
+      root.render(<MaxAgeProbe />);
+    });
+    expect(latest).toEqual({
+      data: undefined,
+      isLoading: true,
+      isError: false,
+    });
+
+    await act(async () => resolve(["same"]));
+    expect(latest).toEqual({
+      data: ["same"],
+      isLoading: false,
+      isError: false,
+    });
+  });
+
+  it("discards in-flight responses that started before clearScreenCache()", async () => {
+    let resolve: (value: string[]) => void = () => undefined;
+    const load = vi.fn(() => new Promise<string[]>((done) => (resolve = done)));
+    await act(async () => {
+      root.render(<Probe cacheKey="account-data" load={load} />);
+    });
+    clearScreenCache();
+    await act(async () => resolve(["stale-user-data"]));
+    expect(readScreenCache("account-data")).toBeUndefined();
   });
 });

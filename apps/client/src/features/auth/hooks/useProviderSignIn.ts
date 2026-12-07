@@ -203,6 +203,7 @@ export function useProviderSignIn(onSignedIn: () => void) {
 
   const cancel = useCallback(() => {
     attemptGen.current += 1;
+    setStarting(null);
     setAttempt(null);
     setLink(null);
     setSignUp(null);

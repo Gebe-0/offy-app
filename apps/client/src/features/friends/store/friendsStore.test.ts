@@ -170,4 +170,37 @@ describe("friends store", () => {
     await store.getState().loadMoreFriends();
     expect(api.listFriends).toHaveBeenCalledTimes(2);
   });
+
+  it("discards a stale loadMoreFriends page if reset() runs while it is in flight", async () => {
+    let resolveNextPage: (value: {
+      items: ReturnType<typeof friend>[];
+      nextCursor: string | null;
+      total: number;
+    }) => void = () => undefined;
+    const api = fakeApi({
+      listFriends: vi.fn((cursor?: string) =>
+        cursor
+          ? new Promise<{
+              items: ReturnType<typeof friend>[];
+              nextCursor: string | null;
+              total: number;
+            }>((resolve) => {
+              resolveNextPage = resolve;
+            })
+          : Promise.resolve({
+              items: [friend("a")],
+              nextCursor: "next",
+              total: 2,
+            }),
+      ),
+    });
+    const store = await loaded(api);
+    const pending = store.getState().loadMoreFriends();
+    store.getState().reset();
+    resolveNextPage({ items: [friend("b")], nextCursor: null, total: 2 });
+    await pending;
+    expect(store.getState().friends).toEqual([]);
+    expect(store.getState().friendsTotal).toBe(0);
+    expect(store.getState().friendsCursor).toBeNull();
+  });
 });

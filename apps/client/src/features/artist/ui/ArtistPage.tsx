@@ -191,17 +191,16 @@ function ArtistContent() {
 
   const handleSaveToLibrary = () => {
     if (!data || !id) return;
-    const decoded = decodeURIComponent(id);
     if (inLibrary) {
       useModalStore.getState().openRemoveFromLibrary({
-        id: decoded,
+        id: decodedId,
         title: data.title,
         coverUrl: data.coverUrl,
         type: "artist",
       });
     } else {
       useModalStore.getState().openAddToLibrary({
-        id: decoded,
+        id: decodedId,
         title: data.title,
         coverUrl: data.coverUrl,
         type: "artist",

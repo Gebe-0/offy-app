@@ -134,9 +134,11 @@ export function createFriendsStore(api: FriendsApi, options: Options = {}) {
       loadMoreFriends: async () => {
         const cursor = get().friendsCursor;
         if (!cursor || loadingMore) return;
+        const epoch = storeEpoch;
         loadingMore = true;
         try {
           const page = await api.listFriends(cursor);
+          if (epoch !== storeEpoch) return;
           set((state) => {
             const known = new Set(state.friends.map((f) => f.user.id));
             return {
@@ -149,9 +151,10 @@ export function createFriendsStore(api: FriendsApi, options: Options = {}) {
             };
           });
         } catch {
+          if (epoch !== storeEpoch) return;
           set({ friendsCursor: cursor });
         } finally {
-          loadingMore = false;
+          if (epoch === storeEpoch) loadingMore = false;
         }
       },
 

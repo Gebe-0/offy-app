@@ -263,6 +263,8 @@ if (typeof window !== "undefined") {
     cache = EMPTY;
     loaded = false;
     fetchedFromServer = false;
+    loadFailed = false;
+    reloadQueued = false;
     desiredLikes.clear();
     optimisticOverrides.clear();
     likeSettledEpoch.clear();

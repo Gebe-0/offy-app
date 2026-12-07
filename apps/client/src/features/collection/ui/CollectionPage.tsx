@@ -232,10 +232,9 @@ function CollectionContent() {
 
   const handleSaveToLibrary = () => {
     if (!data || !id) return;
-    const decoded = decodeURIComponent(id);
     if (inLibrary) {
       useModalStore.getState().openRemoveFromLibrary({
-        id: decoded,
+        id: decodedId,
         title: data.title,
         coverUrl: data.coverUrl,
         type: entityType,
@@ -243,7 +242,7 @@ function CollectionContent() {
       });
     } else {
       useModalStore.getState().openAddToLibrary({
-        id: decoded,
+        id: decodedId,
         title: data.title,
         coverUrl: data.coverUrl,
         type: entityType,

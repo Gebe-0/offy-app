@@ -23,10 +23,14 @@ export function useSpotifyAccount(): SpotifyAccountState {
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(() => {
-    void initSpotifyAuth().then((acc) => {
-      setAccount(acc);
-      setLoading(false);
-    });
+    void initSpotifyAuth()
+      .then((acc) => {
+        setAccount(acc);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        setLoading(false);
+      });
   }, []);
 
   useEffect(() => {
@@ -36,20 +40,26 @@ export function useSpotifyAccount(): SpotifyAccountState {
 
   const signIn = useCallback(async () => {
     setLoading(true);
-    const result = await signInWithSpotify();
-    if (result.success && result.account) {
-      setAccount(result.account);
+    try {
+      const result = await signInWithSpotify();
+      if (result.success && result.account) {
+        setAccount(result.account);
+      }
+      return result.success;
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-    return result.success;
   }, []);
 
   const signOut = useCallback(async () => {
     setLoading(true);
-    const success = await signOutSpotify();
-    setAccount(null);
-    setLoading(false);
-    return success;
+    try {
+      const success = await signOutSpotify();
+      setAccount(null);
+      return success;
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   return {

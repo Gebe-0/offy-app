@@ -59,6 +59,7 @@ export function useListReorder<T>({
   onReorderRef.current = onReorder;
 
   const autoScrollRafRef = useRef<number | null>(null);
+  const activeDragCleanupRef = useRef<(() => void) | null>(null);
 
   const calculateDropIndex = useCallback(
     (clientY: number, currentDrop: number | null): number => {
@@ -208,10 +209,19 @@ export function useListReorder<T>({
         }
       };
 
-      const onPointerUp = () => {
+      activeDragCleanupRef.current?.();
+
+      const cleanupListeners = () => {
         window.removeEventListener("pointermove", onPointerMove);
         window.removeEventListener("pointerup", onPointerUp);
         window.removeEventListener("pointercancel", onPointerUp);
+        if (activeDragCleanupRef.current === cleanupListeners) {
+          activeDragCleanupRef.current = null;
+        }
+      };
+
+      const onPointerUp = () => {
+        cleanupListeners();
 
         stopAutoScroll();
 
@@ -257,6 +267,7 @@ export function useListReorder<T>({
         setDraggedItem(null);
       };
 
+      activeDragCleanupRef.current = cleanupListeners;
       window.addEventListener("pointermove", onPointerMove);
       window.addEventListener("pointerup", onPointerUp);
       window.addEventListener("pointercancel", onPointerUp);
@@ -266,9 +277,13 @@ export function useListReorder<T>({
 
   useEffect(() => {
     return () => {
+      activeDragCleanupRef.current?.();
       stopAutoScroll();
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
+      if (typeof window !== "undefined") {
+        window.__linerWasDragging = false;
+      }
     };
   }, [stopAutoScroll]);
 

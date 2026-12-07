@@ -1,10 +1,28 @@
-import { useEffect } from "react";
+import { Component, useEffect, type ReactNode } from "react";
 import { ThemeProvider } from "next-themes";
 import GlobalTooltip from "@/shared/ui/GlobalTooltip";
 import { OverlayPlayer } from "@/features/overlay/ui/OverlayPlayer";
 import { getAuthSession } from "@/shared/api/auth-session";
-import { RootErrorBoundary } from "@/shared/ui";
 import "./globals.css";
+
+class OverlayErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  override componentDidCatch() {
+    window.linerElectron?.closeOverlay?.();
+  }
+
+  override render() {
+    return this.state.hasError ? null : this.props.children;
+  }
+}
 
 export default function OverlayApp() {
   const hasSession = Boolean(getAuthSession());
@@ -20,7 +38,7 @@ export default function OverlayApp() {
   }
 
   return (
-    <RootErrorBoundary>
+    <OverlayErrorBoundary>
       <ThemeProvider
         attribute="data-theme"
         defaultTheme="dark"
@@ -30,6 +48,6 @@ export default function OverlayApp() {
         <GlobalTooltip />
         <OverlayPlayer />
       </ThemeProvider>
-    </RootErrorBoundary>
+    </OverlayErrorBoundary>
   );
 }

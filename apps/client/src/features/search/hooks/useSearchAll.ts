@@ -125,10 +125,12 @@ export function useSearchAll(
 
   const latestRequestIdRef = useRef(0);
   const lastFetchedQueryRef = useRef("");
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const trimmed = query.trim();
   const shouldRunSearch = options.enabled && trimmed.length >= 2;
 
   const runRequest = useCallback(async (requestId: number, q: string) => {
+    if (requestId !== latestRequestIdRef.current) return;
     setLoading(true);
     try {
       const [catalogRes, profilesRes, playlistsRes] = await Promise.allSettled([
@@ -157,6 +159,7 @@ export function useSearchAll(
       if (requestId !== latestRequestIdRef.current) return;
       setItems([]);
       setPartialWarning(undefined);
+      lastFetchedQueryRef.current = "";
       setHasLoaded(true);
     } finally {
       if (requestId === latestRequestIdRef.current) setLoading(false);
@@ -164,6 +167,11 @@ export function useSearchAll(
   }, []);
 
   useEffect(() => {
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+
     if (trimmed.length < 2) {
       latestRequestIdRef.current += 1;
       setItems([]);
@@ -174,9 +182,13 @@ export function useSearchAll(
       return;
     }
 
-    if (!options.enabled) return;
+    if (!options.enabled) {
+      latestRequestIdRef.current += 1;
+      setLoading(false);
+      return;
+    }
 
-    if (lastFetchedQueryRef.current === trimmed && items.length > 0) {
+    if (lastFetchedQueryRef.current === trimmed) {
       setLoading(false);
       setHasLoaded(true);
       return;
@@ -184,22 +196,26 @@ export function useSearchAll(
 
     setLoading(true);
     const requestId = ++latestRequestIdRef.current;
-    const timer = setTimeout(() => {
-      if (lastFetchedQueryRef.current === trimmed && items.length > 0) {
-        setLoading(false);
-        setHasLoaded(true);
-        return;
-      }
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      if (requestId !== latestRequestIdRef.current) return;
       void runRequest(requestId, trimmed);
     }, options.debounceMs ?? 320);
 
     return () => {
-      clearTimeout(timer);
+      if (debounceTimerRef.current !== null) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
     };
-  }, [items.length, options.debounceMs, options.enabled, runRequest, trimmed]);
+  }, [options.debounceMs, options.enabled, runRequest, trimmed]);
 
   const runNow = useCallback(() => {
     if (!shouldRunSearch) return;
+    if (debounceTimerRef.current !== null) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     const requestId = ++latestRequestIdRef.current;
     void runRequest(requestId, trimmed);
   }, [runRequest, shouldRunSearch, trimmed]);

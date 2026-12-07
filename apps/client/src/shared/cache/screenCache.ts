@@ -12,7 +12,9 @@ const FLUSH_DELAY_MS = 400;
 
 const entries = new Map<string, ScreenCacheEntry>();
 const listeners = new Map<string, Set<() => void>>();
+const clearListeners = new Set<() => void>();
 const pendingWrites = new Map<string, ScreenCacheEntry | null>();
+let clearEpoch = 0;
 let dbPromise: Promise<IDBDatabase> | null = null;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let hydration: Promise<void> | null = null;
@@ -56,6 +58,7 @@ function notifyAll(): void {
 }
 
 async function readAll(): Promise<void> {
+  const epoch = clearEpoch;
   const db = await openDb();
   const loaded = await new Promise<Array<[string, ScreenCacheEntry]>>(
     (resolve, reject) => {
@@ -76,6 +79,7 @@ async function readAll(): Promise<void> {
       request.onerror = () => reject(request.error);
     },
   );
+  if (clearEpoch !== epoch) return;
   const now = Date.now();
   for (const [key, entry] of loaded) {
     if (
@@ -176,9 +180,20 @@ export function notifyScreenCache(key: string): void {
   notify(key);
 }
 
+export function getScreenCacheEpoch(): number {
+  return clearEpoch;
+}
+
+export function onScreenCacheClear(listener: () => void): () => void {
+  clearListeners.add(listener);
+  return () => clearListeners.delete(listener);
+}
+
 export function clearScreenCache(): void {
+  clearEpoch += 1;
   entries.clear();
   pendingWrites.clear();
+  for (const listener of clearListeners) listener();
   notifyAll();
   void openDb()
     .then((db) => {

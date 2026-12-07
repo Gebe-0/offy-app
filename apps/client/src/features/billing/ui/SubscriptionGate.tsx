@@ -61,7 +61,7 @@ export async function billingFetch<T>(path: string, opts: RequestInit = {}): Pro
       "X-Client-Version": pkg.version,
       ...(deviceFingerprint ? { "X-Device-Fingerprint": deviceFingerprint } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(opts.headers ?? {}),
+      ...opts.headers,
     },
   });
   const data = (await res.json().catch(() => ({}))) as T & {
@@ -111,23 +111,27 @@ export default function SubscriptionGate() {
   const [verifying, setVerifying] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
   const wasInactiveRef = useRef(false);
+  const statusRequestIdRef = useRef(0);
 
   const loadPlans = useCallback(async () => {
     try {
       const p = await billingFetch<{ items: BillingPlan[] }>("/v1/billing/plans");
       const list = p.items ?? [];
       setPlans(list);
-      if (list.length > 0 && !list.some((item) => item.code === selectedPlan)) {
-        const preferred = list.find((i) => i.code === "yearly") ?? list[0];
-        if (preferred) setSelectedPlan(preferred.code);
+      if (list.length > 0) {
+        setSelectedPlan((current) => {
+          if (list.some((item) => item.code === current)) return current;
+          return (list.find((i) => i.code === "yearly") ?? list[0])?.code ?? current;
+        });
       }
     } catch {
       // ignore transient error
     }
-  }, [selectedPlan]);
+  }, []);
 
   const refreshStatus = useCallback(
     async (manual = false): Promise<BillingStatus | null> => {
+      const requestId = ++statusRequestIdRef.current;
       if (!userId) {
         setStatus(null);
         return null;
@@ -138,6 +142,7 @@ export default function SubscriptionGate() {
           billingFetch<BillingStatus>("/v1/billing/status"),
           manual ? new Promise((r) => setTimeout(r, 450)) : Promise.resolve(),
         ]);
+        if (requestId !== statusRequestIdRef.current) return null;
         setStatus(next);
         if (!next.active) {
           wasInactiveRef.current = true;
@@ -154,14 +159,21 @@ export default function SubscriptionGate() {
         }
         return next;
       } catch {
+        if (requestId !== statusRequestIdRef.current) return null;
         if (manual) showToast("Erro ao verificar assinatura.", "error");
         return null;
       } finally {
-        if (manual) setVerifying(false);
+        if (manual && requestId === statusRequestIdRef.current) setVerifying(false);
       }
     },
     [userId, loadPlans],
   );
+
+  useEffect(() => {
+    wasInactiveRef.current = false;
+    setManualOpen(false);
+    setStatus(null);
+  }, [userId]);
 
   useEffect(() => {
     void refreshStatus();

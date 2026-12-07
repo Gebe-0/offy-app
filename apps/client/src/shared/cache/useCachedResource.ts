@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import {
+  getScreenCacheEpoch,
   notifyScreenCache,
+  onScreenCacheClear,
   readScreenCache,
   subscribeScreenCache,
   touchScreenCache,
@@ -22,6 +24,12 @@ const inFlight = new Map<string, Promise<void>>();
 const failedKeys = new Set<string>();
 const queuedKeys = new Set<string>();
 
+onScreenCacheClear(() => {
+  inFlight.clear();
+  failedKeys.clear();
+  queuedKeys.clear();
+});
+
 function sameData(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   try {
@@ -34,16 +42,21 @@ function sameData(a: unknown, b: unknown): boolean {
 export function revalidateResource<T>(
   key: string,
   load: () => Promise<T>,
-  options: { force?: boolean; persist?: boolean } = {},
+  options: { force?: boolean; persist?: boolean; maxAgeMs?: number } = {},
 ): Promise<void> {
   const persist = options.persist ?? true;
+  const epoch = getScreenCacheEpoch();
   const running = inFlight.get(key);
   if (running) {
     if (!options.force || queuedKeys.has(key)) return running;
     queuedKeys.add(key);
     return running.then(() => {
       queuedKeys.delete(key);
-      return revalidateResource(key, load, { persist });
+      if (getScreenCacheEpoch() !== epoch) return;
+      return revalidateResource(key, load, {
+        persist,
+        maxAgeMs: options.maxAgeMs,
+      });
     });
   }
   if (failedKeys.delete(key)) {
@@ -51,10 +64,16 @@ export function revalidateResource<T>(
   }
   const task = load()
     .then((data) => {
+      if (getScreenCacheEpoch() !== epoch) return;
       const wasFailed = failedKeys.delete(key);
       const current = readScreenCache<T>(key);
       const comparable = current && (persist || current.sessionOnly);
-      if (comparable && sameData(current.data, data)) {
+      const wasExpired = Boolean(
+        current &&
+        options.maxAgeMs &&
+        Date.now() - current.savedAt > options.maxAgeMs,
+      );
+      if (comparable && !wasExpired && sameData(current.data, data)) {
         touchScreenCache(key);
         if (wasFailed) notifyScreenCache(key);
         return;
@@ -62,12 +81,13 @@ export function revalidateResource<T>(
       writeScreenCache(key, data, { persist });
     })
     .catch(() => {
+      if (getScreenCacheEpoch() !== epoch) return;
       if (failedKeys.has(key)) return;
       failedKeys.add(key);
       notifyScreenCache(key);
     })
     .finally(() => {
-      inFlight.delete(key);
+      if (inFlight.get(key) === task) inFlight.delete(key);
     });
   inFlight.set(key, task);
   return task;
@@ -92,12 +112,16 @@ export function useCachedResource<T>(
 
   useEffect(() => {
     const check = () => {
-      const { isFresh, sessionOnly } = policyRef.current;
+      const { isFresh, sessionOnly, maxAgeMs } = policyRef.current;
       const current = readScreenCache(key);
-      const usableNow = current && (!sessionOnly || current.sessionOnly);
+      const usableNow =
+        current &&
+        (!sessionOnly || current.sessionOnly) &&
+        (!maxAgeMs || Date.now() - current.savedAt <= maxAgeMs);
       if (!usableNow || !isFresh(current.savedAt)) {
         void revalidateResource(key, () => loadRef.current(), {
           persist: !sessionOnly,
+          maxAgeMs,
         });
       }
     };

@@ -98,18 +98,18 @@ describe("CircleDitherCanvas", () => {
     return container.querySelector("canvas")!;
   }
 
-  it("draws once at screen size, centered, right after the image loads", async () => {
+  it("draws once at container size, centered, right after the image loads", async () => {
     const canvas = await mount();
-    expect([canvas.width, canvas.height]).toEqual([1920, 1080]);
+    expect([canvas.width, canvas.height]).toEqual([800, 600]);
     expect([canvas.style.width, canvas.style.height]).toEqual([
-      "1920px",
-      "1080px",
+      "800px",
+      "600px",
     ]);
     expect(canvas.className).toContain("-translate-x-1/2");
     expect(getImageData).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the same dots while the window maximizes and restores: no stretch, no redraw", async () => {
+  it("debounces rapid container resizes and avoids redundant redraws when size returns", async () => {
     const canvas = await mount();
     getImageData.mockClear();
 
@@ -126,18 +126,18 @@ describe("CircleDitherCanvas", () => {
       });
     }
     act(() => vi.advanceTimersByTime(DITHER_RESIZE_SETTLE_MS * 2));
-    expect([canvas.width, canvas.height]).toEqual([1920, 1080]);
+    expect([canvas.width, canvas.height]).toEqual([800, 600]);
     expect(getImageData).not.toHaveBeenCalled();
   });
 
-  it("redraws once for a screen with a different size", async () => {
+  it("redraws once after settling at a different container size", async () => {
     const canvas = await mount();
     getImageData.mockClear();
-    screenSize = { width: 2560, height: 1440 };
+    size = { width: 1200, height: 800 };
     act(() => observed?.());
     expect(getImageData).not.toHaveBeenCalled();
     act(() => vi.advanceTimersByTime(DITHER_RESIZE_SETTLE_MS));
-    expect([canvas.width, canvas.height]).toEqual([2560, 1440]);
+    expect([canvas.width, canvas.height]).toEqual([1200, 800]);
     expect(getImageData).toHaveBeenCalledTimes(1);
   });
 });
