@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { resolveShareBaseUrl } from "./share";
 
 describe("resolveShareBaseUrl", () => {
-  it("shares through the staging edge when the app talks to the staging api", () => {
+  it("falls back to the prod share base when no explicit setting is given", () => {
     expect(resolveShareBaseUrl(undefined, "https://staging.tryliner.fun")).toBe(
-      "https://staging.tryliner.fun/link",
+      "https://api.cloudfy.shop",
     );
   });
 

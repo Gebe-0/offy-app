@@ -1,5 +1,8 @@
 http://100.73.202.124:80 {
-	@tailscale remote_ip 100.64.0.0/10 127.0.0.1/8 ::1/128
+	# Tráfego vindo de tailscale0 sofre DNAT do Docker + MASQUERADE em ts-postrouting,
+	# chegando ao container Caddy pelo gateway da bridge Docker (172.16.0.0/12).
+	# Tráfego público preserva o IP real do cliente e continua bloqueado com 404.
+	@tailscale remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48 172.16.0.0/12 127.0.0.1/8 ::1/128
 	handle @tailscale {
 		reverse_proxy api:8080 {
 			header_up X-Offy-Tailscale 1
