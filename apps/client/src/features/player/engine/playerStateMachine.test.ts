@@ -520,5 +520,30 @@ describe("Player auto-skip on playback error", () => {
 
       preloadSpy.mockRestore();
     });
+
+    it("preloads the newly queued next track after playNext, addToQueue, and reorderQueue", async () => {
+      if (!playerRuntime) return;
+      const preloadSpy = vi.spyOn(playerRuntime, "preloadTrack");
+      const t1 = mockTrack("pn-1", "Song 1");
+      const t2 = mockTrack("pn-2", "Song 2");
+      const t3 = mockTrack("pn-3", "Song 3");
+
+      await playerEngine.playTrack(t1, [t1]);
+      preloadSpy.mockClear();
+
+      playerEngine.addToQueue(t2);
+      expect(preloadSpy).toHaveBeenCalledWith(expect.objectContaining({ id: "pn-2" }));
+
+      preloadSpy.mockClear();
+      playerEngine.playNext(t3);
+      expect(preloadSpy).toHaveBeenCalledWith(expect.objectContaining({ id: "pn-3" }));
+
+      preloadSpy.mockClear();
+      // Queue is [t1, t3, t2]; move t2 to index 1 so it becomes the new next track
+      playerEngine.reorderQueue(2, 1);
+      expect(preloadSpy).toHaveBeenCalledWith(expect.objectContaining({ id: "pn-2" }));
+
+      preloadSpy.mockRestore();
+    });
   });
 });

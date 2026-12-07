@@ -713,13 +713,17 @@ export class PlayerRuntime {
     this.attachedFromLiner = false;
     this.applyPlaybackRateAndPitch();
     const settle = () => {
-      if (this.loadEpoch === expectedEpoch) {
+      if (this.loadEpoch === expectedEpoch || this.audio.src === url) {
         this.isResetting = false;
       }
     };
     const onLoaded = () => {
       this.audio.removeEventListener("error", onError);
-      if (this.loadEpoch !== expectedEpoch || this.audio.src !== url) return;
+      if (this.audio.src !== url) return;
+      if (this.loadEpoch !== expectedEpoch) {
+        this.isResetting = false;
+        return;
+      }
       this.audio.currentTime = position;
       if (wasPlaying) void this.audio.play().then(settle, settle);
       else settle();
@@ -736,6 +740,10 @@ export class PlayerRuntime {
   private safeResetAudioElement() {
     this.isResetting = true;
     this.currentSessionExpiresAt = null;
+    if (this.waitingTimer) {
+      clearTimeout(this.waitingTimer);
+      this.waitingTimer = null;
+    }
     try {
       this.cancelFade();
       this.audio.pause();
@@ -986,19 +994,7 @@ export class PlayerRuntime {
           `audio cache hit for "${track.title}" (${Math.round(cachedAudio.byteSize / 1024)} KB)`,
         );
 
-        if (this.audio.readyState < 3) {
-          await new Promise<void>((resolve) => {
-            const timeout = setTimeout(resolve, 3000);
-            const onCanPlay = () => {
-              clearTimeout(timeout);
-              this.audio.removeEventListener("canplay", onCanPlay);
-              this.audio.removeEventListener("error", onCanPlay);
-              resolve();
-            };
-            this.audio.addEventListener("canplay", onCanPlay, { once: true });
-            this.audio.addEventListener("error", onCanPlay, { once: true });
-          });
-        }
+        await this.waitForCanPlay(controller.signal);
 
         if (epoch !== this.loadEpoch || controller.signal.aborted) return;
 
@@ -1076,19 +1072,7 @@ export class PlayerRuntime {
         `stream attached: ${streamCodec} ${streamBitrate} bps (${track.title})`,
       );
 
-      if (this.audio.readyState < 3) {
-        await new Promise<void>((resolve) => {
-          const timeout = setTimeout(resolve, 3000);
-          const onCanPlay = () => {
-            clearTimeout(timeout);
-            this.audio.removeEventListener("canplay", onCanPlay);
-            this.audio.removeEventListener("error", onCanPlay);
-            resolve();
-          };
-          this.audio.addEventListener("canplay", onCanPlay, { once: true });
-          this.audio.addEventListener("error", onCanPlay, { once: true });
-        });
-      }
+      await this.waitForCanPlay(controller.signal);
 
       if (epoch !== this.loadEpoch || controller.signal.aborted) return;
 
@@ -1169,6 +1153,25 @@ export class PlayerRuntime {
         this.activePlayPromise = null;
       }
     }
+  }
+
+  private waitForCanPlay(signal: AbortSignal): Promise<void> {
+    if (this.audio.readyState >= 3 || signal.aborted) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      const cleanup = () => {
+        clearTimeout(timeout);
+        this.audio.removeEventListener("canplay", cleanup);
+        this.audio.removeEventListener("error", cleanup);
+        signal.removeEventListener("abort", cleanup);
+        resolve();
+      };
+      const timeout = setTimeout(cleanup, 3000);
+      this.audio.addEventListener("canplay", cleanup, { once: true });
+      this.audio.addEventListener("error", cleanup, { once: true });
+      signal.addEventListener("abort", cleanup, { once: true });
+    });
   }
 
   private seekWhenReady(epoch: number, positionMs: number) {

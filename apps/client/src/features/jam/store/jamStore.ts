@@ -20,7 +20,7 @@ async function jamFetch(url: string, init: RequestInit = {}): Promise<Response> 
     credentials: "include",
     headers,
   });
-  const dateHeader = res.headers.get("date");
+  const dateHeader = res.headers?.get?.("date");
   if (dateHeader) {
     try {
       syncServerTime(dateHeader);
@@ -162,9 +162,10 @@ export const useJamStore = create<JamState>((set, get) => ({
         isHost: () => get().isHost,
         onSkipNext: () => {
           const { code, isHost, allowGuestControl } = get();
+          const skipVersion = roomVersion;
           if (!code || isHost || !allowGuestControl) return;
           void getValidAccessToken().then((token) => {
-            if (token) {
+            if (token && isCurrentRoom(code, skipVersion)) {
               void sendJamSync(code, token, {
                 action: "SKIP_NEXT",
               });
@@ -173,9 +174,10 @@ export const useJamStore = create<JamState>((set, get) => ({
         },
         onSkipPrevious: () => {
           const { code, isHost, allowGuestControl } = get();
+          const skipVersion = roomVersion;
           if (!code || isHost || !allowGuestControl) return;
           void getValidAccessToken().then((token) => {
-            if (token) {
+            if (token && isCurrentRoom(code, skipVersion)) {
               void sendJamSync(code, token, {
                 action: "SKIP_PREV",
               });
@@ -294,9 +296,10 @@ export const useJamStore = create<JamState>((set, get) => ({
         isHost: () => get().isHost,
         onSkipNext: () => {
           const { code, isHost, allowGuestControl } = get();
+          const skipVersion = roomVersion;
           if (!code || isHost || !allowGuestControl) return;
           void getValidAccessToken().then((token) => {
-            if (token) {
+            if (token && isCurrentRoom(code, skipVersion)) {
               void sendJamSync(code, token, {
                 action: "SKIP_NEXT",
               });
@@ -305,9 +308,10 @@ export const useJamStore = create<JamState>((set, get) => ({
         },
         onSkipPrevious: () => {
           const { code, isHost, allowGuestControl } = get();
+          const skipVersion = roomVersion;
           if (!code || isHost || !allowGuestControl) return;
           void getValidAccessToken().then((token) => {
-            if (token) {
+            if (token && isCurrentRoom(code, skipVersion)) {
               void sendJamSync(code, token, {
                 action: "SKIP_PREV",
               });
@@ -449,7 +453,7 @@ export const useJamStore = create<JamState>((set, get) => ({
       if (!token || !isCurrentRoom(code, version)) return;
       if (!get().isHost && !get().allowGuestControl) return;
 
-      const res = await fetch(
+      const res = await jamFetch(
         `${getApiBaseUrl()}/v1/jam/${code}/queue/${encodeURIComponent(trackId)}`,
         {
           method: "DELETE",
@@ -518,6 +522,7 @@ const MAX_SSE_RECONNECT_ATTEMPTS = 6;
 
 function stopRealtimeSync() {
   ++realtimeVersion;
+  setRemoteSyncingState(false);
   if (sseReconnectTimer) {
     clearTimeout(sseReconnectTimer);
     sseReconnectTimer = null;
@@ -542,7 +547,7 @@ async function startRealtimeSync(code: string, token: string, attempt = 0) {
 
   let sseUrl = `${getApiBaseUrl()}/v1/jam/${encodeURIComponent(code)}/events?token=${encodeURIComponent(token)}`;
   try {
-    const ticketRes = await fetch(
+    const ticketRes = await jamFetch(
       `${getApiBaseUrl()}/v1/jam/${encodeURIComponent(code)}/ticket`,
       {
         method: "POST",
@@ -768,11 +773,12 @@ async function startRealtimeSync(code: string, token: string, attempt = 0) {
               setRemoteSyncingState(true, 1500);
               playerRuntime?.seek(expectedPos);
             } else if (status !== data.room.status) {
-              setRemoteSyncingState(true, 1500);
-              if (data.room.status === "playing") {
+              if (data.room.status === "playing" && status !== "loading") {
+                setRemoteSyncingState(true, 1500);
                 playerRuntime?.seek(expectedPos);
                 playerRuntime?.resume();
               } else if (data.room.status === "paused") {
+                setRemoteSyncingState(true, 1500);
                 playerRuntime?.pause();
               }
             }
@@ -967,10 +973,12 @@ if (typeof usePlayerStore?.subscribe === "function") {
   // Se for ouvinte e convidados não tiverem permissão de controle, não envia
   if (!isHost && !allowGuestControl) return;
 
+  const version = roomVersion;
+
   // Faixa mudou
   if (state.currentTrack && state.currentTrack.id !== prev.currentTrack?.id) {
     void getValidAccessToken().then((token) => {
-      if (token) {
+      if (token && isCurrentRoom(code, version)) {
         void sendJamSync(code, token, {
           action: "TRACK_CHANGE",
           track: state.currentTrack!,
@@ -988,7 +996,7 @@ if (typeof usePlayerStore?.subscribe === "function") {
   ) {
     const action = state.status === "playing" ? "PLAY" : "PAUSE";
     void getValidAccessToken().then((token) => {
-      if (token) {
+      if (token && isCurrentRoom(code, version)) {
         void sendJamSync(code, token, {
           action,
           track: state.currentTrack ?? undefined,
@@ -1008,7 +1016,7 @@ if (typeof usePlayerStore?.subscribe === "function") {
   ) {
     lastSyncTimestamp = Date.now();
     void getValidAccessToken().then((token) => {
-      if (token) {
+      if (token && isCurrentRoom(code, version)) {
         void sendJamSync(code, token, {
           action: "SEEK",
           track: state.currentTrack ?? undefined,
@@ -1079,11 +1087,12 @@ if (typeof window !== "undefined") {
             setRemoteSyncingState(true, 1500);
             playerRuntime?.seek(expectedPos);
           } else if (status !== data.room.status) {
-            setRemoteSyncingState(true, 1500);
-            if (data.room.status === "playing") {
+            if (data.room.status === "playing" && status !== "loading") {
+              setRemoteSyncingState(true, 1500);
               playerRuntime?.seek(expectedPos);
               playerRuntime?.resume();
             } else if (data.room.status === "paused") {
+              setRemoteSyncingState(true, 1500);
               playerRuntime?.pause();
             }
           }

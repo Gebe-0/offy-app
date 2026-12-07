@@ -71,11 +71,14 @@ describe("PlayerRuntime — status must always match the real audio state", () =
       error: null,
     });
     (playerRuntime as any).audio.src = "blob:mock-stream";
+    (playerRuntime as any).attachedTrackId = track.id;
+    (playerRuntime as any).currentTrackId = track.id;
     setAudioPaused(true);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    mocks.resolvePlaybackStream.mockReset();
   });
 
   it("a stale resume() play-promise settling after a newer pause() must not restart the fade/playback sequence", async () => {
@@ -135,6 +138,49 @@ describe("PlayerRuntime — status must always match the real audio state", () =
     await Promise.resolve();
 
     expect(usePlayerStore.getState().status).toBe("paused");
+  });
+
+  it("clears isResetting if pause() is called while swapToFullSource is awaiting loadedmetadata", () => {
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    if (!globalThis.URL.createObjectURL) {
+      globalThis.URL.createObjectURL = vi.fn(() => "blob:full-source");
+    } else {
+      vi.spyOn(globalThis.URL, "createObjectURL").mockReturnValue("blob:full-source");
+    }
+    if (!globalThis.URL.revokeObjectURL) {
+      globalThis.URL.revokeObjectURL = vi.fn();
+    } else {
+      vi.spyOn(globalThis.URL, "revokeObjectURL").mockImplementation(() => {});
+    }
+
+    const runtime = playerRuntime as any;
+    const audio: HTMLAudioElement = runtime.audio;
+    runtime.swapToFullSource(new Blob(["abc"], { type: "audio/webm" }));
+    expect(runtime.isResetting).toBe(true);
+
+    // Pausing increments loadEpoch before loadedmetadata arrives
+    playerRuntime!.pause();
+    audio.dispatchEvent(new Event("loadedmetadata"));
+
+    expect(runtime.isResetting).toBe(false);
+  });
+
+  it("waitForCanPlay cleans up listeners and resolves immediately when aborted", async () => {
+    const runtime = playerRuntime as any;
+    const audio: HTMLAudioElement = runtime.audio;
+    Object.defineProperty(audio, "readyState", { value: 1, configurable: true });
+    const removeSpy = vi.spyOn(audio, "removeEventListener");
+
+    try {
+      const controller = new AbortController();
+      const pending = runtime.waitForCanPlay(controller.signal);
+      controller.abort();
+      await pending;
+      expect(removeSpy).toHaveBeenCalledWith("canplay", expect.any(Function));
+      expect(removeSpy).toHaveBeenCalledWith("error", expect.any(Function));
+    } finally {
+      Reflect.deleteProperty(audio, "readyState");
+    }
   });
 });
 

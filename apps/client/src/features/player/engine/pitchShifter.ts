@@ -284,11 +284,15 @@ function setPitchStage(
     }
     graph.shifter.setPitchOffset(semitones);
     const at = Math.max(now, graph.shifter.startTime);
+    graph.pitchDryGain.gain.cancelScheduledValues(now);
+    graph.pitchWetGain.gain.cancelScheduledValues(now);
     graph.pitchDryGain.gain.setTargetAtTime(0, at, 0.015);
     graph.pitchWetGain.gain.setTargetAtTime(1.0, at, 0.015);
     return;
   }
 
+  graph.pitchDryGain.gain.cancelScheduledValues(now);
+  graph.pitchWetGain.gain.cancelScheduledValues(now);
   graph.pitchDryGain.gain.setTargetAtTime(1.0, now, 0.015);
   graph.pitchWetGain.gain.setTargetAtTime(0, now, 0.015);
   if (!graph.shifter) return;

@@ -151,6 +151,59 @@ describe("jamStore", () => {
 
     expect(useJamStore.getState().allowGuestControl).toBe(false);
   });
+
+  it("does not interrupt a loading guest track when window focus polls a playing room", async () => {
+    const { playerRuntime } = await import("@/features/player");
+    const { usePlayerStore } = await import("@/features/player/store/playerStore");
+    const track = {
+      id: "track-1",
+      title: "Song",
+      artists: "Artist",
+      durationMs: 180_000,
+      coverUrl: "",
+      playCount: 0,
+    };
+    vi.mocked(usePlayerStore.getState).mockReturnValue({
+      currentTrack: track,
+      positionMs: 0,
+      status: "loading",
+      setPosition: vi.fn(),
+    } as any);
+    vi.mocked(playerRuntime!.resume).mockClear();
+    vi.mocked(playerRuntime!.seek).mockClear();
+    vi.mocked(getValidAccessToken).mockResolvedValueOnce("token");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        json: async () => ({
+          ok: true,
+          room: {
+            code: "TEST99",
+            hostId: "host-1",
+            status: "playing",
+            positionMs: 5000,
+            updatedAt: Date.now(),
+            currentTrack: track,
+            allowGuestControl: true,
+            queue: [],
+            participants: [],
+          },
+        }),
+      }),
+    );
+
+    useJamStore.setState({ code: "TEST99", isHost: false });
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(playerRuntime!.resume).not.toHaveBeenCalled();
+    expect(playerRuntime!.seek).not.toHaveBeenCalled();
+  });
 });
 
 function deferred<T>() {

@@ -1244,7 +1244,7 @@ class PlayerEngine {
     if (store.shuffle) {
       this.originalUpcomingQueue.push(track);
     }
-    this.preloadNextTrack(store);
+    this.preloadNextTrack(usePlayerStore.getState());
   }
 
   public playNext(track: Track): void {
@@ -1282,7 +1282,7 @@ class PlayerEngine {
     if (store.shuffle) {
       this.originalUpcomingQueue.unshift(track);
     }
-    this.preloadNextTrack(store);
+    this.preloadNextTrack(usePlayerStore.getState());
   }
 
   public async stopAndClear(): Promise<void> {
@@ -1440,7 +1440,7 @@ class PlayerEngine {
     if (newCurrentIndex !== store.currentIndex) {
       store.setCurrentTrack(store.currentTrack, newCurrentIndex);
     }
-    this.preloadNextTrack(store);
+    this.preloadNextTrack(usePlayerStore.getState());
   }
 
   // the playing track is not removable from here: skip it instead
@@ -1743,7 +1743,7 @@ class PlayerEngine {
       `appending ${additions.length} tracks from ${radioSourceLabel(source)} (history=${historyIds.length}): [${sample}]`,
     );
     state.setQueue([...state.queue, ...additions]);
-    this.preloadNextTrack(state);
+    this.preloadNextTrack(usePlayerStore.getState());
   }
 
   private async syncDiscordPresence(
@@ -1826,41 +1826,43 @@ class PlayerEngine {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 8000);
         let etag: string | undefined;
-        for await (const event of api.streamLyrics(
-          trackId,
-          controller.signal,
-          hint,
-          existing?.etag,
-        )) {
-          if (event.type === "validator") {
-            etag = event.etag;
-          } else if (event.type === "unchanged") {
-            clearTimeout(timeout);
-            void linerDb.updateLyricsChecked(trackId);
-            return;
-          } else if (event.type === "provider" && event.status === "found") {
-            const candidate = event.candidate;
-            if (shouldCacheLyricsCandidate(candidate)) {
-              lyricsCache.setProvider(trackId, candidate);
+        try {
+          for await (const event of api.streamLyrics(
+            trackId,
+            controller.signal,
+            hint,
+            existing?.etag,
+          )) {
+            if (event.type === "validator") {
+              etag = event.etag;
+            } else if (event.type === "unchanged") {
+              void linerDb.updateLyricsChecked(trackId);
+              return;
+            } else if (event.type === "provider" && event.status === "found") {
+              const candidate = event.candidate;
+              if (shouldCacheLyricsCandidate(candidate)) {
+                lyricsCache.setProvider(trackId, candidate);
+              }
+              providers.push({
+                provider: candidate.provider,
+                syncLevel: candidate.syncLevel,
+                quality: candidate.quality.total,
+                candidate,
+              });
+              if (
+                shouldCacheLyricsCandidate(candidate) &&
+                (!bestCandidate ||
+                  isBetterLyricsCandidate(candidate, bestCandidate))
+              ) {
+                bestCandidate = candidate;
+              }
+            } else if (event.type === "done") {
+              break;
             }
-            providers.push({
-              provider: candidate.provider,
-              syncLevel: candidate.syncLevel,
-              quality: candidate.quality.total,
-              candidate,
-            });
-            if (
-              shouldCacheLyricsCandidate(candidate) &&
-              (!bestCandidate ||
-                isBetterLyricsCandidate(candidate, bestCandidate))
-            ) {
-              bestCandidate = candidate;
-            }
-          } else if (event.type === "done") {
-            break;
           }
+        } finally {
+          clearTimeout(timeout);
         }
-        clearTimeout(timeout);
 
         if (bestCandidate && shouldCacheLyricsCandidate(bestCandidate)) {
           lyricsCache.set(trackId, bestCandidate, providers);
@@ -1969,9 +1971,11 @@ class PlayerEngine {
       } catch {
         cached = null;
       }
+      if (token !== this.lyricsLoadToken || controller.signal.aborted) return;
     }
     if (!cached) {
       const saved = await readSavedLyrics(trackId, isLyricsCandidate);
+      if (token !== this.lyricsLoadToken || controller.signal.aborted) return;
       if (saved) {
         cached = { trackId, candidate: saved, timestamp: Date.now() };
         lyricsCache.set(trackId, saved, [
@@ -2080,6 +2084,7 @@ class PlayerEngine {
       const heldEtag = cached
         ? (await linerDb.getLyrics(trackId))?.etag
         : undefined;
+      if (token !== this.lyricsLoadToken || controller.signal.aborted) return;
       let etag: string | undefined;
       for await (const event of api.streamLyrics(
         trackId,

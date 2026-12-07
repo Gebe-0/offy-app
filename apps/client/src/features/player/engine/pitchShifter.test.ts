@@ -402,4 +402,23 @@ describe("audio effects graph idle cost", () => {
     await settle();
     expect(measure().suspended).toBe(true);
   });
+
+  it("cancels scheduled pitch gain automation when disabled before shifter startTime", async () => {
+    await start();
+    const graph = (window as any).__liner_pitch_graph;
+    const cancelDry = vi.spyOn(graph.pitchDryGain.gain, "cancelScheduledValues");
+    const cancelWet = vi.spyOn(graph.pitchWetGain.gain, "cancelScheduledValues");
+
+    // Enable pitch (schedules dry->0 at t0 = now + 0.04s) then immediately disable before t0
+    controller.update({ isPitchLinked: false, pitchSemitones: 3 });
+    controller.update({ isPitchLinked: false, pitchSemitones: 0 });
+
+    expect(cancelDry).toHaveBeenCalledTimes(2);
+    expect(cancelWet).toHaveBeenCalledTimes(2);
+    expect(graph.pitchDryGain.gain.value).toBe(1);
+    expect(graph.pitchWetGain.gain.value).toBe(0);
+    await settle();
+    expect(measure().runningSources).toBe(0);
+    expect(graph.pitchDryGain.gain.value).toBe(1);
+  });
 });
