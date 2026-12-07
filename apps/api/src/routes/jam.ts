@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { randomBytes, randomInt } from "node:crypto";
 import { sql } from "../db.js";
+import { env } from "../env.js";
 import { ApiError, requireUserId, sendError } from "../http.js";
 import { verifyAccessToken } from "../auth.js";
 import { checkRateLimit } from "../rateLimit.js";
@@ -284,7 +285,7 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
         ok: true,
         room: sanitizeRoom(room),
         jamUrl: `offy://jam?id=${code}`,
-        shareUrl: `https://api.cloudfy.shop/jam/${code}`,
+        shareUrl: `${env.publicApiUrl}/jam/${code}`,
       });
     } catch (error) {
       return sendError(reply, error);
@@ -349,7 +350,7 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
         ok: true,
         room: sanitizeRoom(room),
         jamUrl: `offy://jam?id=${code}`,
-        shareUrl: `https://api.cloudfy.shop/jam/${code}`,
+        shareUrl: `${env.publicApiUrl}/jam/${code}`,
       });
     } catch (error) {
       return sendError(reply, error);
@@ -417,6 +418,7 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
       if (typeof body.allowGuestControl === "boolean") {
         room.allowGuestControl = body.allowGuestControl;
       }
+      room.updatedAt = Date.now();
 
       broadcast(room, "settings_updated", {
         allowGuestControl: room.allowGuestControl,
@@ -565,6 +567,8 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
       } else if (body.action === "SEEK") {
         room.positionMs = safePos(body.positionMs);
         room.updatedAt = now;
+      } else {
+        room.updatedAt = now;
       }
 
       broadcast(room, "sync", {
@@ -694,15 +698,16 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
         cleanup();
 
         // Se não houver outras conexões ativas desse usuário, remove após grace period curto (15s)
-        setTimeout(() => {
+        const graceTimer = setTimeout(() => {
           const currentRoom = rooms.get(code);
-          if (!currentRoom) return;
+          if (!currentRoom || currentRoom !== room) return;
           const hasOtherConns = Array.from(currentRoom.subscribers).some((s) => s.userId === userId);
           if (!hasOtherConns && currentRoom.participants.has(userId) && userId !== currentRoom.hostId) {
             currentRoom.participants.delete(userId);
             broadcast(currentRoom, "participant_left", { userId, participants: Array.from(currentRoom.participants.values()) });
           }
         }, 15000);
+        graceTimer.unref?.();
       });
     } catch (error) {
       return sendError(reply, error);

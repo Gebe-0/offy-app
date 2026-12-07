@@ -434,9 +434,12 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
         if (reverse[0].status === "pending") {
           const [accepted] = await sql`
             update friend_requests set status = 'accepted', updated_at = now()
-            where id = ${reverse[0].id}
+            where id = ${reverse[0].id} and status = 'pending'
             returning updated_at
           `;
+          if (accepted) {
+            await sql`insert into user_notifications(user_id, actor_user_id, kind) values (${targetId}, ${userId}, 'friend_accepted')`;
+          }
           return reply.send({
             status: "friends",
             since: new Date(accepted?.updated_at ?? Date.now()).toISOString(),
@@ -522,9 +525,10 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
         update friend_requests
         set status = 'accepted', updated_at = now()
         where id::text = ${id} and recipient_id = ${userId} and status = 'pending'
-        returning id
+        returning id, requester_id
       `;
       if (!updated[0]) throw new ApiError(404, "Pedido não encontrado.", "REQUEST_NOT_FOUND");
+      await sql`insert into user_notifications(user_id, actor_user_id, kind) values (${updated[0].requester_id}, ${userId}, 'friend_accepted')`;
       return reply.send({ ok: true });
     } catch (error) {
       return sendError(reply, error);
@@ -538,7 +542,7 @@ export async function registerFriendsRoutes(app: FastifyInstance): Promise<void>
       const { id } = request.params as { id: string };
       await sql`
         delete from friend_requests
-        where id::text = ${id} and (recipient_id = ${userId} or requester_id = ${userId})
+        where id::text = ${id} and status = 'pending' and (recipient_id = ${userId} or requester_id = ${userId})
       `;
       return reply.send({ ok: true });
     } catch (error) {

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { sql } from "../db.js";
-import { ApiError, int, requireUserId, sendError, str } from "../http.js";
+import { ApiError, int, iso, requireUserId, sendError, str } from "../http.js";
 import { checkRateLimit } from "../rateLimit.js";
 import { isSafeHttpsUrl } from "../tracks.js";
 import { USERNAME_PATTERN, userProfile } from "../users.js";
@@ -56,21 +56,24 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       const escaped = term.toLowerCase().replace(/[\\%_]/g, "\\$&");
       const limit = Math.min(50, Math.max(1, int(query.limit, 20)));
       const rows = await sql`
-        select * from users
-        where (is_public = true or id = ${viewer})
-          and (lower(username) like ${`%${escaped}%`} escape '\\'
-            or lower(coalesce(display_name, '')) like ${`%${escaped}%`} escape '\\')
-        order by username asc
+        select u.*,
+          (select count(*)::int from follows f where f.followee_id = u.id) as followers_count,
+          (select count(*)::int from follows f where f.follower_id = u.id) as following_count,
+          exists(select 1 from follows f where f.follower_id = ${viewer} and f.followee_id = u.id) as is_following
+        from users u
+        where (u.is_public = true or u.id = ${viewer})
+          and (lower(u.username) like ${`%${escaped}%`} escape '\\'
+            or lower(coalesce(u.display_name, '')) like ${`%${escaped}%`} escape '\\')
+        order by u.username asc
         limit ${limit}
       `;
-      const results = [];
-      for (const row of rows) {
-        const stats = await counts(String(row.id));
-        const follows = await sql`
-          select 1 from follows where follower_id = ${viewer} and followee_id = ${row.id} limit 1
-        `;
-        results.push(userProfile(row, { ...stats, isFollowing: Boolean(follows[0]) }));
-      }
+      const results = rows.map((row: any) =>
+        userProfile(row, {
+          followersCount: Number(row.followers_count ?? 0),
+          followingCount: Number(row.following_count ?? 0),
+          isFollowing: Boolean(row.is_following),
+        }),
+      );
       return reply.send(results);
     } catch (error) {
       return sendError(reply, error);
@@ -93,14 +96,12 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       const userId = requireUserId(request);
       const body = (request.body ?? {}) as Record<string, unknown>;
 
+      const updates: Record<string, unknown> = {};
+
       if (typeof body.username === "string") {
         const username = body.username.trim().toLowerCase();
         if (!USERNAME_PATTERN.test(username)) throw new ApiError(400, "INVALID_USERNAME", "INVALID_USERNAME");
-        const taken = await sql`
-          select 1 from users where lower(username) = ${username} and id <> ${userId} limit 1
-        `;
-        if (taken[0]) throw new ApiError(409, "USERNAME_TAKEN", "USERNAME_TAKEN");
-        await sql`update users set username = ${username} where id = ${userId}`;
+        updates.username = username;
       }
 
       const textFields: Array<[string, string, number]> = [
@@ -117,8 +118,7 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
               throw new ApiError(400, "INVALID_AVATAR_URL", "INVALID_AVATAR_URL");
             }
           }
-          const value = raw && raw.length > 0 ? raw.slice(0, maxLen) : null;
-          await sql`update users set ${sql(column)} = ${value} where id = ${userId}`;
+          updates[column] = raw && raw.length > 0 ? raw.slice(0, maxLen) : null;
         }
       }
 
@@ -131,14 +131,40 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
       ];
       for (const [column, key] of boolFields) {
         if (typeof body[key] === "boolean") {
-          await sql`update users set ${sql(column)} = ${body[key] as boolean} where id = ${userId}`;
+          updates[column] = body[key];
         }
       }
 
-      await sql`update users set updated_at = now() where id = ${userId}`;
-      const rows = await sql`select * from users where id = ${userId} limit 1`;
-      return reply.send(userProfile(rows[0], await counts(userId)));
+      const updatedRow = await sql.begin(async (tx) => {
+        if (typeof updates.username === "string") {
+          const taken = await tx`
+            select 1 from users where lower(username) = ${updates.username} and id <> ${userId} limit 1
+          `;
+          if (taken[0]) throw new ApiError(409, "USERNAME_TAKEN", "USERNAME_TAKEN");
+        }
+        const cols = Object.keys(updates);
+        const rows =
+          cols.length > 0
+            ? await tx`
+                update users
+                set ${tx(updates as any, ...cols)}, updated_at = now()
+                where id = ${userId}
+                returning *
+              `
+            : await tx`
+                update users
+                set updated_at = now()
+                where id = ${userId}
+                returning *
+              `;
+        if (!rows[0]) throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
+        return rows[0];
+      });
+      return reply.send(userProfile(updatedRow, { ...(await counts(userId)), includePrivate: true }));
     } catch (error) {
+      if (error && typeof error === "object" && (error as { code?: string }).code === "23505") {
+        return sendError(reply, new ApiError(409, "USERNAME_TAKEN", "USERNAME_TAKEN"));
+      }
       return sendError(reply, error);
     }
   });
@@ -239,8 +265,8 @@ export async function registerUserRoutes(app: FastifyInstance): Promise<void> {
           title: String(entry.title),
           description: entry.description ?? "",
           isPublic: Boolean(entry.is_public),
-          createdAt: String(entry.created_at),
-          updatedAt: String(entry.updated_at),
+          createdAt: iso(entry.created_at),
+          updatedAt: iso(entry.updated_at),
           revision: Number(entry.revision ?? 1),
           trackCount: Number(entry.track_count ?? 0),
           ownerId: String(entry.owner_id),

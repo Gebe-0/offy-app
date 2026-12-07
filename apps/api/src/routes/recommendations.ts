@@ -154,7 +154,7 @@ export async function registerRecommendationRoutes(app: FastifyInstance): Promis
           select
             t.*,
             count(e.id)::int as plays,
-            count(l.track_id)::int as liked,
+            count(distinct l.track_id)::int as liked,
             exists(
               select 1 from jsonb_array_elements(coalesce(t.artists, '[]'::jsonb)) a
               where a->>'id' = any(${sql.array(styles, 25)}::text[])

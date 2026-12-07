@@ -82,7 +82,8 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
       const userId = requireUserId(request);
       const query = request.query as Record<string, unknown>;
       const limit = Math.min(200, Math.max(1, int(query.limit, 30)));
-      const cursor = decodeCursor(query.cursor);
+      const rawCursor = decodeCursor(query.cursor);
+      const cursor = rawCursor && /^\d+$/.test(rawCursor.id) ? rawCursor : null;
 
       const rows = cursor
         ? await sql`
@@ -237,13 +238,23 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
       const limit = Math.min(50, Math.max(1, int(query.limit, 20)));
 
       let rows = await sql`
-        select t.album,
-               coalesce(t.album->>'artist', (t.artists->0->>'name'), '') as artist,
-               coalesce(t.album->>'coverUrl', t.cover->>'url', null) as cover_url,
+        select t.album->>'id' as album_id,
+               (array_agg(t.album->>'title' order by e.created_at desc))[1] as album_title,
+               coalesce(
+                 max(nullif(t.album->>'artist', '')),
+                 (array_agg(t.artists->0->>'name' order by e.created_at desc) filter (where nullif(t.artists->0->>'name', '') is not null))[1],
+                 ''
+               ) as artist,
+               coalesce(
+                 max(nullif(t.album->>'coverUrl', '')),
+                 (array_agg(t.cover->>'url' order by e.created_at desc) filter (where nullif(t.cover->>'url', '') is not null))[1]
+               ) as cover_url,
                count(*) as play_count, count(distinct e.user_id) as unique_listeners
         from playback_events e join tracks t on t.id = e.track_id
-        where e.created_at > now() - ${WINDOWS[window]}::interval and t.album is not null
-        group by t.album, t.artists, t.cover
+        where e.created_at > now() - ${WINDOWS[window]}::interval
+          and t.album is not null
+          and nullif(t.album->>'id', '') is not null
+        group by t.album->>'id'
         having count(distinct e.user_id) >= 2
         order by count(*) desc
         limit ${limit}
@@ -251,13 +262,22 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
 
       if (rows.length < 3) {
         rows = await sql`
-          select t.album,
-                 coalesce(t.album->>'artist', (t.artists->0->>'name'), '') as artist,
-                 coalesce(t.album->>'coverUrl', t.cover->>'url', null) as cover_url,
+          select t.album->>'id' as album_id,
+                 (array_agg(t.album->>'title' order by e.created_at desc))[1] as album_title,
+                 coalesce(
+                   max(nullif(t.album->>'artist', '')),
+                   (array_agg(t.artists->0->>'name' order by e.created_at desc) filter (where nullif(t.artists->0->>'name', '') is not null))[1],
+                   ''
+                 ) as artist,
+                 coalesce(
+                   max(nullif(t.album->>'coverUrl', '')),
+                   (array_agg(t.cover->>'url' order by e.created_at desc) filter (where nullif(t.cover->>'url', '') is not null))[1]
+                 ) as cover_url,
                  count(*) as play_count, count(distinct e.user_id) as unique_listeners
           from playback_events e join tracks t on t.id = e.track_id
           where t.album is not null
-          group by t.album, t.artists, t.cover
+            and nullif(t.album->>'id', '') is not null
+          group by t.album->>'id'
           having count(distinct e.user_id) >= 2
           order by count(*) desc
           limit ${limit}
@@ -287,19 +307,16 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
 
       return reply.send({
         window,
-        items: rows.map((row: any) => {
-          const album = row.album ?? {};
-          return {
-            id: String(album.id ?? ""),
-            title: String(album.title ?? ""),
-            artist: String(row.artist || ""),
-            coverUrl: typeof row.cover_url === "string" ? row.cover_url : null,
-            playCount: Number(row.play_count ?? 1),
-            uniqueListeners: Number(row.unique_listeners ?? 1),
-            trackCount: 10,
-            score: Number(row.play_count ?? 1),
-          };
-        }),
+        items: rows.map((row: any) => ({
+          id: String(row.album_id ?? ""),
+          title: String(row.album_title ?? ""),
+          artist: String(row.artist || ""),
+          coverUrl: typeof row.cover_url === "string" ? row.cover_url : null,
+          playCount: Number(row.play_count ?? 1),
+          uniqueListeners: Number(row.unique_listeners ?? 1),
+          trackCount: 10,
+          score: Number(row.play_count ?? 1),
+        })),
       });
     } catch (error) {
       return sendError(reply, error);
@@ -315,19 +332,21 @@ export async function registerHistoryRoutes(app: FastifyInstance): Promise<void>
       const query = request.query as Record<string, unknown>;
       const type = str(query.type, "all");
       const limit = Math.min(50, Math.max(1, int(query.limit, 20)));
+      const normalizedType = type === "album" || type === "playlist" ? type : "all";
       const rows = await sql`
         select kind, item_id,
           (array_agg(snapshot order by saved_at desc))[1] as snapshot,
           count(*)::int as saves
         from collections
-        where (${type} = 'all' or kind = ${type === "album" ? "albums" : type === "playlist" ? "playlists" : type})
+        where kind in ('albums', 'playlists')
+          and (${normalizedType} = 'all' or kind = ${normalizedType === "album" ? "albums" : "playlists"})
         group by kind, item_id
         having count(distinct user_id) >= 2
         order by count(*) desc
         limit ${limit}
       `;
       return reply.send({
-        type: type === "album" || type === "playlist" ? type : "all",
+        type: normalizedType,
         items: rows.map((row: any) => {
           const snapshot = (row.snapshot ?? {}) as Record<string, unknown>;
           const kind = String(row.kind);

@@ -263,11 +263,15 @@ export async function registerPlaylistRoutes(app: FastifyInstance): Promise<void
       const userId = requireUserId(request);
       const { id } = request.params as { id: string };
       const body = (request.body ?? {}) as { title?: unknown; description?: unknown; isPublic?: unknown };
+      const nextTitle = typeof body.title === "string" ? body.title.trim().slice(0, 200) : null;
+      if (typeof body.title === "string" && !nextTitle) {
+        throw new ApiError(400, "TITLE_REQUIRED", "TITLE_REQUIRED");
+      }
       return reply.send(await sql.begin(async (tx) => {
         await lockOwned(tx, id, userId);
         await tx`
         update playlists set
-          title = coalesce(${typeof body.title === "string" ? body.title.trim().slice(0, 200) : null}, title),
+          title = coalesce(${nextTitle}, title),
           description = coalesce(${typeof body.description === "string" ? body.description.slice(0, 1000) : null}, description),
           is_public = coalesce(${typeof body.isPublic === "boolean" ? body.isPublic : null}, is_public),
           revision = revision + 1,

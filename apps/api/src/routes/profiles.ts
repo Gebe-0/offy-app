@@ -109,7 +109,11 @@ async function buildProfileColumns(userId: string, isOwner: boolean, showHistory
     `,
     sql`
       select p.*, count(pi.track_id)::int as track_count,
-        coalesce(sum(t.duration_ms), 0)::bigint as duration_ms
+        coalesce(sum(t.duration_ms), 0)::bigint as duration_ms,
+        coalesce(
+          (array_agg(t.cover->>'url' order by pi.position asc) filter (where t.cover->>'url' is not null))[1:4],
+          array[]::text[]
+        ) as cover_urls
       from playlists p
       left join playlist_items pi on pi.playlist_id = p.id
       left join tracks t on t.id = pi.track_id
@@ -201,7 +205,7 @@ async function buildProfileColumns(userId: string, isOwner: boolean, showHistory
               id: String(p.id),
               title: String(p.title),
               isPublic: Boolean(p.is_public ?? true),
-              coverUrls: p.cover_url ? [String(p.cover_url)] : [],
+              coverUrls: Array.isArray(p.cover_urls) ? (p.cover_urls as string[]).filter(Boolean) : [],
               trackCount: Number(p.track_count ?? 0),
               durationMs: Number(p.duration_ms ?? 0),
             })),

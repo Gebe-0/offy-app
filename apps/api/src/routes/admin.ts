@@ -25,7 +25,7 @@ function assertAdminNetwork(request: FastifyRequest): string {
   const ip = getClientIp(request);
   const viaTailscaleHost = request.headers["x-offy-tailscale"] === "1";
   if (!viaTailscaleHost && !isTailscaleOrLocal(ip)) {
-    throw new ApiError(404, "NOT_FOUND", "route not found");
+    throw new ApiError(404, "route not found", "NOT_FOUND");
   }
   return ip;
 }
@@ -35,7 +35,7 @@ async function requireAdmin(request: FastifyRequest): Promise<{ userId: string; 
   const userId = requireUserId(request);
   const [user] = await sql`select role from users where id = ${userId} limit 1`;
   if (!user || user.role !== "admin") {
-    throw new ApiError(403, "FORBIDDEN", "Acesso restrito ao administrador.");
+    throw new ApiError(403, "Acesso restrito ao administrador.", "FORBIDDEN");
   }
   checkRateLimit(`admin:${userId}`, 120, 60_000);
   return { userId, ip };
@@ -1355,7 +1355,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
       const note = typeof body.note === "string" ? body.note.trim().slice(0, 120) || null : null;
 
       const [plan] = await sql`select code, duration_days from subscription_plans where code = ${planCode} limit 1`;
-      if (!plan) throw new ApiError(400, "INVALID_PLAN", "Plano inválido.");
+      if (!plan) throw new ApiError(400, "Plano inválido.", "INVALID_PLAN");
 
       const keys: string[] = [];
       for (let i = 0; i < quantity; i++) {
@@ -1381,10 +1381,10 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
       const { userId, ip } = await requireAdmin(request);
       const { id } = request.params as { id: string };
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
-        throw new ApiError(400, "INVALID_KEY_ID", "ID de chave inválido.");
+        throw new ApiError(400, "ID de chave inválido.", "INVALID_KEY_ID");
       }
       const updated = await sql`update subscription_keys set status = 'revoked' where id = ${id} and status = 'active' returning id`;
-      if (!updated[0]) throw new ApiError(404, "KEY_NOT_FOUND", "Key ativa não encontrada.");
+      if (!updated[0]) throw new ApiError(404, "Key ativa não encontrada.", "KEY_NOT_FOUND");
       await audit(userId, "revoke_key", id, {}, ip);
       return reply.send({ ok: true });
     } catch (error) {
@@ -1399,7 +1399,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
       const body = (request.body ?? {}) as { priceCents?: unknown; checkoutEnabled?: unknown };
       const rawPrice = Number(body.priceCents);
       if (!Number.isFinite(rawPrice) || rawPrice < 100) {
-        throw new ApiError(400, "INVALID_PRICE", "Preço inválido (mínimo R$ 1,00).");
+        throw new ApiError(400, "Preço inválido (mínimo R$ 1,00).", "INVALID_PRICE");
       }
       const priceCents = Math.floor(rawPrice);
       const checkoutEnabled = Boolean(body.checkoutEnabled);
@@ -1409,7 +1409,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
         where code = ${code}
         returning code
       `;
-      if (!updated[0]) throw new ApiError(404, "PLAN_NOT_FOUND", "Plano não encontrado.");
+      if (!updated[0]) throw new ApiError(404, "Plano não encontrado.", "PLAN_NOT_FOUND");
       await audit(userId, "update_plan", code, { priceCents, checkoutEnabled }, ip);
       return reply.send({ ok: true });
     } catch (error) {
@@ -1424,9 +1424,9 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
       const targetUserId = typeof body.userId === "string" ? body.userId.trim() : "";
       const target = typeof body.target === "string" ? body.target.trim().replace(/^@/, "").toLowerCase() : "";
       const action = typeof body.action === "string" ? body.action : "";
-      if (!targetUserId && !target) throw new ApiError(400, "INVALID_TARGET", "Informe usuário, email ou username.");
+      if (!targetUserId && !target) throw new ApiError(400, "Informe usuário, email ou username.", "INVALID_TARGET");
       if (targetUserId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetUserId)) {
-        throw new ApiError(400, "INVALID_USER_ID", "ID de usuário inválido.");
+        throw new ApiError(400, "ID de usuário inválido.", "INVALID_USER_ID");
       }
 
       const [u] = targetUserId
@@ -1436,7 +1436,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
             where lower(email) = ${target} or lower(username) = ${target}
             limit 1
           `;
-      if (!u) throw new ApiError(404, "USER_NOT_FOUND", "Usuário não encontrado.");
+      if (!u) throw new ApiError(404, "Usuário não encontrado.", "USER_NOT_FOUND");
 
       let updated: any;
       if (action === "lifetime") {
@@ -1491,7 +1491,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
           `;
         });
       } else {
-        throw new ApiError(400, "INVALID_ACTION", "Ação inválida.");
+        throw new ApiError(400, "Ação inválida.", "INVALID_ACTION");
       }
 
       await audit(userId, `user_sub_${action}`, String(u.id), { target: target || targetUserId }, ip);
@@ -1510,9 +1510,9 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
     try {
       const { userId, ip } = await requireAdmin(request);
       const { id } = request.params as { id: string };
-      if (!id || !ADMIN_UUID_RE.test(id)) throw new ApiError(400, "INVALID_USER", "ID inválido.");
+      if (!id || !ADMIN_UUID_RE.test(id)) throw new ApiError(400, "ID inválido.", "INVALID_USER");
       const [u] = await sql`select id, username from users where id = ${id} limit 1`;
-      if (!u) throw new ApiError(404, "USER_NOT_FOUND", "Usuário não encontrado.");
+      if (!u) throw new ApiError(404, "Usuário não encontrado.", "USER_NOT_FOUND");
 
       await sql`update refresh_tokens set revoked_at = now() where user_id = ${u.id} and revoked_at is null`;
       await audit(userId, "disconnect_user", String(u.id), { username: u.username }, ip);
@@ -1526,12 +1526,12 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
     try {
       const { userId, ip } = await requireAdmin(request);
       const { id } = request.params as { id: string };
-      if (!id || !ADMIN_UUID_RE.test(id)) throw new ApiError(400, "INVALID_USER", "ID inválido.");
-      if (id === userId) throw new ApiError(400, "CANNOT_DELETE_SELF", "Você não pode excluir sua própria conta admin.");
+      if (!id || !ADMIN_UUID_RE.test(id)) throw new ApiError(400, "ID inválido.", "INVALID_USER");
+      if (id === userId) throw new ApiError(400, "Você não pode excluir sua própria conta admin.", "CANNOT_DELETE_SELF");
 
       const [u] = await sql`select id, username, role from users where id = ${id} limit 1`;
-      if (!u) throw new ApiError(404, "USER_NOT_FOUND", "Usuário não encontrado.");
-      if (u.role === "admin") throw new ApiError(403, "CANNOT_DELETE_ADMIN", "Não é permitido excluir outra conta admin.");
+      if (!u) throw new ApiError(404, "Usuário não encontrado.", "USER_NOT_FOUND");
+      if (u.role === "admin") throw new ApiError(403, "Não é permitido excluir outra conta admin.", "CANNOT_DELETE_ADMIN");
 
       await sql`delete from users where id = ${u.id}`;
       await audit(userId, "delete_user", String(u.id), { username: u.username }, ip);

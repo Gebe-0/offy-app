@@ -72,9 +72,11 @@ export function decodeCursor(cursor: unknown): { at: string; id: string } | null
   if (typeof cursor !== "string" || !cursor) return null;
   try {
     const parsed = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
-    return Array.isArray(parsed) && parsed.length === 2
-      ? { at: String(parsed[0]), id: String(parsed[1]) }
-      : null;
+    if (!Array.isArray(parsed) || parsed.length !== 2) return null;
+    const at = String(parsed[0]);
+    const id = String(parsed[1]);
+    if (!at || !id || !Number.isFinite(Date.parse(at))) return null;
+    return { at, id };
   } catch {
     return null;
   }
