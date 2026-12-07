@@ -135,6 +135,14 @@ let thumbar: ThumbarController | null = null;
 let bundleManager: BundleManager | null = null;
 let discordRpcManager: DiscordRpcManager | null = null;
 let poTokenService: PoTokenService | null = null;
+let bundleCheckInterval: ReturnType<typeof setInterval> | null = null;
+let initialUpdateCheckTimer: ReturnType<typeof setTimeout> | null = null;
+
+function sendToMain(channel: string, ...args: unknown[]): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, ...args);
+  }
+}
 
 // every helper process we spawn (tracert, icon cache refresh, ...) is tracked so
 // quitting can kill whatever is still running instead of leaving orphans behind
@@ -203,6 +211,14 @@ const shutdown = createShutdown({
       nativeSnap = null;
     },
     () => {
+      if (initialUpdateCheckTimer) {
+        clearTimeout(initialUpdateCheckTimer);
+        initialUpdateCheckTimer = null;
+      }
+      if (bundleCheckInterval) {
+        clearInterval(bundleCheckInterval);
+        bundleCheckInterval = null;
+      }
       poTokenService?.destroy();
       poTokenService = null;
     },
@@ -237,7 +253,11 @@ let pendingDeeplink: DeeplinkTarget | null = findDeeplinkArg(process.argv)
 
 function deliverDeeplink(target: DeeplinkTarget | null) {
   if (!target) return;
-  if (mainWindow && !mainWindow.webContents.isLoading()) {
+  if (
+    mainWindow &&
+    !mainWindow.isDestroyed() &&
+    !mainWindow.webContents.isLoading()
+  ) {
     mainWindow.webContents.send("deeplink:open", target);
   } else {
     pendingDeeplink = target;
@@ -245,7 +265,7 @@ function deliverDeeplink(target: DeeplinkTarget | null) {
 }
 
 function flushPendingDeeplink() {
-  if (pendingDeeplink && mainWindow) {
+  if (pendingDeeplink && mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send("deeplink:open", pendingDeeplink);
     pendingDeeplink = null;
   }
@@ -539,7 +559,7 @@ function createWindow() {
       peekUpdate: async () =>
         bundleManager ? bundleManager.peekUpdate() : { kind: "inactive" },
     },
-    { emit: (line) => mainWindow?.webContents.send("bundle:stamp", line) },
+    { emit: (line) => sendToMain("bundle:stamp", line) },
   );
   mainWindow.webContents.on("console-message", (_event, level) => {
     if (level >= 3) bundleErrorStamp.onRendererError();
@@ -737,7 +757,13 @@ if (!gotTheLock) {
     // window controls
     ipcMain.handle("window:minimize", () => {
       // cannot minimize a native fullscreen window or under hyprland tiling wm
-      if (!mainWindow || mainWindow.isFullScreen() || isHyprland) return;
+      if (
+        !mainWindow ||
+        mainWindow.isDestroyed() ||
+        mainWindow.isFullScreen() ||
+        isHyprland
+      )
+        return;
       // windows 11 + add-on: the window flies into the overlay pill it is about to become
       if (
         nativeSnap &&
@@ -747,7 +773,9 @@ if (!gotTheLock) {
         const overlay = overlayManager;
         void nativeSnap.toOverlay(
           (beforeShow) => overlay.openForTransition(beforeShow),
-          () => mainWindow?.minimize(),
+          () => {
+            if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
+          },
         );
         return;
       }
@@ -755,7 +783,7 @@ if (!gotTheLock) {
     });
 
     ipcMain.handle("window:toggle-maximize", () => {
-      if (!mainWindow) return;
+      if (!mainWindow || mainWindow.isDestroyed()) return;
       // on macos, frameless windows enter native fullscreen mode
       if (process.platform === "darwin") {
         mainWindow.setFullScreen(!mainWindow.isFullScreen());
@@ -789,11 +817,12 @@ if (!gotTheLock) {
     });
 
     ipcMain.handle("window:close", () => {
-      mainWindow?.close();
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
     });
 
     ipcMain.handle("window:is-maximized", () => {
-      return mainWindow?.isMaximized() ?? false;
+      if (!mainWindow || mainWindow.isDestroyed()) return false;
+      return mainWindow.isMaximized();
     });
 
     ipcMain.handle("window:is-fullscreen", () => {
@@ -1605,7 +1634,8 @@ if (!gotTheLock) {
     };
 
     ipcMain.on("window:drag-start", () => {
-      if (!mainWindow || mainWindow.isFullScreen()) return;
+      if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isFullScreen())
+        return;
       dragging = true;
       if (mainWindow.isMaximized()) restoreForDrag();
       beginDrag();
@@ -1619,7 +1649,8 @@ if (!gotTheLock) {
     });
 
     ipcMain.on("window:drag-move", () => {
-      if (!mainWindow || mainWindow.isFullScreen()) return;
+      if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isFullScreen())
+        return;
       if (mainWindow.isMaximized()) {
         restoreForDrag();
         beginDrag();
@@ -2068,7 +2099,7 @@ if (!gotTheLock) {
     }
 
     autoUpdater.on("update-available", (info) => {
-      mainWindow?.webContents.send("updater:update-available", {
+      sendToMain("updater:update-available", {
         version: info.version,
         releaseDate: info.releaseDate,
         releaseNotes:
@@ -2077,7 +2108,7 @@ if (!gotTheLock) {
     });
 
     autoUpdater.on("download-progress", (progressObj) => {
-      mainWindow?.webContents.send("updater:download-progress", {
+      sendToMain("updater:download-progress", {
         percent: Math.round(progressObj.percent * 10) / 10,
         transferred: progressObj.transferred,
         total: progressObj.total,
@@ -2094,7 +2125,7 @@ if (!gotTheLock) {
           filePath: String((info as any).downloadedFile),
         };
       }
-      mainWindow?.webContents.send("updater:update-downloaded", {
+      sendToMain("updater:update-downloaded", {
         version: info.version,
       });
     });
@@ -2116,7 +2147,7 @@ if (!gotTheLock) {
         return; // Silently ignore missing update configuration / 404s; GitHub API check handles it
       }
 
-      mainWindow?.webContents.send("updater:error", {
+      sendToMain("updater:error", {
         message: msg || "Update check failed",
       });
     });
@@ -2245,7 +2276,7 @@ if (!gotTheLock) {
       if (!downloadedUpdateInfo?.filePath) {
         const msg = "Instalador da atualização não encontrado para verificação.";
         console.error("\x1b[31m updater \x1b[0m", msg);
-        mainWindow?.webContents.send("updater:error", { message: msg });
+        sendToMain("updater:error", { message: msg });
         return false;
       }
       try {
@@ -2258,7 +2289,7 @@ if (!gotTheLock) {
             "\x1b[31m updater \x1b[0m Ed25519 verification failed:",
             verification.error,
           );
-          mainWindow?.webContents.send("updater:error", {
+          sendToMain("updater:error", {
             message: verification.error,
           });
           return false;
@@ -2266,7 +2297,7 @@ if (!gotTheLock) {
       } catch (err: any) {
         const msg = err?.message || "Falha ao verificar assinatura da atualização.";
         console.error("\x1b[31m updater \x1b[0m Ed25519 verification threw:", msg);
-        mainWindow?.webContents.send("updater:error", { message: msg });
+        sendToMain("updater:error", { message: msg });
         return false;
       }
       setImmediate(() => {
@@ -2324,7 +2355,8 @@ if (!gotTheLock) {
 
     // automatic update check after window initialization (packaged app only)
     if (app.isPackaged) {
-      setTimeout(() => {
+      initialUpdateCheckTimer = setTimeout(() => {
+        initialUpdateCheckTimer = null;
         autoUpdater.checkForUpdates().catch((err) => {
           console.error(
             "\x1b[31m updater \x1b[0m background check error:",
@@ -2334,7 +2366,7 @@ if (!gotTheLock) {
       }, 4000);
 
       // check for OTA bundles every 15 minutes silently in background
-      setInterval(
+      bundleCheckInterval = setInterval(
         () => {
           bundleManager?.checkForUpdates().catch(() => {});
         },

@@ -67,6 +67,7 @@ export function createBundleErrorStamp(
   let timer: ReturnType<typeof setTimeout> | null = null;
   let lastEmitAt = Number.NEGATIVE_INFINITY;
   let cachedUpdate: { state: BundleUpdateState; at: number } | null = null;
+  let disposed = false;
 
   const readUpdate = async (): Promise<BundleUpdateState> => {
     const cacheMs =
@@ -82,13 +83,15 @@ export function createBundleErrorStamp(
 
   const emitStamp = async () => {
     timer = null;
+    if (disposed) return;
     lastEmitAt = now();
-    options.emit(
-      formatBundleStamp(source.getVersionInfo(), await readUpdate()),
-    );
+    const update = await readUpdate();
+    if (disposed) return;
+    options.emit(formatBundleStamp(source.getVersionInfo(), update));
   };
 
   const onRendererError = () => {
+    if (disposed) return;
     if (timer) clearTimeout(timer);
     const sinceLastEmit = now() - lastEmitAt;
     const wait = Math.max(quietMs, minIntervalMs - sinceLastEmit);
@@ -96,6 +99,7 @@ export function createBundleErrorStamp(
   };
 
   const dispose = () => {
+    disposed = true;
     if (timer) clearTimeout(timer);
     timer = null;
   };

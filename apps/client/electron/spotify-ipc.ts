@@ -277,18 +277,8 @@ export function registerSpotifyIpc(): {
 
     return new Promise((resolve) => {
       let resolved = false;
-      const cleanup = (token: string | null) => {
-        if (resolved) return;
-        resolved = true;
-        if (!bgWindow.isDestroyed()) {
-          bgWindow.destroy();
-        }
-        resolve(token);
-      };
-
-      const timeout = setTimeout(() => {
-        cleanup(capturedBearerToken);
-      }, 12_000);
+      let timeout: ReturnType<typeof setTimeout> | null = null;
+      let checkInterval: ReturnType<typeof setInterval> | null = null;
 
       const bgWindow = new BrowserWindow({
         show: false,
@@ -302,25 +292,44 @@ export function registerSpotifyIpc(): {
         },
       });
 
+      const cleanup = (token: string | null) => {
+        if (resolved) return;
+        resolved = true;
+        if (timeout) {
+          clearTimeout(timeout);
+          timeout = null;
+        }
+        if (checkInterval) {
+          clearInterval(checkInterval);
+          checkInterval = null;
+        }
+        if (!bgWindow.isDestroyed()) {
+          bgWindow.destroy();
+        }
+        resolve(token);
+      };
+
+      timeout = setTimeout(() => {
+        cleanup(capturedBearerToken);
+      }, 12_000);
+
       bgWindow.webContents.setUserAgent(CHROME_USER_AGENT);
 
-      const checkInterval = setInterval(() => {
+      checkInterval = setInterval(() => {
         if (capturedBearerToken && capturedBearerToken.startsWith("BQ")) {
-          clearInterval(checkInterval);
-          clearTimeout(timeout);
           cleanup(capturedBearerToken);
         }
       }, 400);
 
+      bgWindow.on("closed", () => {
+        cleanup(capturedBearerToken);
+      });
+
       bgWindow.webContents.on("did-fail-load", () => {
-        clearInterval(checkInterval);
-        clearTimeout(timeout);
         cleanup(capturedBearerToken);
       });
 
       bgWindow.loadURL("https://open.spotify.com/").catch(() => {
-        clearInterval(checkInterval);
-        clearTimeout(timeout);
         cleanup(capturedBearerToken);
       });
     });

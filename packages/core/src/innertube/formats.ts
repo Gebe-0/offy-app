@@ -29,13 +29,23 @@ export function extractAudioFormats(playerResponse: unknown): AudioFormat[] {
       const url = str(format.url);
       const mimeType = str(format.mimeType);
       if (itag === undefined || !url || !mimeType || !mimeType.startsWith("audio/")) return null;
-      const contentLength = num(format.contentLength);
+      const rawLength = format.contentLength;
+      const parsedLength =
+        typeof rawLength === "number"
+          ? rawLength
+          : typeof rawLength === "string" && rawLength.trim() !== ""
+            ? Number(rawLength)
+            : undefined;
+      const contentLength =
+        parsedLength !== undefined && Number.isFinite(parsedLength) && parsedLength > 0
+          ? parsedLength
+          : undefined;
       return {
         itag,
         url,
         mimeType,
         bitrate: num(format.bitrate) ?? num(format.averageBitrate) ?? 0,
-        ...(contentLength && contentLength > 0 ? { contentLength } : {}),
+        ...(contentLength ? { contentLength } : {}),
       };
     })
     .filter((format): format is AudioFormat => Boolean(format));

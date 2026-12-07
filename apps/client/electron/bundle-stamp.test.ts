@@ -96,4 +96,25 @@ describe("createBundleErrorStamp", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(emitted).toHaveLength(0);
   });
+
+  it("does not emit if disposed while peekUpdate is in flight", async () => {
+    const emitted: string[] = [];
+    let resolvePeek!: (state: BundleUpdateState) => void;
+    const stamp = createBundleErrorStamp(
+      {
+        getVersionInfo: () => info,
+        peekUpdate: () =>
+          new Promise<BundleUpdateState>((resolve) => {
+            resolvePeek = resolve;
+          }),
+      },
+      { emit: (line) => emitted.push(line) },
+    );
+    stamp.onRendererError();
+    await vi.advanceTimersByTimeAsync(1000);
+    stamp.dispose();
+    resolvePeek({ kind: "latest" });
+    await Promise.resolve();
+    expect(emitted).toHaveLength(0);
+  });
 });

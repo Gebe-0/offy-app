@@ -490,7 +490,9 @@ export class BundleManager {
       console.log(
         `\x1b[32m[BundleManager]\x1b[0m Successfully installed bundle ${manifest.bundleVersion}`,
       );
-      this.mainWindow?.webContents.send("bundle:ready", newState);
+      if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+        this.mainWindow.webContents.send("bundle:ready", newState);
+      }
 
       return { success: true };
     } catch (err: any) {

@@ -53,6 +53,7 @@ export class PoTokenService {
   private window: BrowserWindow | null = null;
   private ready: Promise<void> | null = null;
   private markReady: (() => void) | null = null;
+  private failReady: ((error: Error) => void) | null = null;
   private nextId = 1;
   private readonly pending = new Map<number, PendingRequest>();
   private idleTimer: NodeJS.Timeout | null = null;
@@ -125,11 +126,20 @@ export class PoTokenService {
       );
       this.markReady = () => {
         clearTimeout(timer);
+        this.markReady = null;
+        this.failReady = null;
         resolve();
       };
-      win.webContents.once("did-fail-load", (_event, _code, description) => {
+      this.failReady = (error: Error) => {
         clearTimeout(timer);
-        reject(new Error(`PO token window failed to load: ${description}`));
+        this.markReady = null;
+        this.failReady = null;
+        reject(error);
+      };
+      win.webContents.once("did-fail-load", (_event, _code, description) => {
+        this.failReady?.(
+          new Error(`PO token window failed to load: ${description}`),
+        );
       });
     });
     this.ready = ready;
@@ -143,7 +153,10 @@ export class PoTokenService {
     if (this.window !== win) return;
     this.window = null;
     this.ready = null;
+    const failReady = this.failReady;
     this.markReady = null;
+    this.failReady = null;
+    failReady?.(new Error("PO token window closed"));
     for (const [id, entry] of this.pending) {
       clearTimeout(entry.timer);
       entry.reject(new Error("PO token window closed"));

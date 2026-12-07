@@ -1,9 +1,16 @@
+import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const electron = vi.hoisted(() => {
   const { EventEmitter } =
     require("node:events") as typeof import("node:events");
+  const nodePath = require("node:path") as typeof import("node:path");
+  const userDataDir = nodePath.join(
+    require("node:os").tmpdir(),
+    "liner-overlay-test-missing",
+  );
+  const appPathDir = nodePath.join(userDataDir, "app");
   const ipcOn = new Map<string, (...args: unknown[]) => unknown>();
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const windows: FakeWindow[] = [];
@@ -58,8 +65,9 @@ const electron = vi.hoisted(() => {
     isVisible() {
       return this.visible;
     }
+    focused = false;
     isFocused() {
-      return false;
+      return this.focused;
     }
     getBounds() {
       return this.bounds;
@@ -80,6 +88,8 @@ const electron = vi.hoisted(() => {
 
   const display = { workArea: { x: 0, y: 0, width: 1920, height: 1080 } };
   return {
+    userDataDir,
+    appPathDir,
     ipcOn,
     handlers,
     windows,
@@ -97,9 +107,11 @@ const electron = vi.hoisted(() => {
         getDisplayMatching: () => display,
       },
       globalShortcut: { register: () => true, unregister: () => {} },
+      shell: { openExternal: vi.fn() },
       app: {
-        getPath: () =>
-          require("node:os").tmpdir() + "/liner-overlay-test-missing",
+        isPackaged: false,
+        getAppPath: () => appPathDir,
+        getPath: () => userDataDir,
       },
     },
   };
@@ -114,6 +126,16 @@ import { OverlayManager } from "./overlay";
 
 type Win = InstanceType<typeof electron.FakeWindow>;
 
+const trustedUrl = () =>
+  pathToFileURL(path.join(electron.appPathDir, "dist", "index.html")).href;
+
+function trustedEvent(sender?: unknown) {
+  return {
+    ...(sender ? { sender } : {}),
+    senderFrame: { url: trustedUrl() },
+  };
+}
+
 function setup(signedIn = true) {
   const manager = new OverlayManager("/preload.cjs", "/dist");
   const main = new electron.FakeWindow({ show: true }) as Win;
@@ -124,7 +146,7 @@ function setup(signedIn = true) {
   );
   const overlays = () => electron.windows.filter((w) => w !== main) as Win[];
   const ready = (win: Win) =>
-    electron.ipcOn.get("overlay:ready")?.({ sender: win.webContents });
+    electron.ipcOn.get("overlay:ready")?.(trustedEvent(win.webContents));
   return { manager, main, overlays, ready };
 }
 
@@ -224,7 +246,13 @@ describe("OverlayManager", () => {
   it("allows only the loaded bundle as a local navigation target", () => {
     vi.stubEnv("VITE_DEV_SERVER_URL", undefined);
     const { manager, overlays } = setup();
-    const index = "/bundles/v42/dist/index.html";
+    const index = path.join(
+      electron.userDataDir,
+      "bundles",
+      "v42",
+      "dist",
+      "index.html",
+    );
     manager.setIndexPathResolver(() => index);
     manager.showOverlay();
     const contents = overlays()[0].webContents;
@@ -234,7 +262,8 @@ describe("OverlayManager", () => {
       url: `${pathToFileURL(index).href}#/overlay`, preventDefault: allow,
     });
     contents.emit("will-redirect", {
-      url: pathToFileURL("/bundles/v42/dist/other.html").href, preventDefault: block,
+      url: pathToFileURL(path.join(electron.userDataDir, "other.html")).href,
+      preventDefault: block,
     });
     expect(allow).not.toHaveBeenCalled();
     expect(block).toHaveBeenCalledOnce();
@@ -326,7 +355,7 @@ describe("OverlayManager", () => {
     await vi.advanceTimersByTimeAsync(600);
     const [overlay] = overlays();
     electron.ipcOn.get("overlay:update-settings")?.(
-      {},
+      trustedEvent(),
       { alwaysOnTop: true, position: "top-right" },
     );
     ready(overlay);
@@ -365,44 +394,45 @@ describe("OverlayManager", () => {
         ([channel]) => channel === "overlay:state",
       );
     overlay.webContents.send.mockClear();
+    const track = { id: "t1", title: "Song" };
     for (let i = 0; i < 40; i++)
-      update({}, { status: "playing", positionMs: i * 250 });
+      update(trustedEvent(), { status: "playing", track, positionMs: i * 250 });
     const hiddenForwards = stateSends().length;
 
     manager.showOverlay();
     const onShow = stateSends();
-    update({}, { status: "paused", positionMs: 12_000 });
+    update(trustedEvent(), { status: "paused", track, positionMs: 12_000 });
     const visibleForwards = stateSends().length - onShow.length;
 
     manager.closeOverlay();
     await vi.advanceTimersByTimeAsync(100);
     overlay.webContents.send.mockClear();
-    update({}, { status: "playing", positionMs: 13_000 });
+    update(trustedEvent(), { status: "playing", track, positionMs: 13_000 });
     process.stdout.write(
       `[perf] overlay main forwards to hidden window: ${hiddenForwards} of 40 updates\n`,
     );
 
     expect(hiddenForwards).toBe(0);
     expect(onShow).toHaveLength(1);
-    expect(onShow[0][1]).toEqual({ status: "playing", positionMs: 9_750 });
+    expect(onShow[0][1]).toEqual({ status: "playing", track, positionMs: 9_750 });
     expect(visibleForwards).toBe(1);
     expect(stateSends()).toHaveLength(0);
     expect(
-      await electron.handlers.get("overlay:get-initial-state")?.(),
-    ).toEqual({ status: "playing", positionMs: 13_000 });
+      await electron.handlers.get("overlay:get-initial-state")?.(trustedEvent()),
+    ).toEqual({ status: "playing", track, positionMs: 13_000, visible: false });
   });
 
   it("does not keep a hidden overlay warm when auto-show on minimize is off", async () => {
     const { overlays } = setup();
     electron.ipcOn.get("overlay:update-settings")?.(
-      {},
+      trustedEvent(),
       { autoShowOnMinimize: false },
     );
     await vi.advanceTimersByTimeAsync(5_000);
     expect(overlays()).toHaveLength(0);
 
     electron.ipcOn.get("overlay:update-settings")?.(
-      {},
+      trustedEvent(),
       { autoShowOnMinimize: true },
     );
     await vi.advanceTimersByTimeAsync(600);
@@ -412,7 +442,7 @@ describe("OverlayManager", () => {
   it("drops an idle hidden overlay after a few minutes unless it is kept warm", async () => {
     const { manager, overlays, ready } = setup();
     electron.ipcOn.get("overlay:update-settings")?.(
-      {},
+      trustedEvent(),
       { autoShowOnMinimize: false },
     );
     manager.showOverlay();
@@ -435,7 +465,8 @@ describe("OverlayManager", () => {
   });
 
   it("keeps the warm overlay around when auto-show on minimize is on", async () => {
-    const { manager, overlays, ready } = setup();
+    const { manager, main, overlays, ready } = setup();
+    main.focused = true;
     await vi.advanceTimersByTimeAsync(600);
     const [overlay] = overlays();
     ready(overlay);

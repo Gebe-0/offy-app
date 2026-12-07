@@ -28,12 +28,13 @@ export function metaFromPlayerResponse(response: unknown): VideoMeta | null {
       ? details.channelId.trim()
       : undefined;
 
+  const lengthSeconds = Number(details.lengthSeconds ?? 0);
   return {
     id,
     title,
     artists,
     ...(artistId ? { artistId } : {}),
-    durationMs: Math.max(0, Math.round(Number(details.lengthSeconds ?? 0) * 1000)),
+    durationMs: Number.isFinite(lengthSeconds) ? Math.max(0, Math.round(lengthSeconds * 1000)) : 0,
     coverUrl: cover,
   };
 }

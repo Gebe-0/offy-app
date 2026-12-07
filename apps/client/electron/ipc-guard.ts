@@ -90,7 +90,14 @@ export function confineToApp(contents: WebContents): void {
     event.preventDefault();
     openIfWeb(url);
   });
+  contents.on("will-frame-navigate", (details) => {
+    if (isAppUrl(details.url)) return;
+    details.preventDefault();
+    openIfWeb(details.url);
+  });
   contents.on("will-redirect", (event, url) => {
-    if (!isAppUrl(url)) event.preventDefault();
+    const targetUrl =
+      typeof url === "string" ? url : (event as { url?: string }).url;
+    if (!isAppUrl(targetUrl)) event.preventDefault();
   });
 }

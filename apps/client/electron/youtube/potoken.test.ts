@@ -181,4 +181,11 @@ describe("PoTokenService", () => {
     });
     expect(sessions).toBe(1);
   });
+
+  it("rejects pending start immediately when destroyed before ready", async () => {
+    const service = new PoTokenService("/preload.cjs");
+    const call = service.mint("early");
+    service.destroy();
+    await expect(call).rejects.toThrow("PO token window closed");
+  });
 });

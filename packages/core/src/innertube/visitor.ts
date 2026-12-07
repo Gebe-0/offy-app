@@ -32,13 +32,14 @@ export function resetVisitorData(): void {
 
 export async function getVisitorData(signal?: AbortSignal): Promise<string> {
   if (cached && cached.expiresAt > Date.now()) return cached.value;
+  if (signal?.aborted) return cached?.value ?? "";
   if (pending) return pending;
 
   pending = (async () => {
     try {
       const res = await fetch("https://www.youtube.com/sw.js_data", {
         headers: { "user-agent": UA, accept: "*/*" },
-        signal,
+        signal: AbortSignal.timeout(8_000),
       });
       if (!res.ok) throw new Error(`sw.js_data ${res.status}`);
       const parsed = parseVisitorData(await res.text());
