@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ACCENT_COLORS,
+  MONOCHROME_ACCENT,
+  MONOCHROME_SECONDARY,
   accentTones,
   type AccentColor,
 } from "../../store/accentStore";
@@ -71,15 +73,42 @@ export function AccentPicker({
         className="pointer-events-none absolute block max-w-none"
         style={{ left: -RING_PAD, top: -RING_PAD }}
       >
-        {ACCENT_COLORS.map((color, i) => (
-          <circle
-            key={color}
-            cx={centerOf(i)}
-            cy={HEIGHT / 2}
-            r={SIZE / 2}
-            fill={accentTones(color, dark).fill}
-          />
-        ))}
+        <defs>
+          <linearGradient
+            id="accent-monochrome-split"
+            x1="0%"
+            y1="0%"
+            x2="100%"
+            y2="100%"
+          >
+            <stop offset="50%" stopColor={MONOCHROME_ACCENT} />
+            <stop offset="50%" stopColor={MONOCHROME_SECONDARY} />
+          </linearGradient>
+        </defs>
+        {ACCENT_COLORS.map((color, i) => {
+          const isMono = color === MONOCHROME_ACCENT;
+          return (
+            <circle
+              key={color}
+              cx={centerOf(i)}
+              cy={HEIGHT / 2}
+              r={SIZE / 2}
+              fill={
+                isMono
+                  ? "url(#accent-monochrome-split)"
+                  : accentTones(color, dark).fill
+              }
+              stroke={
+                isMono
+                  ? dark
+                    ? "rgba(255,255,255,0.18)"
+                    : "rgba(0,0,0,0.12)"
+                  : undefined
+              }
+              strokeWidth={isMono ? 1 : undefined}
+            />
+          );
+        })}
         <circle
           className={
             canTransition
@@ -93,7 +122,12 @@ export function AccentPicker({
           strokeWidth={RING_WIDTH}
           style={{
             cx: centerOf(index),
-            stroke: accentTones(shown, dark).fill,
+            stroke:
+              shown === MONOCHROME_ACCENT
+                ? dark
+                  ? "#52525B"
+                  : "#18181B"
+                : accentTones(shown, dark).fill,
           }}
         />
       </svg>

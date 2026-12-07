@@ -3,6 +3,9 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { debouncedStorage } from "@/shared/utils/storage";
 import { DARK_INK, deepTone } from "../lib/accentTone";
 
+export const MONOCHROME_ACCENT = "#000000" as const;
+export const MONOCHROME_SECONDARY = "#3A3A3D" as const;
+
 export const ACCENT_COLORS = [
   "#FAFF6E",
   "#9FFF57",
@@ -12,6 +15,7 @@ export const ACCENT_COLORS = [
   "#CAFFE9",
   "#FF4545",
   "#8D76FF",
+  MONOCHROME_ACCENT,
 ] as const;
 
 export type AccentColor = (typeof ACCENT_COLORS)[number];
@@ -26,6 +30,12 @@ function isAccentColor(value: unknown): value is AccentColor {
 }
 
 export function accentTones(accent: AccentColor, dark: boolean) {
+  if (accent === MONOCHROME_ACCENT) {
+    if (dark) {
+      return { fill: "#2C2C2F", text: "#A1A1AA", ink: "#ffffff" };
+    }
+    return { fill: "#0A0A0A", text: "#2E2E32", ink: "#ffffff" };
+  }
   if (dark) return { fill: accent, text: accent, ink: DARK_INK };
   if (accent === DEFAULT_ACCENT) {
     return { fill: "#c4e8a8", text: "#86b864", ink: DARK_INK };
