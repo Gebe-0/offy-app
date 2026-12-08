@@ -151,11 +151,11 @@ app.addHook("onRequest", async (request, reply) => {
   }
   const clientVer = String(request.headers["x-client-version"] ?? "").trim();
   if (!clientVer || isVersionOlder(clientVer, MIN_CLIENT_VERSION)) {
-    const msg = "Baixe a nova versão no GitHub e tente novamente.";
+    const msg = "Baixe a nova versão do OFFY e tente novamente.";
     return reply.status(426).send({
       code: "UPDATE_REQUIRED",
       minVersion: MIN_CLIENT_VERSION,
-      downloadUrl: "https://github.com/Gebe-0/offy-app/releases/latest",
+      downloadUrl: "https://api.cloudfy.shop/download/windows",
       message: msg,
     });
   }

@@ -446,7 +446,7 @@ export function renderNotFoundHtml(options?: {
         <a href="offy://home" class="btn-primary">
           Abrir o OFFY
         </a>
-        <a href="https://github.com/Gebe-0/offy-app/releases/latest" class="btn-secondary" target="_blank" rel="noopener noreferrer">
+        <a href="https://api.cloudfy.shop/download/windows" class="btn-secondary" target="_blank" rel="noopener noreferrer">
           Baixar reprodutor para Windows
         </a>
       </div>
@@ -524,7 +524,7 @@ export function renderShareHtml(
         <a href="${safeDeepLink}" class="btn-primary" id="openBtn">
           Abrir no OFFY
         </a>
-        <a href="https://github.com/Gebe-0/offy-app/releases/latest" class="btn-secondary" target="_blank" rel="noopener noreferrer">
+        <a href="https://api.cloudfy.shop/download/windows" class="btn-secondary" target="_blank" rel="noopener noreferrer">
           Baixar reprodutor para Windows
         </a>
       </div>

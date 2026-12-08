@@ -1051,7 +1051,7 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
         Copiar Código
       </button>
 
-      <a href="https://github.com/Gebe-0/offy-app/releases/latest" class="btn-secondary" target="_blank" rel="noopener noreferrer">
+      <a href="https://api.cloudfy.shop/download/windows" class="btn-secondary" target="_blank" rel="noopener noreferrer">
         Baixar o OFFY para Windows
       </a>
     </div>
