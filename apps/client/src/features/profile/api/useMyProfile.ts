@@ -137,8 +137,28 @@ export function useMyProfile(userId: string | null, active: boolean) {
   );
 
   useEffect(() => {
+    setStatus("loading");
+    setIdentity(null);
+    setModules(null);
+    setFriends(undefined);
+    setLayout(undefined);
+    setIncomingRequests(0);
+  }, [userId]);
+
+  useEffect(() => {
     if (active) void reload();
   }, [active, reload]);
+
+  // Reload profile immediately when a subscription becomes active (prevents stuck 402 error state)
+  useEffect(() => {
+    const onActivated = () => {
+      setStatus("loading");
+      void reload(true);
+    };
+    window.addEventListener("offy:subscription-activated", onActivated);
+    return () =>
+      window.removeEventListener("offy:subscription-activated", onActivated);
+  }, [reload]);
 
   // the library changed while the profile is open: unsaving an album the saved releases module
   // showed empties and hides that module on the server (and moves the revision), so read it again

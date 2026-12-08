@@ -1,3 +1,5 @@
+import { getAuthSession } from "@/shared/api/auth-session";
+
 export interface SpotifyAccount {
   id: string;
   name: string;
@@ -9,6 +11,44 @@ export interface SpotifyAccount {
 const AUTH_CHANGED_EVENT = "spotify-auth:changed";
 const HAS_SESSION_STORAGE_KEY = "offy:spotify:has-session";
 const ACCOUNT_STORAGE_KEY = "offy:spotify:cached-account";
+const OWNER_USER_STORAGE_KEY = "offy:spotify:owner-user-id";
+
+function getStoredOwnerUserId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return localStorage.getItem(OWNER_USER_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setStoredOwnerUserId(userId: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (userId) localStorage.setItem(OWNER_USER_STORAGE_KEY, userId);
+    else localStorage.removeItem(OWNER_USER_STORAGE_KEY);
+  } catch {}
+}
+
+export async function ensureSpotifyOwnerMatches(
+  userId: string | null,
+  forceClearForNewAccount = false,
+): Promise<void> {
+  if (typeof window === "undefined") return;
+  const owner = getStoredOwnerUserId();
+  const hasAny =
+    Boolean(cachedAccount) ||
+    Boolean(owner) ||
+    localStorage.getItem(HAS_SESSION_STORAGE_KEY) === "true";
+  if (!hasAny) return;
+  if (forceClearForNewAccount || !userId || (owner && owner !== userId)) {
+    await signOutSpotify();
+    return;
+  }
+  if (!owner && userId) {
+    setStoredOwnerUserId(userId);
+  }
+}
 
 function loadInitialAccount(): SpotifyAccount | null {
   if (typeof window === "undefined") return null;
@@ -42,6 +82,14 @@ export function onSpotifyAuthChanged(listener: () => void): () => void {
 export async function initSpotifyAuth(): Promise<SpotifyAccount | null> {
   if (typeof window === "undefined") return null;
 
+  const activeUserId = getAuthSession()?.user?.id ?? null;
+  const storedOwner = getStoredOwnerUserId();
+  if (activeUserId && storedOwner && storedOwner !== activeUserId) {
+    await signOutSpotify();
+    isInitialized = true;
+    return null;
+  }
+
   try {
     const session = await window.offyElectron?.spotifyAuth?.getSession();
     if (session?.account) {
@@ -51,6 +99,9 @@ export async function initSpotifyAuth(): Promise<SpotifyAccount | null> {
           ACCOUNT_STORAGE_KEY,
           JSON.stringify(session.account),
         );
+        if (activeUserId && !storedOwner) {
+          localStorage.setItem(OWNER_USER_STORAGE_KEY, activeUserId);
+        }
       } catch {}
       const prev = cachedAccount;
       const next = session.account;
@@ -129,6 +180,10 @@ export async function signInWithSpotify(): Promise<{
           ACCOUNT_STORAGE_KEY,
           JSON.stringify(result.session.account),
         );
+        const activeUserId = getAuthSession()?.user?.id ?? null;
+        if (activeUserId) {
+          localStorage.setItem(OWNER_USER_STORAGE_KEY, activeUserId);
+        }
       } catch {}
       cachedAccount = result.session.account;
       isInitialized = true;
@@ -150,9 +205,10 @@ export async function signOutSpotify(): Promise<boolean> {
   try {
     localStorage.removeItem(HAS_SESSION_STORAGE_KEY);
     localStorage.removeItem(ACCOUNT_STORAGE_KEY);
+    localStorage.removeItem(OWNER_USER_STORAGE_KEY);
   } catch {}
+  cachedAccount = null;
   if (typeof window === "undefined" || !window.offyElectron?.spotifyAuth) {
-    cachedAccount = null;
     notifyAuthChanged();
     return true;
   }

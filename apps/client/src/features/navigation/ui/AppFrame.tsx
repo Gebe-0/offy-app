@@ -28,6 +28,11 @@ import {
 import Header from "./Header";
 import Sidebar from "./Sidebar";
 import { cn } from "@/shared/lib";
+import { queryCache } from "@/shared/cache/queryCache";
+import {
+  clearPersistedScreenCache,
+  clearScreenCache,
+} from "@/shared/cache/screenCache";
 import { requestOpenProfile } from "@/shared/utils/openProfile";
 import WindowControlsNotch from "./WindowControlsNotch";
 import RightDrawer from "./RightDrawer";
@@ -261,6 +266,9 @@ export default function AppFrame({ children }: AppFrameProps) {
   const [subEpoch, setSubEpoch] = useState(0);
   useEffect(() => {
     const onActivated = () => {
+      queryCache.clear();
+      clearScreenCache();
+      clearPersistedScreenCache();
       setSubEpoch((n) => n + 1);
       window.dispatchEvent(new Event("library:changed"));
     };

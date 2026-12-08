@@ -20,6 +20,7 @@ import { useSearchHistoryStore } from "@/features/search/store/searchHistoryStor
 import { useDiscordLinkStore } from "@/features/discord/store/discordLinkStore";
 import { useImportStore } from "@/features/library/store/importStore";
 import { prefersSignOutWithLiner, signOutYoutube } from "@/shared/youtube";
+import { ensureSpotifyOwnerMatches, signOutSpotify } from "@/shared/spotify";
 
 let logoutInFlight: Promise<void> | null = null;
 
@@ -118,6 +119,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
   login: async (email, password) => {
     const result = await api.login(email, password);
+    void ensureSpotifyOwnerMatches(result.user.id);
     queryCache.clear();
     clearScreenCache();
     clearPersistedScreenCache();
@@ -128,6 +130,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
   register: async (email, password, username, displayName) => {
     const result = await api.register(email, password, username, displayName);
+    await ensureSpotifyOwnerMatches(result.user.id, true).catch(() => {});
     queryCache.clear();
     clearScreenCache();
     clearPersistedScreenCache();
@@ -154,6 +157,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
   acceptTokens: (tokens) => {
     setAuthSession(tokens);
+    void ensureSpotifyOwnerMatches(tokens.user.id);
     queryCache.clear();
     clearScreenCache();
     clearPersistedScreenCache();
@@ -185,6 +189,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         window.location.hash = "#/";
       }
       if (prefersSignOutWithLiner()) void signOutYoutube().catch(() => {});
+      await signOutSpotify().catch(() => {});
       queryCache.clear();
       clearScreenCache();
       clearPersistedScreenCache();

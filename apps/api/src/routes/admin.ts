@@ -400,13 +400,13 @@ const ADMIN_HTML = `<!DOCTYPE html>
   .btn-ghost:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border-strong); }
 
   /* Compact Row Action Buttons */
-  .act-group { display: inline-flex; align-items: center; gap: 5px; }
+  .act-group { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px; }
   .act {
     font: inherit;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 600;
-    padding: 5px 9px;
-    border-radius: 7px;
+    padding: 4px 7px;
+    border-radius: 6px;
     border: 1px solid var(--border);
     background: var(--surface-2);
     color: var(--text-2);
@@ -463,11 +463,11 @@ const ADMIN_HTML = `<!DOCTYPE html>
   .seg button.active { background: var(--surface-2); color: var(--text); }
 
   /* Tables */
-  .table-wrap { overflow-x: auto; }
+  .table-wrap { overflow-x: hidden; }
   table { width: 100%; border-collapse: collapse; }
   th {
     text-align: left;
-    padding: 10px 14px;
+    padding: 10px 10px;
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
@@ -478,14 +478,14 @@ const ADMIN_HTML = `<!DOCTYPE html>
     white-space: nowrap;
   }
   td {
-    padding: 11px 14px;
+    padding: 10px 10px;
     border-bottom: 1px solid var(--border);
     vertical-align: middle;
   }
   tbody tr:hover { background: rgba(255, 255, 255, 0.018); }
   tbody tr:last-child td { border-bottom: 0; }
 
-  .user-cell { display: flex; align-items: center; gap: 10px; min-width: 180px; }
+  .user-cell { display: flex; align-items: center; gap: 9px; min-width: 130px; }
   .avatar {
     width: 30px;
     height: 30px;
@@ -1165,7 +1165,7 @@ async function toggleDisableUser(btn, userId, username, shouldDisable) {
       body: JSON.stringify({ disabled: shouldDisable }),
     });
     notify(shouldDisable ? "Conta @" + username + " desativada" : "Conta @" + username + " reativada");
-    await refresh();
+    await loadAll();
   } catch (err) {
     notify(err.message || "Falha ao atualizar status da conta", true);
     btn.disabled = false;

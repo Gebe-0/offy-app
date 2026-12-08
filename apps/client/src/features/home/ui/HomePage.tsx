@@ -12,11 +12,18 @@ import { useDailyMixes } from "../hooks/useDailyMixes";
 import { useMostSaved, usePopularAlbums } from "../hooks/useExploreCollections";
 import { useTranslation } from "@/languages";
 import { useModalStore } from "@/features/library/store/modalStore";
+import { usePlayerStore } from "@/features/player";
 import Button from "@/shared/ui/Button";
 import { useHomeBackdrop } from "../hooks/useHomeBackdrop";
 
 export default function HomePage() {
   const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const onActivated = () => setAttempt((n) => n + 1);
+    window.addEventListener("offy:subscription-activated", onActivated);
+    return () =>
+      window.removeEventListener("offy:subscription-activated", onActivated);
+  }, []);
   return <HomeFeed key={attempt} onRetry={() => setAttempt((n) => n + 1)} />;
 }
 
@@ -39,6 +46,7 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
     isError: mixesError,
   } = useDailyMixes();
   const hasMixes = dailyMixes.length > 0;
+  const hasCurrentTrack = usePlayerStore((s) => Boolean(s.currentTrack));
   const homeBackdrop = useHomeBackdrop(dailyMixes);
 
   const hasMixesSlot = hasMixes || mixesLoading;
@@ -48,6 +56,7 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
     !recentError &&
     !mixesError &&
     !hasMixes &&
+    !hasCurrentTrack &&
     recentlyPlayed.length === 0;
   const isDataLoading =
     tracksLoading ||
@@ -65,7 +74,8 @@ function HomeFeed({ onRetry }: { onRetry: () => void }) {
     listeningNow.length === 0 &&
     !recentlyPlayed?.length &&
     !popularTracksAllTime?.length &&
-    mostSaved.length === 0;
+    mostSaved.length === 0 &&
+    (recentError || mixesError);
   const [skeletonExited, setSkeletonExited] = useState(() => !isDataLoading);
 
   useEffect(() => {

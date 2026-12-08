@@ -179,6 +179,7 @@ class PlaybackTelemetryTracker {
   private playedDurationMs = 0;
   private lastTickTime: number | null = null;
   private completed = false;
+  private earlyRecorded = false;
   private loopCount = 0;
   private hasSeekBackward = false;
   private context?: PlaybackContext;
@@ -215,6 +216,7 @@ class PlaybackTelemetryTracker {
     this.playedDurationMs = 0;
     this.lastTickTime = null;
     this.completed = false;
+    this.earlyRecorded = false;
     this.loopCount = 0;
     this.hasSeekBackward = false;
     this.context = radioPlayContext(parsePlaybackContext(contextStr), track.id);
@@ -253,6 +255,44 @@ class PlaybackTelemetryTracker {
         }
       }
       this.lastTickTime = now;
+
+      if (
+        !this.earlyRecorded &&
+        this.playedDurationMs >= 10_000 &&
+        !isLocalTrackId(this.activeTrackId) &&
+        !unknownTrackIds.has(this.activeTrackId)
+      ) {
+        this.earlyRecorded = true;
+        const durationMs =
+          this.trackDurationMs > 0 ? this.trackDurationMs : this.playedDurationMs;
+        const completionRate = Math.min(
+          1.0,
+          Math.max(0.0, durationMs > 0 ? this.playedDurationMs / durationMs : 0),
+        );
+        void this.sendEvent({
+          playbackSessionId: this.playbackSessionId,
+          listeningSessionId: this.getOrCreateListeningSession(),
+          trackId: this.activeTrackId,
+          trackSnapshot: this.activeTrack
+            ? toContractTrack(this.activeTrack)
+            : undefined,
+          playedDurationMs: Math.min(
+            MAX_EVENT_DURATION_MS,
+            Math.round(this.playedDurationMs),
+          ),
+          trackDurationMs:
+            this.trackDurationMs > 0 &&
+            this.trackDurationMs <= MAX_EVENT_DURATION_MS
+              ? Math.round(this.trackDurationMs)
+              : undefined,
+          completionRate: Number(completionRate.toFixed(4)),
+          completed: false,
+          skipped: false,
+          loopCount: 0,
+          hasSeekBackward: this.hasSeekBackward,
+          context: this.context,
+        });
+      }
     } else {
       this.lastTickTime = null;
     }
@@ -291,6 +331,7 @@ class PlaybackTelemetryTracker {
     // the api reads the track by id from youtube music or soundcloud; an id no provider knows
     // (404 TRACK_NOT_FOUND) is not reported again this session
     if (
+      !this.earlyRecorded &&
       (this.playedDurationMs >= 3000 || this.completed) &&
       !isLocalTrackId(this.activeTrackId) &&
       !unknownTrackIds.has(this.activeTrackId)
@@ -324,6 +365,7 @@ class PlaybackTelemetryTracker {
     this.lastTickTime = null;
     this.playedDurationMs = 0;
     this.completed = false;
+    this.earlyRecorded = false;
     this.loopCount = 0;
     this.hasSeekBackward = false;
     return reported;

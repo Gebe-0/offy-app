@@ -2002,7 +2002,8 @@
     "downloaded_title": "Update downloaded",
     "downloaded_desc": "Restart OFFY to install version {version}.",
     "install_button": "Install",
-    "error_title": "Update failed"
+    "error_title": "Update failed",
+    "download_manually": "Download manually"
   },
   "track_search": {
     "placeholder_playlist": "Search in playlist",

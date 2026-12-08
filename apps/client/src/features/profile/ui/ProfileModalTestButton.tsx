@@ -56,6 +56,10 @@ function OwnProfileButton({ user }: { user: PublicUser }) {
   const [friendsTab, setFriendsTab] = useState<FriendsTab | null>(null);
   const [local, setLocal] = useState<Partial<ProfileCard>>({});
 
+  useEffect(() => {
+    setLocal({});
+  }, [user.id]);
+
   const mine = useMyProfile(user.id, open);
   const controls = useModuleControls(mine);
   const { identity, reload } = mine;

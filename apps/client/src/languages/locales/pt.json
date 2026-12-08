@@ -2002,7 +2002,8 @@
     "downloaded_title": "Atualização baixada",
     "downloaded_desc": "Reinicie o OFFY para instalar a versão {version}.",
     "install_button": "Instalar",
-    "error_title": "Falha na atualização"
+    "error_title": "Falha na atualização",
+    "download_manually": "Baixar manualmente"
   },
   "track_search": {
     "placeholder_playlist": "Pesquisar na playlist",

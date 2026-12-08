@@ -4,7 +4,10 @@ import { CheckFill, CloseLine, Key2Line, Refresh2Line } from "@mingcute/react";
 import { useAuthStore } from "@/features/auth";
 import pkg from "../../../../package.json";
 import { getApiBaseUrl, getAuthSession } from "@/shared/api";
-import { getValidAccessToken } from "@/shared/api/auth-session";
+import {
+  getValidAccessToken,
+  refreshAuthSession,
+} from "@/shared/api/auth-session";
 import { getDeviceFingerprint } from "@/shared/api/deviceFingerprint";
 import { Button, TextInput, showToast } from "@/shared/ui";
 
@@ -52,18 +55,31 @@ function resolveBillingErrorMessage(err: unknown, fallback: string): string {
 }
 
 export async function billingFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
-  const token = (await getValidAccessToken()) ?? getAuthSession()?.accessToken;
   const deviceFingerprint = await getDeviceFingerprint();
-  const res = await fetch(`${getApiBaseUrl()}${path}`, {
-    ...opts,
-    headers: {
-      "Content-Type": "application/json",
-      "X-Client-Version": pkg.version,
-      ...(deviceFingerprint ? { "X-Device-Fingerprint": deviceFingerprint } : {}),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...opts.headers,
-    },
-  });
+  const run = async (token: string | undefined) =>
+    fetch(`${getApiBaseUrl()}${path}`, {
+      ...opts,
+      credentials: "include",
+      headers: {
+        ...(opts.body ? { "Content-Type": "application/json" } : {}),
+        "X-Client-Version": pkg.version,
+        ...(deviceFingerprint ? { "X-Device-Fingerprint": deviceFingerprint } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...opts.headers,
+      },
+    });
+
+  const initialToken =
+    (await getValidAccessToken()) ?? getAuthSession()?.accessToken;
+  let res = await run(initialToken);
+  if (res.status === 401) {
+    const refreshed = await refreshAuthSession().catch(() => null);
+    const nextToken = refreshed?.accessToken ?? getAuthSession()?.accessToken;
+    if (nextToken && nextToken !== initialToken) {
+      res = await run(nextToken);
+    }
+  }
+
   const data = (await res.json().catch(() => ({}))) as T & {
     message?: string;
     code?: string;
@@ -170,6 +186,11 @@ export default function SubscriptionGate() {
           void logout();
           return null;
         }
+        if (code === "UNAUTHORIZED" || code === "HTTP_401") {
+          showToast("Sua sessão foi encerrada. Entre novamente.", "info");
+          void logout();
+          return null;
+        }
         if (manual) showToast("Erro ao verificar assinatura.", "error");
         return null;
       } finally {
@@ -214,16 +235,15 @@ export default function SubscriptionGate() {
     };
   }, [refreshStatus, loadPlans, logout]);
 
-  // Atualiza automaticamente em tempo real enquanto o usuário está sem plano ou com o modal aberto
+  // Sincroniza em tempo real alterações do painel admin (dias, revogação, desativação, desconexão)
   useEffect(() => {
     if (!userId) return;
-    const shouldPoll = !status?.active || manualOpen;
-    if (!shouldPoll) return;
+    const intervalMs = !status?.active || manualOpen ? 4000 : 10_000;
     const id = window.setInterval(() => {
       if (document.visibilityState === "visible") {
         void refreshStatus(false);
       }
-    }, 4000);
+    }, intervalMs);
     return () => window.clearInterval(id);
   }, [userId, status?.active, manualOpen, refreshStatus]);
 
