@@ -18,6 +18,7 @@ import {
   verifyAccessToken,
 } from "../auth.js";
 import { ApiError, requireUserId, sendError } from "../http.js";
+import { isAllowedEmailDomain } from "../users.js";
 import { checkRateLimit } from "../rateLimit.js";
 import { EMAIL_PATTERN, USERNAME_PATTERN, accountUser } from "../users.js";
 
@@ -32,6 +33,18 @@ function requireEmail(value: unknown): string {
   const email = typeof value === "string" ? value.trim().toLowerCase() : "";
   if (email.length > 254 || !EMAIL_PATTERN.test(email)) {
     throw new ApiError(400, "INVALID_EMAIL", "INVALID_EMAIL");
+  }
+  return email;
+}
+
+function requireAllowedEmail(value: unknown): string {
+  const email = requireEmail(value);
+  if (!isAllowedEmailDomain(email)) {
+    throw new ApiError(
+      400,
+      "Apenas e-mails do Gmail, Proton, Hotmail ou Outlook são permitidos.",
+      "EMAIL_DOMAIN_NOT_ALLOWED",
+    );
   }
   return email;
 }
@@ -76,7 +89,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     try {
       checkRateLimit(`reg:${request.ip}`, 10);
       const body = (request.body ?? {}) as AuthBody;
-      const email = requireEmail(body.email);
+      const email = requireAllowedEmail(body.email);
       const password = requirePassword(body.password);
       const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
       const displayName =
@@ -456,7 +469,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       const userId = requireUserId(request);
       checkRateLimit(`email-change:${userId}`, 5, 60 * 60_000);
       const body = (request.body ?? {}) as { email?: unknown; password?: unknown };
-      const email = requireEmail(body.email);
+      const email = requireAllowedEmail(body.email);
       const [user] = await sql`select * from users where id = ${userId}`;
       if (!user) throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
       if (user.has_password !== false && (typeof body.password !== "string" || !await verifyPassword(body.password, user.password_hash))) {

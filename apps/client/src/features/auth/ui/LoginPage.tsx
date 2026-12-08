@@ -22,6 +22,7 @@ import {
 import { useTranslation } from "@/languages";
 import { cn } from "@/shared/lib";
 import { api } from "@/shared/api";
+import { isAllowedEmailDomain } from "../lib/emailDomain";
 import { EMAIL_RE, requestResetLink } from "../lib/passwordReset";
 import { useUsernameAvailability } from "../hooks/useUsernameAvailability";
 const USERNAME_RE = /^[a-z0-9_]{3,30}$/;
@@ -103,6 +104,8 @@ export default function LoginPage() {
     if (code === "email_already_used")
       return t("login.errors.email_already_used");
     if (code === "username_taken") return t("login.errors.username_taken");
+    if (code === "email_domain_not_allowed")
+      return t("login.errors.email_domain_not_allowed");
     if (code === "invalid_username") return t("login.errors.username_invalid");
     if (code === "invalid_input")
       return t("login.errors.display_name_required");
@@ -121,6 +124,10 @@ export default function LoginPage() {
     const normalizedEmail = email.trim().toLowerCase();
     if (!EMAIL_RE.test(normalizedEmail)) {
       setError(t("login.errors.email_invalid"));
+      return;
+    }
+    if (!isAllowedEmailDomain(normalizedEmail)) {
+      setError(t("login.errors.email_domain_not_allowed"));
       return;
     }
     if (password.length < 8) {

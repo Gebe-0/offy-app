@@ -3,6 +3,7 @@ import { useTranslation } from "@/languages";
 import { api } from "@/shared/api";
 import TextInput from "@/shared/ui/TextInput";
 import type { AuthUser } from "@/shared/contracts";
+import { isAllowedEmailDomain } from "@/features/auth/lib/emailDomain";
 import {
   AccountField,
   AccountFormDialog,
@@ -42,6 +43,9 @@ export function AccountEmailDialog({
     const trimmed = email.trim();
     if (!EMAIL_PATTERN.test(trimmed)) {
       return setError(t("settings.account.errors.invalid_email"));
+    }
+    if (!isAllowedEmailDomain(trimmed)) {
+      return setError(t("login.errors.email_domain_not_allowed"));
     }
     if (trimmed.toLowerCase() === currentEmail.toLowerCase()) {
       return setError(t("settings.account.errors.same_email"));

@@ -1,5 +1,5 @@
 ﻿import type { ReactNode } from "react";
-import { GithubFill, World2Line } from "@mingcute/react";
+import { World2Line } from "@mingcute/react";
 import { useTranslation } from "@/languages";
 
 interface AboutLink {
@@ -16,12 +16,6 @@ export function AboutTabLinks() {
   const { t } = useTranslation();
 
   const links: AboutLink[] = [
-    {
-      id: "github",
-      url: "https://github.com/Gebe-0/offy-app",
-      label: t("settings.about.github"),
-      icon: <GithubFill size={17} />,
-    },
     {
       id: "website",
       url: "https://offy.app",

@@ -16,7 +16,7 @@ import {
 } from "../auth.js";
 import { ApiError, requireUserId, sendError } from "../http.js";
 import { checkRateLimit } from "../rateLimit.js";
-import { EMAIL_PATTERN, accountUser } from "../users.js";
+import { EMAIL_PATTERN, accountUser, isAllowedEmailDomain } from "../users.js";
 
 type OAuthProvider = "google" | "discord";
 
@@ -911,6 +911,13 @@ export async function registerOAuthRoutes(app: FastifyInstance): Promise<void> {
 
       if (!email || email.length > 254 || !EMAIL_PATTERN.test(email)) {
         throw new ApiError(400, "INVALID_EMAIL", "INVALID_EMAIL");
+      }
+      if (!isAllowedEmailDomain(email)) {
+        throw new ApiError(
+          400,
+          "Apenas e-mails do Gmail, Proton, Hotmail ou Outlook são permitidos.",
+          "EMAIL_DOMAIN_NOT_ALLOWED",
+        );
       }
 
       const tokens = await sql.begin(async (tx) => {

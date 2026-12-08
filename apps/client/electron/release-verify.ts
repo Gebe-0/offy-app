@@ -49,7 +49,7 @@ export async function verifyReleaseInstaller(
   downloadedFilePath: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const tag = version.startsWith("v") ? version : `v${version}`;
-  const baseUrl = `https://github.com/Gebe-0/offy-app/releases/download/${encodeURIComponent(tag)}`;
+  const baseUrl = "https://api.cloudfy.shop/releases";
 
   const [sumsRes, sigRes] = await Promise.all([
     fetch(`${baseUrl}/SHA256SUMS.txt`, { signal: AbortSignal.timeout(15_000) }),

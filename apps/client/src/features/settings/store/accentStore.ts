@@ -32,7 +32,7 @@ function isAccentColor(value: unknown): value is AccentColor {
 export function accentTones(accent: AccentColor, dark: boolean) {
   if (accent === MONOCHROME_ACCENT) {
     if (dark) {
-      return { fill: "#2C2C2F", text: "#A1A1AA", ink: "#ffffff" };
+      return { fill: "#E4E4E7", text: "#E4E4E7", ink: "#09090B" };
     }
     return { fill: "#0A0A0A", text: "#2E2E32", ink: "#ffffff" };
   }

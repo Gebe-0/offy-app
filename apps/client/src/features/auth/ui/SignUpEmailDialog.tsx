@@ -5,6 +5,7 @@ import { DialogActions, DialogButton } from "@/shared/ui";
 import Dialog from "@/shared/ui/Dialog";
 import TextInput from "@/shared/ui/TextInput";
 import type { PendingSignUp } from "../hooks/useProviderSignIn";
+import { isAllowedEmailDomain } from "../lib/emailDomain";
 
 const PROVIDER_NAMES = { google: "Google", discord: "Discord" } as const;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -12,6 +13,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ERROR_KEYS: Record<string, string> = {
   INVALID_INPUT: "login.sign_up_email.errors.invalid",
   INVALID_EMAIL: "login.sign_up_email.errors.invalid",
+  EMAIL_DOMAIN_NOT_ALLOWED: "login.errors.email_domain_not_allowed",
   NETWORK_ACCOUNT_LIMIT: "login.sign_up_email.errors.network_limit",
   ATTEMPT_NOT_FOUND: "login.link.errors.expired",
   PROVIDER_ACCOUNT_TAKEN: "login.link.errors.taken",
@@ -48,6 +50,10 @@ export function SignUpEmailDialog({
     const trimmed = email.trim();
     if (!EMAIL_PATTERN.test(trimmed)) {
       setError(t("login.sign_up_email.errors.invalid"));
+      return;
+    }
+    if (!isAllowedEmailDomain(trimmed)) {
+      setError(t("login.errors.email_domain_not_allowed"));
       return;
     }
     setBusy(true);
