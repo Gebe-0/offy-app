@@ -422,6 +422,11 @@ class PlayerEngine {
     });
 
     if (playerRuntime) {
+      playerRuntime.getNextTrack = () => {
+        const nextIdx = this.computeNextIndex(true);
+        if (nextIdx === null) return null;
+        return usePlayerStore.getState().queue[nextIdx] ?? null;
+      };
       playerRuntime.onEnded = () => {
         const isRepeatOne = usePlayerStore.getState().repeat === "one";
         this.telemetry.onTrackCompleted(isRepeatOne);

@@ -1076,6 +1076,73 @@ export async function registerJamRoutes(app: FastifyInstance): Promise<void> {
     reply.type("text/html; charset=utf-8").send(html);
   });
 
+  // Enviar convite direto da Jam para um amigo
+  app.post("/v1/jam/:code/invite", async (request, reply) => {
+    try {
+      const userId = requireUserId(request);
+      checkRateLimit(`jam:invite:${userId}`, 20, 60_000);
+      const { code: rawCode } = request.params as { code?: string };
+      const code = (rawCode ?? "").toUpperCase().trim();
+      const room = rooms.get(code);
+      if (!room) {
+        throw new ApiError(404, "Sala Jam não encontrada.", "JAM_NOT_FOUND");
+      }
+      if (!room.participants.has(userId)) {
+        throw new ApiError(403, "Você não está nesta Jam.", "NOT_IN_JAM");
+      }
+      const body = (request.body ?? {}) as { targetUserId?: unknown; userId?: unknown };
+      const targetId =
+        typeof body.targetUserId === "string" && body.targetUserId.trim()
+          ? body.targetUserId.trim()
+          : typeof body.userId === "string" && body.userId.trim()
+            ? body.userId.trim()
+            : "";
+      if (!targetId) {
+        throw new ApiError(400, "Informe o amigo para convidar.", "INVALID_TARGET");
+      }
+      if (targetId === userId) {
+        throw new ApiError(400, "Você não pode convidar a si mesmo.", "CANNOT_INVITE_SELF");
+      }
+      if (room.participants.has(targetId)) {
+        return reply.send({ ok: true, alreadyInRoom: true });
+      }
+
+      const [friendship] = await sql`
+        select 1 from friend_requests
+        where status = 'accepted'
+          and ((requester_id = ${userId} and recipient_id::text = ${targetId})
+            or (requester_id::text = ${targetId} and recipient_id = ${userId}))
+        limit 1
+      `;
+      if (!friendship) {
+        throw new ApiError(403, "Você só pode convidar amigos.", "NOT_FRIENDS");
+      }
+
+      const payload = { code: room.code };
+      const [recent] = await sql`
+        select id from user_notifications
+        where user_id::text = ${targetId}
+          and actor_user_id = ${userId}
+          and kind = 'jam_invite'
+          and read_at is null
+          and data->>'code' = ${room.code}
+          and created_at > now() - interval '2 minutes'
+        limit 1
+      `;
+      if (recent) {
+        await sql`update user_notifications set created_at = now() where id = ${recent.id}`;
+      } else {
+        await sql`
+          insert into user_notifications (user_id, actor_user_id, kind, data)
+          values (${targetId}::uuid, ${userId}, 'jam_invite', ${sql.json(payload)})
+        `;
+      }
+      return reply.send({ ok: true });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
   // Alias para /v1/jam/:code/invite
   app.get("/v1/jam/:code/invite", async (request, reply) => {
     const params = request.params as { code?: string };

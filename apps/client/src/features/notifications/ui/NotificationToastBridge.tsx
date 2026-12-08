@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "@/languages";
 import { TOAST_PERSISTENT, UserAvatar, useToast } from "@/shared/ui";
 import { personName, useFriendsStore } from "@/features/friends";
+import { useJamStore } from "@/features/jam";
 import { useNotificationsStore } from "../store/notificationsStore";
 
 const toastId = (id: string) => `notification:${id}`;
@@ -31,30 +32,55 @@ export function NotificationToastBridge() {
     // oldest first, so the newest ends on top of the deck
     for (const notification of [...items].reverse()) {
       const { actor } = notification;
+      const isFriendRequest = notification.kind === "friend_request";
+      const isJamInvite = notification.kind === "jam_invite";
+      const jamCode =
+        isJamInvite && typeof notification.data?.code === "string"
+          ? notification.data.code.trim().toUpperCase()
+          : "";
       const pending =
-        notification.kind === "friend_request" &&
+        isFriendRequest &&
         incoming.some(
           (item) => item.entry.user.id === actor.id && !item.accepted,
         );
+
+      const description = isJamInvite
+        ? t("notifications.jam_invite_line")
+        : isFriendRequest
+          ? t("notifications.request_line")
+          : t("notifications.accepted_line");
+
+      const action =
+        isJamInvite && jamCode
+          ? {
+              label: t("notifications.join_jam"),
+              dismissOnClick: false,
+              onClick: async () => {
+                const jam = useJamStore.getState();
+                const ok = await jam.joinJam(jamCode);
+                if (ok) {
+                  jam.openModal();
+                  await close(notification.id);
+                }
+              },
+            }
+          : pending
+            ? {
+                label: t("friends.accept"),
+                dismissOnClick: false,
+                onClick: async () => {
+                  if (await accept(actor.id)) await close(notification.id);
+                },
+              }
+            : undefined;
 
       toast(personName(actor) || t("notifications.someone"), {
         id: toastId(notification.id),
         duration: TOAST_PERSISTENT,
         icon: <UserAvatar user={actor} size={20} className="border-0" />,
-        description:
-          notification.kind === "friend_request"
-            ? t("notifications.request_line")
-            : t("notifications.accepted_line"),
-        // Keep the toast unread and available for retry if accepting fails.
-        action: pending
-          ? {
-              label: t("friends.accept"),
-              dismissOnClick: false,
-              onClick: async () => {
-                if (await accept(actor.id)) await close(notification.id);
-              },
-            }
-          : undefined,
+        description,
+        // Keep the toast unread and available for retry if accepting/joining fails.
+        action,
         onDismiss: () => void close(notification.id),
       });
       shown.current.add(notification.id);

@@ -345,11 +345,11 @@ async function readOwnProfile(db: typeof sql | postgres.TransactionSql, userId: 
   if (!row) throw new ApiError(404, "USER_NOT_FOUND", "USER_NOT_FOUND");
   const { displayName, bio, nameFont, telegramHandle, discord, badges } = buildProfileUser(row);
   return {
-    revision: row.profile_revision,
+    revision: Number(row.profile_revision ?? 1),
     layout: row.profile_layout ?? defaultLayout(),
-    activity: { listeningHistory: row.show_history },
+    activity: { listeningHistory: Boolean(row.show_history) },
     identity: { displayName, bio, nameFont, telegramHandle, discord, badges },
-    incomingFriendRequests: Number(row.incoming),
+    incomingFriendRequests: Number(row.incoming ?? 0),
   };
 }
 
@@ -422,6 +422,9 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
       const userId = requireUserId(request);
       const body = (request.body ?? {}) as Record<string, unknown>;
       const displayName = readField(body.displayName, 64, false);
+      if (typeof body.bio === "string" && body.bio.trim().length > 300) {
+        throw new ApiError(400, "BIO_TOO_LONG", "BIO_TOO_LONG");
+      }
       const bio = readField(body.bio, 300);
       const font = readField(body.nameFont, 32);
       const telegram = readField(body.telegramHandle, 33)?.replace(/^@/, "") ??
@@ -463,7 +466,7 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
   });
 
   app.addContentTypeParser(
-    ["image/png", "image/jpeg", "image/webp"],
+    ["image/png", "image/jpeg", "image/jpg", "image/webp"],
     { parseAs: "buffer", bodyLimit: MAX_AVATAR_BYTES + 1024 },
     (_req, body, done) => {
       done(null, body);
@@ -479,7 +482,8 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
         throw new ApiError(400, "UNSUPPORTED_MEDIA_KIND", "UNSUPPORTED_MEDIA_KIND");
       }
       const body = (request.body ?? {}) as { contentType?: unknown; sizeBytes?: unknown; size?: unknown };
-      const contentType = typeof body.contentType === "string" ? body.contentType.toLowerCase() : "";
+      const rawContentType = typeof body.contentType === "string" ? body.contentType.toLowerCase().trim() : "";
+      const contentType = rawContentType === "image/jpg" ? "image/jpeg" : rawContentType;
       const sizeBytes = Number(body.sizeBytes ?? body.size ?? 0);
       if (contentType === "image/gif") {
         throw new ApiError(400, "ANIMATED_IMAGE_NOT_SUPPORTED", "ANIMATED_IMAGE_NOT_SUPPORTED");
@@ -491,14 +495,13 @@ export async function registerProfileRoutes(app: FastifyInstance): Promise<void>
         throw new ApiError(400, "IMAGE_TOO_LARGE", "IMAGE_TOO_LARGE");
       }
       prunePendingUploads();
-      let userPending = 0;
-      for (const item of pendingMediaUploads.values()) {
-        if (item.userId === userId) userPending += 1;
+      // Replace any abandoned pending avatar uploads from this user so retries never get locked out for 5 minutes
+      for (const [id, item] of pendingMediaUploads.entries()) {
+        if (item.userId === userId && item.kind === "avatar") {
+          pendingMediaUploads.delete(id);
+        }
       }
-      if (
-        pendingMediaUploads.size >= MAX_PENDING_UPLOADS_GLOBAL ||
-        userPending >= MAX_PENDING_UPLOADS_PER_USER
-      ) {
+      if (pendingMediaUploads.size >= MAX_PENDING_UPLOADS_GLOBAL) {
         throw new ApiError(429, "TOO_MANY_UPLOADS", "TOO_MANY_UPLOADS");
       }
       const uploadId = crypto.randomUUID();

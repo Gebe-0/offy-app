@@ -13,6 +13,7 @@ import {
 import type { ProfileCard } from "../../model/types";
 import {
   profileSaveErrorKey,
+  resolveImageContentType,
   type ProfileImageFiles,
 } from "../../api/saveMyProfile";
 
@@ -101,15 +102,12 @@ export function useProfileEditor(
   const onFile = useCallback(
     (file: File | undefined) => {
       if (!file) return;
-      if (file.type === "image/gif") {
+      const detected = resolveImageContentType(file);
+      if (detected === "image/gif") {
         showToast(t("profile.edit.errors.image_animated"), "error");
         return;
       }
-      if (
-        file.type !== "image/png" &&
-        file.type !== "image/jpeg" &&
-        file.type !== "image/webp"
-      ) {
+      if (!detected) {
         showToast(t("profile.edit.errors.image_type"), "error");
         return;
       }
@@ -167,6 +165,7 @@ export function useProfileEditor(
       setDraft(null);
       setInitial(null);
     } catch (error) {
+      console.error("[profile] save failed:", error);
       showToast(
         t(`profile.edit.errors.${profileSaveErrorKey(error)}`),
         "error",

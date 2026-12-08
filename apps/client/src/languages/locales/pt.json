@@ -1012,6 +1012,11 @@
       "title": "Reproduzir faixas similares automaticamente",
       "description": "Adiciona músicas similares automaticamente quando a sua fila termina."
     },
+    "crossfade": {
+      "title": "Transição",
+      "description": "Suaviza a passagem entre músicas com fade-out e fade-in.",
+      "disabled": "Desativada"
+    },
     "track_double_click": {
       "title": "Duplo clique na faixa",
       "description": "Escolha o que acontece quando você clica duas vezes em um cartão de música.",
@@ -2103,11 +2108,26 @@
     "requests_count_other": "{count} solicitações",
     "just_now": "agora mesmo",
     "requests_count_few": "{count} solicitações",
-    "requests_count_many": "{count} solicitações"
+    "requests_count_many": "{count} solicitações",
+    "search_placeholder": "Adicionar amigo por @usuário ou nome...",
+    "add": "Adicionar",
+    "already_friends": "Amigo",
+    "request_pending": "Enviado",
+    "request_sent": "Pedido de amizade enviado",
+    "request_sent_to": "Pedido enviado para {name}",
+    "now_friends": "Vocês agora são amigos!",
+    "user_not_found": "Usuário não encontrado",
+    "cannot_add_self": "Você não pode adicionar a si mesmo",
+    "search_failed": "Não foi possível buscar usuários",
+    "no_results_title": "Nenhum usuário encontrado",
+    "no_results_text": "Tente buscar pelo @usuário exato.",
+    "send_direct_hint": "Enviar pedido direto por @usuário"
   },
   "notifications": {
     "request_line": "Enviou uma solicitação de amizade",
     "accepted_line": "Aceitou sua solicitação de amizade",
+    "jam_invite_line": "Convidou você para uma Jam",
+    "join_jam": "Entrar",
     "someone": "Alguém"
   },
   "jam": {
@@ -2125,6 +2145,16 @@
     "control_permission": "Quem pode controlar a reprodução:",
     "copy_code_failed": "Não foi possível copiar o código.",
     "copy_link": "Copiar link",
+    "invite_friends": "Convidar amigos",
+    "invite_friends_hint": "Chame amigos direto para esta sala",
+    "search_friends": "Buscar amigos...",
+    "invite": "Convidar",
+    "invited": "Convidado",
+    "in_room": "Na Jam",
+    "invite_sent_to": "Convite enviado para {name}",
+    "invite_failed": "Não foi possível enviar o convite.",
+    "no_friends_title": "Nenhum amigo ainda",
+    "no_friends_text": "Adicione amigos pelo seu perfil para convidá-los direto para a Jam.",
     "create_failed": "Não foi possível criar a Jam.",
     "create_hint": "Ao iniciar uma Jam, você recebe um código exclusivo de 6 caracteres. Compartilhe o código ou o link de convite com seus amigos para ouvirem juntos.",
     "create_room": "Criar sala",

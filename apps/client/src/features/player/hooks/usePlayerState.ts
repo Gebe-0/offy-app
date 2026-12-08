@@ -23,6 +23,7 @@ const EMPTY_STATE: PlayerState = {
   audioOutputDeviceId: "default",
   pauseOnDeviceChange: true,
   autoplaySimilar: true,
+  crossfadeDuration: 0,
   trackDoubleClickBehavior: "play",
   defaultPlaybackContext: "resume",
   fullscreen: false,

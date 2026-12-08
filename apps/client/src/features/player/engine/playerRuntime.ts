@@ -106,6 +106,7 @@ export class PlayerRuntime {
   // loaded / cached track fires waiting -> playing within milliseconds, and flipping
   // the status for that re-animated the play / pause button on every seek
   private waitingTimer: ReturnType<typeof setTimeout> | null = null;
+  private isCrossfading = false;
   private lastOutputSnapshot: AudioOutputSnapshot | null = null;
   private deviceChangeTimer: ReturnType<typeof setTimeout> | null = null;
   private streamMeta: {
@@ -124,6 +125,7 @@ export class PlayerRuntime {
     contentLength: number | null;
     requestedAtMs: number;
   } | null = null;
+  public getNextTrack?: () => Track | null;
   public onEnded?: () => void;
   public onError?: (info: { trackId: string; message: string }) => void;
 
@@ -388,6 +390,33 @@ export class PlayerRuntime {
         this.recoveryHoldUntilMs = null;
         this.recoveryAttempts = 0;
       }
+
+      const crossfadeDuration = usePlayerStore.getState().crossfadeDuration;
+      if (
+        crossfadeDuration > 0 &&
+        !this.isCrossfading &&
+        audioEl.duration > 0 &&
+        audioEl.duration > crossfadeDuration &&
+        audioEl.currentTime >= audioEl.duration - crossfadeDuration &&
+        audioEl.currentTime > 2
+      ) {
+        const nextTrack = this.getNextTrack?.();
+        if (nextTrack) {
+          this.isCrossfading = true;
+          log(
+            "cyan",
+            "audio",
+            `transition fade-out (${crossfadeDuration}s)`,
+          );
+          this.fadeVolume(0, crossfadeDuration * 1000, () => {
+            this.isCrossfading = false;
+            this.onEnded?.();
+            usePlayerStore
+              .getState()
+              .dispatch({ type: "SKIP_NEXT", isAutoEnd: true });
+          });
+        }
+      }
     });
 
     audioEl.addEventListener("durationchange", () => {
@@ -444,6 +473,10 @@ export class PlayerRuntime {
       if (this.isResetting || audioEl !== this.audio) return;
       if (!this.currentTrackId) return;
       if (this.attachedTrackId !== this.currentTrackId) return;
+      if (this.isCrossfading) {
+        this.isCrossfading = false;
+        return;
+      }
 
       // Ensure the track truly finished playing (not an empty media load or teardown artefact)
       const duration = audioEl.duration;
@@ -892,6 +925,7 @@ export class PlayerRuntime {
     bypassCache: boolean = false,
   ) {
     this.cancelFade();
+    this.isCrossfading = false;
     this.pendingStartPositionMs = startPositionMs;
     const epoch = ++this.loadEpoch;
 
@@ -1007,8 +1041,13 @@ export class PlayerRuntime {
         );
 
         if (epoch === this.loadEpoch) {
-          usePlayerStore.getState().setStatus("playing");
-          this.fadeVolume(usePlayerStore.getState().volume, 180);
+          const state = usePlayerStore.getState();
+          state.setStatus("playing");
+          const fadeInMs =
+            state.crossfadeDuration > 0
+              ? Math.min(state.crossfadeDuration * 1000, 3000)
+              : 180;
+          this.fadeVolume(state.volume, fadeInMs);
         }
         logNowPlaying(track, true, audioStartLatencyMs);
         return;
@@ -1085,8 +1124,13 @@ export class PlayerRuntime {
       );
 
       if (epoch === this.loadEpoch) {
-        usePlayerStore.getState().setStatus("playing");
-        this.fadeVolume(usePlayerStore.getState().volume, 180);
+        const state = usePlayerStore.getState();
+        state.setStatus("playing");
+        const fadeInMs =
+          state.crossfadeDuration > 0
+            ? Math.min(state.crossfadeDuration * 1000, 3000)
+            : 180;
+        this.fadeVolume(state.volume, fadeInMs);
         this.cacheAudioInBackground(track, stream, bgCacheController.signal);
       }
       logNowPlaying(track, false, audioStartLatencyMs);

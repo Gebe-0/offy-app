@@ -8,9 +8,9 @@ export async function registerNotificationRoutes(app: FastifyInstance): Promise<
       const userId = requireUserId(request);
       const query = request.query as { limit?: string | number };
       const limit = Math.min(100, Math.max(1, int(query.limit, 30)));
-      const rows = await sql`select n.id, n.kind, n.read_at, n.created_at, u.id as actor_id, u.username, u.display_name, u.avatar_url from user_notifications n left join users u on u.id = n.actor_user_id where n.user_id = ${userId} order by n.created_at desc limit ${limit}`;
+      const rows = await sql`select n.id, n.kind, n.data, n.read_at, n.created_at, u.id as actor_id, u.username, u.display_name, u.avatar_url from user_notifications n left join users u on u.id = n.actor_user_id where n.user_id = ${userId} order by n.created_at desc limit ${limit}`;
       const [count] = await sql`select count(*)::int as count from user_notifications where user_id = ${userId} and read_at is null`;
-      return reply.send({ items: rows.map((r: any) => ({ id: String(r.id), kind: r.kind, actor: { id: r.actor_id ? String(r.actor_id) : "", username: r.username ?? null, displayName: r.display_name ?? null, avatarUrl: r.avatar_url ?? null }, readAt: r.read_at?.toISOString() ?? null, createdAt: r.created_at.toISOString() })), nextCursor: null, unreadCount: Number(count?.count ?? 0) });
+      return reply.send({ items: rows.map((r: any) => ({ id: String(r.id), kind: r.kind, data: (r.data && typeof r.data === "object" ? r.data : {}), actor: { id: r.actor_id ? String(r.actor_id) : "", username: r.username ?? null, displayName: r.display_name ?? null, avatarUrl: r.avatar_url ?? null }, readAt: r.read_at?.toISOString() ?? null, createdAt: r.created_at.toISOString() })), nextCursor: null, unreadCount: Number(count?.count ?? 0) });
     } catch (error) { return sendError(reply, error); }
   });
   app.patch("/v1/me/notifications", async (request, reply) => {

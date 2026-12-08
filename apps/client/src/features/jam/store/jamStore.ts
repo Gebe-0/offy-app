@@ -95,6 +95,7 @@ export interface JamState {
   joinJam: (code: string) => Promise<boolean>;
   leaveJam: () => Promise<void>;
   updateSettings: (allowGuestControl: boolean) => Promise<void>;
+  inviteFriend: (targetUserId: string) => Promise<boolean>;
   addToQueue: (track: Track) => Promise<void>;
   removeFromQueue: (trackId: string) => Promise<void>;
 }
@@ -397,6 +398,35 @@ export const useJamStore = create<JamState>((set, get) => ({
       showToast.error(translate("jam.settings_failed"));
     } finally {
       if (settingsPendingFor === version) settingsPendingFor = null;
+    }
+  },
+
+  inviteFriend: async (targetUserId: string) => {
+    const { code } = get();
+    if (!code) return false;
+    try {
+      const token = await getValidAccessToken();
+      if (!token) {
+        showToast.error(translate("jam.sign_in_required"));
+        return false;
+      }
+      const res = await jamFetch(`${getApiBaseUrl()}/v1/jam/${code}/invite`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ targetUserId }),
+      });
+      if (!res.ok) {
+        const key = await getJamErrorKey(res, "jam.invite_failed");
+        showToast.error(translate(key));
+        return false;
+      }
+      return true;
+    } catch {
+      showToast.error(translate("jam.invite_failed"));
+      return false;
     }
   },
 

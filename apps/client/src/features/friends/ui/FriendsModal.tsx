@@ -10,6 +10,7 @@ import { FriendsTabs } from "./FriendsTabs";
 import { PersonList } from "./PersonList";
 import { FriendRow } from "./PersonRows";
 import { RequestsPane } from "./RequestsPane";
+import { AddFriendResults, AddFriendSearchBar } from "./AddFriendSearch";
 
 interface FriendsModalProps {
   open: boolean;
@@ -30,11 +31,13 @@ export function FriendsModal({
 }: FriendsModalProps) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<FriendsTab>(initialTab);
+  const [searchQuery, setSearchQuery] = useState("");
   const state = useFriendsStore();
 
   useEffect(() => {
     if (!open) return;
     setTab(initialTab);
+    setSearchQuery("");
     void useFriendsStore.getState().load();
   }, [open, initialTab]);
 
@@ -56,47 +59,58 @@ export function FriendsModal({
       title={t("friends.title")}
       count={state.friendsTotal}
     >
-      <FriendsTabs
-        tab={tab}
-        onChange={setTab}
-        friendsTotal={state.friendsTotal}
-        incomingTotal={state.incomingTotal}
-      />
-      <div className="-mx-2 -mb-2 px-2 pb-2 overflow-hidden">
-        <motion.div key={tab} {...FADE_MOTION}>
-          {tab === "friends" ? (
-            <PersonList
-              items={state.friends}
-              personOf={personOfEntry}
-              renderRow={(entry) => (
-                <FriendRow
-                  key={entry.user.id}
-                  entry={entry}
-                  onRemove={state.remove}
+      <AddFriendSearchBar query={searchQuery} onQueryChange={setSearchQuery} />
+      {searchQuery.trim() ? (
+        <AddFriendResults
+          query={searchQuery}
+          onOpenProfile={onOpenProfile}
+          onChanged={onChanged}
+        />
+      ) : (
+        <>
+          <FriendsTabs
+            tab={tab}
+            onChange={setTab}
+            friendsTotal={state.friendsTotal}
+            incomingTotal={state.incomingTotal}
+          />
+          <div className="-mx-2 -mb-2 px-2 pb-2 overflow-hidden">
+            <motion.div key={tab} {...FADE_MOTION}>
+              {tab === "friends" ? (
+                <PersonList
+                  items={state.friends}
+                  personOf={personOfEntry}
+                  renderRow={(entry) => (
+                    <FriendRow
+                      key={entry.user.id}
+                      entry={entry}
+                      onRemove={state.remove}
+                      onOpen={onOpenProfile}
+                    />
+                  )}
+                  status={state.friendsStatus}
+                  hasMore={state.friendsCursor !== null}
+                  onLoadMore={state.loadMoreFriends}
+                  onRetry={state.load}
+                  emptyTitle={t("friends.empty_friends_title")}
+                  emptyText={t("friends.empty_friends_text")}
+                />
+              ) : (
+                <RequestsPane
+                  incoming={state.incoming}
+                  outgoing={state.outgoing}
+                  status={state.requestsStatus}
+                  onAccept={state.accept}
+                  onDecline={state.decline}
+                  onCancel={state.cancel}
                   onOpen={onOpenProfile}
+                  onRetry={state.load}
                 />
               )}
-              status={state.friendsStatus}
-              hasMore={state.friendsCursor !== null}
-              onLoadMore={state.loadMoreFriends}
-              onRetry={state.load}
-              emptyTitle={t("friends.empty_friends_title")}
-              emptyText={t("friends.empty_friends_text")}
-            />
-          ) : (
-            <RequestsPane
-              incoming={state.incoming}
-              outgoing={state.outgoing}
-              status={state.requestsStatus}
-              onAccept={state.accept}
-              onDecline={state.decline}
-              onCancel={state.cancel}
-              onOpen={onOpenProfile}
-              onRetry={state.load}
-            />
-          )}
-        </motion.div>
-      </div>
+            </motion.div>
+          </div>
+        </>
+      )}
     </FriendsModalShell>
   );
 }

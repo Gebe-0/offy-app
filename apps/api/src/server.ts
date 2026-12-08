@@ -142,6 +142,7 @@ app.addHook("onRequest", async (request, reply) => {
   if (
     pathOnly.startsWith("/v1/auth/") ||
     pathOnly === "/v1/me" ||
+    pathOnly.startsWith("/v1/media/upload/") ||
     pathOnly.startsWith("/v1/billing/") ||
     pathOnly.startsWith("/v1/admin/") ||
     /^\/v1\/jam\/[^/]+\/events$/.test(pathOnly)

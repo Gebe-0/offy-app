@@ -35,9 +35,10 @@ async function resolveTargetUser(idOrUsername: string, viewerId: string): Promis
     if (!rows[0]) throw new ApiError(404, "Usuário não encontrado.", "USER_NOT_FOUND");
     return rows[0];
   }
+  const cleaned = idOrUsername.trim().replace(/^@/, "");
   const rows = await sql`
     select * from users
-    where id::text = ${idOrUsername} or lower(username) = ${idOrUsername.toLowerCase()}
+    where id::text = ${cleaned} or lower(username) = ${cleaned.toLowerCase()}
     limit 1
   `;
   if (!rows[0]) throw new ApiError(404, "Usuário não encontrado.", "USER_NOT_FOUND");

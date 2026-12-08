@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import UsersIcon from "~icons/ph/users-bold";
 import { useTranslation } from "@/languages";
+import { cn } from "@/shared/lib";
 import Dialog from "@/shared/ui/Dialog";
 import {
   DialogActions,
@@ -11,6 +14,13 @@ import { showToast } from "@/shared/ui";
 import { usePlayerStore } from "@/features/player";
 import { useJamStore } from "../store/jamStore";
 import { CodeInput } from "./CodeInput";
+import { INVITE_PANEL_WIDTH, JamInvitePanel } from "./JamInvitePanel";
+
+const JAM_MODAL_WIDTH = 480;
+const CARD_GAP = 12;
+const EASE = [0.22, 1, 0.36, 1] as const;
+const JAM_CARD_CLASS =
+  "min-h-0 rounded-panel !rounded-[16px] bg-[#eeeef1] dark:bg-[#161618] shadow-[0_24px_80px_rgba(0,0,0,0.35)]";
 
 export default function JamModal() {
   const { t } = useTranslation();
@@ -29,6 +39,7 @@ export default function JamModal() {
     joinJam,
     leaveJam,
     updateSettings,
+    inviteFriend,
   } = useJamStore();
 
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -37,6 +48,22 @@ export default function JamModal() {
   const [inputCode, setInputCode] = useState("");
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1280,
+  );
+
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || !code) {
+      setInviteOpen(false);
+    }
+  }, [isOpen, code]);
 
   const handleCopyCode = async () => {
     if (!code) return;
@@ -73,14 +100,43 @@ export default function JamModal() {
   };
 
   const isConnected = Boolean(code);
+  const showInvitePanel = isConnected && inviteOpen;
+  const hostIndex = participants.findIndex((p) => p.isHost);
+  const inviteButtonRowIndex = hostIndex >= 0 ? hostIndex : 0;
 
   return (
     <Dialog
       open={isOpen}
-      onOpenChange={(open) => (!open ? closeModal() : undefined)}
-      maxWidth={480}
+      onOpenChange={(open) => {
+        if (open) return;
+        if (showInvitePanel) setInviteOpen(false);
+        else closeModal();
+      }}
+      maxWidth={
+        showInvitePanel
+          ? JAM_MODAL_WIDTH + INVITE_PANEL_WIDTH + CARD_GAP
+          : JAM_MODAL_WIDTH
+      }
+      backdropClassName="bg-black/40 !backdrop-blur-none"
+      className="!overflow-visible !rounded-none !bg-transparent p-0 !shadow-none !backdrop-blur-none !backdrop-saturate-100 transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
     >
-      <div className="flex flex-col gap-[16px] px-[20px] pb-[20px]">
+      <div className="flex min-h-0 flex-1 items-stretch">
+        <div
+          className={cn(
+            JAM_CARD_CLASS,
+            "relative flex shrink-0 flex-col overflow-hidden",
+          )}
+          style={{
+            width: Math.min(
+              JAM_MODAL_WIDTH,
+              viewportWidth -
+                32 -
+                (showInvitePanel ? INVITE_PANEL_WIDTH + CARD_GAP : 0),
+            ),
+            transition: "width 300ms cubic-bezier(0.22, 1, 0.36, 1)",
+          }}
+        >
+          <div className="flex flex-col gap-[16px] px-[20px] pt-[20px] pb-[20px] overflow-y-auto">
         <DialogHeader
           title={t(isConnected ? "jam.active_title" : "jam.title")}
           description={
@@ -268,32 +324,51 @@ export default function JamModal() {
                 )}
               </div>
               <div className="max-h-[180px] overflow-y-auto flex flex-col gap-[6px] pr-[4px]">
-                {participants.map((p) => (
+                {participants.map((p, idx) => (
                   <div
                     key={p.userId}
-                    className="flex items-center justify-between px-[10px] py-[8px] rounded-[10px] bg-fill"
+                    className="flex items-stretch gap-[8px]"
                   >
-                    <div className="flex items-center gap-[8px]">
-                      {p.avatarUrl ? (
-                        <img
-                          src={p.avatarUrl}
-                          alt={p.displayName || t("jam.member")}
-                          className="w-[30px] h-[30px] rounded-full object-cover"
-                        />
-                      ) : (
-                        <div className="w-[30px] h-[30px] rounded-full bg-fill-hover flex items-center justify-center text-[12px] font-bold text-text-primary">
-                          {(p.displayName || t("jam.member")).slice(0, 1).toUpperCase()}
-                        </div>
+                    <div className="flex min-w-0 flex-1 items-center justify-between px-[10px] py-[8px] rounded-[10px] bg-fill">
+                      <div className="flex min-w-0 items-center gap-[8px]">
+                        {p.avatarUrl ? (
+                          <img
+                            src={p.avatarUrl}
+                            alt={p.displayName || t("jam.member")}
+                            className="w-[30px] h-[30px] shrink-0 rounded-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-[30px] h-[30px] shrink-0 rounded-full bg-fill-hover flex items-center justify-center text-[12px] font-bold text-text-primary">
+                            {(p.displayName || t("jam.member")).slice(0, 1).toUpperCase()}
+                          </div>
+                        )}
+                        <span className="truncate text-[13px] font-medium text-text-primary">
+                          {p.displayName || t("jam.member")}
+                        </span>
+                      </div>
+                      {p.isHost && (
+                        <span className="ml-2 shrink-0 text-[10px] uppercase font-bold tracking-wider px-[7px] py-[2px] rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25">
+                          {t("jam.host")}
+                        </span>
                       )}
-                      <span className="text-[13px] font-medium text-text-primary">
-                        {p.displayName || t("jam.member")}
-                      </span>
                     </div>
-                    {p.isHost && (
-                      <span className="text-[10px] uppercase font-bold tracking-wider px-[7px] py-[2px] rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/25">
-                        {t("jam.host")}
-                      </span>
-                    )}
+                    {idx === inviteButtonRowIndex ? (
+                      <button
+                        type="button"
+                        onClick={() => setInviteOpen((prev) => !prev)}
+                        aria-label={t("jam.invite_friends")}
+                        aria-expanded={showInvitePanel}
+                        title={t("jam.invite_friends")}
+                        className={cn(
+                          "inline-flex w-[46px] shrink-0 cursor-pointer items-center justify-center rounded-[10px] border-0 transition-colors duration-150 active:scale-[0.96]",
+                          showInvitePanel
+                            ? "bg-accent-brand text-btn-primary-text"
+                            : "bg-fill text-text-primary hover:bg-fill-hover",
+                        )}
+                      >
+                        <UsersIcon className="size-[18px]" />
+                      </button>
+                    ) : null}
                   </div>
                 ))}
               </div>
@@ -317,6 +392,41 @@ export default function JamModal() {
             </DialogActions>
           </div>
         )}
+          </div>
+        </div>
+
+        <AnimatePresence initial={false}>
+          {showInvitePanel && code ? (
+            <motion.aside
+              key="jam-invite-panel"
+              initial={{ width: 0 }}
+              animate={{ width: INVITE_PANEL_WIDTH + CARD_GAP }}
+              exit={{ width: 0 }}
+              transition={{ duration: 0.3, ease: EASE }}
+              className="flex min-h-0 shrink-0 justify-start"
+              style={{ paddingLeft: CARD_GAP }}
+            >
+              <motion.div
+                initial={{ opacity: 0, x: 24 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 24 }}
+                transition={{ duration: 0.3, ease: EASE }}
+                className={cn(JAM_CARD_CLASS, "flex flex-col overflow-hidden")}
+                style={{
+                  width: INVITE_PANEL_WIDTH,
+                  minWidth: INVITE_PANEL_WIDTH,
+                }}
+              >
+                <JamInvitePanel
+                  code={code}
+                  participants={participants}
+                  onInvite={inviteFriend}
+                  onClose={() => setInviteOpen(false)}
+                />
+              </motion.div>
+            </motion.aside>
+          ) : null}
+        </AnimatePresence>
       </div>
     </Dialog>
   );

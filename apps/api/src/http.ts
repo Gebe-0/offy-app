@@ -27,6 +27,7 @@ export function sendError(reply: FastifyReply, error: unknown): void {
     });
     return;
   }
+  reply.log.error({ err: error }, "Unhandled API error");
   reply.status(500).send({ code: "INTERNAL", message: "internal error" });
 }
 

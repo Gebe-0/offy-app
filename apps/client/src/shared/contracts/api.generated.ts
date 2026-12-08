@@ -338,13 +338,14 @@ export type Friendship = {
 export type Notification = {
   id: string;
   kind: NotificationKind;
+  data?: { code?: string };
   actor: FriendUser;
   readAt: string | null;
   /** ISO 8601 time */
   createdAt: string;
 };
 
-export type NotificationKind = "friend_request" | "friend_accepted";
+export type NotificationKind = "friend_request" | "friend_accepted" | "jam_invite";
 
 export type NotificationsPage = {
   items: Notification[];

@@ -1037,6 +1037,11 @@
       "title": "Autoplay similar tracks",
       "description": "Automatically add similar songs when your queue ends."
     },
+    "crossfade": {
+      "title": "Transition",
+      "description": "Smoothly blend between songs with fade-out and fade-in.",
+      "disabled": "Off"
+    },
     "track_double_click": {
       "title": "Double-click on track",
       "description": "Choose what happens when you double-click a song card.",
@@ -2098,11 +2103,26 @@
     "requests_count_other": "{count} requests",
     "just_now": "just now",
     "requests_count_few": "{count} requests",
-    "requests_count_many": "{count} requests"
+    "requests_count_many": "{count} requests",
+    "search_placeholder": "Add friend by @username or name...",
+    "add": "Add",
+    "already_friends": "Friends",
+    "request_pending": "Sent",
+    "request_sent": "Friend request sent",
+    "request_sent_to": "Request sent to {name}",
+    "now_friends": "You are now friends!",
+    "user_not_found": "User not found",
+    "cannot_add_self": "You can't add yourself",
+    "search_failed": "Couldn't search users",
+    "no_results_title": "No users found",
+    "no_results_text": "Try searching by exact @username.",
+    "send_direct_hint": "Send request directly by @username"
   },
   "notifications": {
     "request_line": "Sent you a friend request",
     "accepted_line": "Accepted your friend request",
+    "jam_invite_line": "Invited you to a Jam",
+    "join_jam": "Join",
     "someone": "Someone"
   },
   "now_playing": {
@@ -2125,6 +2145,16 @@
     "control_permission": "Who can control playback:",
     "copy_code_failed": "Couldn't copy the code.",
     "copy_link": "Copy link",
+    "invite_friends": "Invite friends",
+    "invite_friends_hint": "Bring friends straight into this room",
+    "search_friends": "Search friends...",
+    "invite": "Invite",
+    "invited": "Invited",
+    "in_room": "In Jam",
+    "invite_sent_to": "Invite sent to {name}",
+    "invite_failed": "Couldn't send the invite.",
+    "no_friends_title": "No friends yet",
+    "no_friends_text": "Add friends from your profile to invite them directly to a Jam.",
     "create_failed": "Couldn't create the Jam.",
     "create_hint": "Starting a Jam generates a unique 6-character code. Share the code or invite link with friends to listen together.",
     "create_room": "Create room",

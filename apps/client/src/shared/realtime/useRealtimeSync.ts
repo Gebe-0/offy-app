@@ -95,9 +95,18 @@ export function useRealtimeSync(): void {
         void useFriendsStore.getState().load();
       },
     );
+    const poll = () => {
+      if (document.visibilityState !== "visible") return;
+      if (!getAuthSession()?.user.id) return;
+      void useNotificationsStore.getState().load();
+    };
+    const intervalId = window.setInterval(poll, 15_000);
+    document.addEventListener("visibilitychange", poll);
     return () => {
       offOpen();
       offNew();
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", poll);
     };
   }, []);
 }

@@ -65,6 +65,7 @@ export interface SessionState {
   audioOutputDeviceId: string;
   pauseOnDeviceChange: boolean;
   autoplaySimilar: boolean;
+  crossfadeDuration: number;
   trackDoubleClickBehavior: TrackDoubleClickBehavior;
   defaultPlaybackContext: DefaultPlaybackContext;
   fullscreen: boolean;
@@ -124,6 +125,7 @@ export interface PlayerStore extends PlayerState {
   setAudioOutputDeviceId: (deviceId: string) => void;
   setPauseOnDeviceChange: (value: boolean) => void;
   setAutoplaySimilar: (value: boolean) => void;
+  setCrossfadeDuration: (seconds: number) => void;
   setTrackDoubleClickBehavior: (value: TrackDoubleClickBehavior) => void;
   setDefaultPlaybackContext: (value: DefaultPlaybackContext) => void;
   setFullscreen: (value: boolean) => void;
@@ -198,6 +200,7 @@ export const usePlayerStore = create<PlayerStore>()(
       audioOutputDeviceId: "default",
       pauseOnDeviceChange: true,
       autoplaySimilar: true,
+      crossfadeDuration: 0,
       trackDoubleClickBehavior: "play",
       defaultPlaybackContext: "resume",
       fullscreen: false,
@@ -251,6 +254,12 @@ export const usePlayerStore = create<PlayerStore>()(
         set({ pauseOnDeviceChange }),
       setAutoplaySimilar: (autoplaySimilar: boolean) =>
         set({ autoplaySimilar }),
+      setCrossfadeDuration: (crossfadeDuration: number) =>
+        set({
+          crossfadeDuration: Number.isFinite(crossfadeDuration)
+            ? Math.max(0, Math.min(12, Math.round(crossfadeDuration)))
+            : 0,
+        }),
       setTrackDoubleClickBehavior: (
         trackDoubleClickBehavior: TrackDoubleClickBehavior,
       ) => set({ trackDoubleClickBehavior }),
@@ -385,6 +394,17 @@ export const usePlayerStore = create<PlayerStore>()(
           if (typeof state.isEqEnabled !== "boolean") {
             state.isEqEnabled = false;
           }
+          if (
+            typeof state.crossfadeDuration !== "number" ||
+            isNaN(state.crossfadeDuration)
+          ) {
+            state.crossfadeDuration = 0;
+          } else {
+            state.crossfadeDuration = Math.max(
+              0,
+              Math.min(12, Math.round(state.crossfadeDuration)),
+            );
+          }
           state.eqGains = normalizeEqGains(state.eqGains);
           state.eqCustomPresets = normalizeEqCustomPresets(
             state.eqCustomPresets,
@@ -413,6 +433,7 @@ export const usePlayerStore = create<PlayerStore>()(
         audioOutputDeviceId: state.audioOutputDeviceId,
         pauseOnDeviceChange: state.pauseOnDeviceChange,
         autoplaySimilar: state.autoplaySimilar,
+        crossfadeDuration: state.crossfadeDuration,
         trackDoubleClickBehavior: state.trackDoubleClickBehavior,
         defaultPlaybackContext: state.defaultPlaybackContext,
         playbackRate: state.playbackRate,
