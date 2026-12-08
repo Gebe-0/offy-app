@@ -312,6 +312,9 @@ function isVerifiedProviderEmail(attempt: { provider_email?: unknown; provider_e
 }
 
 async function issueTokens(tx: postgres.TransactionSql, row: any): Promise<AuthTokens> {
+  if (row?.is_disabled) {
+    throw new ApiError(403, "Esta conta foi desativada.", "ACCOUNT_DISABLED");
+  }
   const refresh = newRefreshToken();
   const [createdSession] = await tx`
     insert into refresh_tokens (user_id, token_hash, expires_at)

@@ -150,6 +150,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       if (!row || row.has_password === false || !passwordOk) {
         throw new ApiError(401, "INVALID_CREDENTIALS", "INVALID_CREDENTIALS");
       }
+      if (row.is_disabled) {
+        throw new ApiError(403, "Esta conta foi desativada.", "ACCOUNT_DISABLED");
+      }
       if (row.has_password == null) {
         // A successful password login establishes the credential for legacy accounts.
         await sql`update users set has_password = true
@@ -350,6 +353,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
 
         const users = await tx`select u.*, exists(select 1 from user_oauth_connections c where c.user_id = u.id) as has_oauth_connection from users u where u.id = ${found[0].user_id} for update`;
         if (!users[0]) throw new ApiError(401, "INVALID_REFRESH_TOKEN", "INVALID_REFRESH_TOKEN");
+        if (users[0].is_disabled) {
+          throw new ApiError(403, "Esta conta foi desativada.", "ACCOUNT_DISABLED");
+        }
 
         const revoked = await tx`
           update refresh_tokens

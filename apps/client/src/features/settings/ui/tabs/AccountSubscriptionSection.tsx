@@ -29,9 +29,13 @@ export function AccountSubscriptionSection() {
     const onActivated = () => void load();
     window.addEventListener("focus", onFocus);
     window.addEventListener("offy:subscription-activated", onActivated);
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, 10_000);
     return () => {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("offy:subscription-activated", onActivated);
+      window.clearInterval(id);
     };
   }, [load]);
 

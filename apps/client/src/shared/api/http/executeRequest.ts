@@ -196,7 +196,15 @@ export async function executeRequest(input: RequestInput): Promise<unknown> {
     window.dispatchEvent(new CustomEvent("offy:subscription-required"));
   }
   if (!res.ok) {
-    throw await errorFromResponse(trace, res);
+    const err = await errorFromResponse(trace, res);
+    if (
+      res.status === 403 &&
+      err.code === "ACCOUNT_DISABLED" &&
+      typeof window !== "undefined"
+    ) {
+      window.dispatchEvent(new CustomEvent("offy:account-disabled"));
+    }
+    throw err;
   }
   if (res.status === 204) return undefined;
   return res.json();

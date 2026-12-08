@@ -446,6 +446,7 @@
     "errors": {
       "email_invalid": "Informe um endereço de e-mail válido.",
       "email_domain_not_allowed": "Apenas e-mails do Gmail, Proton, Hotmail ou Outlook são permitidos.",
+      "account_disabled": "Esta conta foi desativada.",
       "password_min_8": "A senha deve conter pelo menos 8 caracteres.",
       "server_unavailable": "Não foi possível alcançar o servidor. Verifique sua conexão.",
       "server_error": "Os servidores do OFFY estão instáveis agora. Tente novamente em alguns minutos.",

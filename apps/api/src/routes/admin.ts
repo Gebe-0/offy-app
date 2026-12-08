@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { sql } from "../db.js";
 import { ApiError, requireUserId, sendError } from "../http.js";
 import { checkRateLimit } from "../rateLimit.js";
+import { markUserDisabled } from "../users.js";
 import { hashSubscriptionKey } from "./billing.js";
 
 const ADMIN_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -419,6 +420,22 @@ const ADMIN_HTML = `<!DOCTYPE html>
   .act.life:hover:not(:disabled) { background: var(--gold-soft); border-color: rgba(245,158,11,0.3); color: var(--gold); }
   .act.rev:hover:not(:disabled) { background: var(--danger-soft); border-color: rgba(239,68,68,0.3); color: #f87171; }
   .act.del:hover:not(:disabled) { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .act.disable:hover:not(:disabled) { background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.38); color: #fbbf24; }
+  .act.enable { background: rgba(34,197,94,0.12); border-color: rgba(34,197,94,0.32); color: #4ade80; }
+  .act.enable:hover:not(:disabled) { background: rgba(34,197,94,0.22); border-color: rgba(34,197,94,0.5); color: #86efac; }
+  .disabled-tag {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--danger-soft);
+    color: #f87171;
+    border: 1px solid rgba(239,68,68,0.28);
+    margin-left: 6px;
+  }
+  tr.row-disabled td:not(:last-child) { opacity: 0.58; }
 
   /* Filters */
   .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; justify-content: flex-end; }
@@ -923,12 +940,12 @@ function renderUsers() {
     const uid = esc(u.id);
     const hasSub = sub.status === "active" || sub.status === "lifetime" || sub.status === "trial";
     return (
-      '<tr>' +
+      '<tr class="' + (u.disabled ? 'row-disabled' : '') + '">' +
         '<td>' +
           '<div class="user-cell">' +
             '<div class="avatar">' + esc(initials(u.displayName || u.username)) + '</div>' +
             '<div>' +
-              '<div class="user-name">' + esc(u.displayName || u.username) + (u.role === "admin" ? ' <span class="role-tag">Admin</span>' : '') + '</div>' +
+              '<div class="user-name">' + esc(u.displayName || u.username) + (u.role === "admin" ? ' <span class="role-tag">Admin</span>' : '') + (u.disabled ? ' <span class="disabled-tag">Desativada</span>' : '') + '</div>' +
               '<div class="user-handle">@' + esc(u.username) + '</div>' +
             '</div>' +
           '</div>' +
@@ -948,6 +965,7 @@ function renderUsers() {
             '<button class="act rev" ' + (!hasSub ? 'disabled' : '') + ' onclick="userAction(this,\\'' + uid + '\\',\\'revoke\\')">Revogar</button>' +
             (u.trial ? '<button class="act" onclick="userAction(this,\\'' + uid + '\\',\\'reset_trial\\')">Reset trial</button>' : '') +
             '<button class="act" onclick="disconnectUser(this,\\'' + uid + '\\',\\'' + esc(u.username) + '\\')">Desconectar</button>' +
+            '<button class="act ' + (u.disabled ? 'enable' : 'disable') + '" ' + (u.role === "admin" ? 'disabled' : '') + ' onclick="toggleDisableUser(this,\\'' + uid + '\\',\\'' + esc(u.username) + '\\',' + (!u.disabled) + ')">' + (u.disabled ? 'Ativar' : 'Desativar') + '</button>' +
             '<button class="act del" ' + (u.role === "admin" ? 'disabled' : '') + ' onclick="deleteUser(this,\\'' + uid + '\\',\\'' + esc(u.username) + '\\')">Excluir</button>' +
           '</div>' +
         '</td>' +
@@ -1133,6 +1151,28 @@ async function disconnectUser(btn, userId, username) {
   }
 }
 
+async function toggleDisableUser(btn, userId, username, shouldDisable) {
+  const msg = shouldDisable
+    ? "Desativar a conta @" + username + "? Ninguém poderá logar nem usar esta conta até você reativar."
+    : "Reativar a conta @" + username + "? O usuário poderá voltar a logar normalmente.";
+  if (!confirm(msg)) return;
+  const prev = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "...";
+  try {
+    await apiFetch("/v1/admin/users/" + encodeURIComponent(userId) + "/toggle-disabled", {
+      method: "POST",
+      body: JSON.stringify({ disabled: shouldDisable }),
+    });
+    notify(shouldDisable ? "Conta @" + username + " desativada" : "Conta @" + username + " reativada");
+    await refresh();
+  } catch (err) {
+    notify(err.message || "Falha ao atualizar status da conta", true);
+    btn.disabled = false;
+    btn.textContent = prev;
+  }
+}
+
 async function deleteUser(btn, userId, username) {
   if (!confirm("Excluir permanentemente a conta @" + username + "? Essa ação não pode ser desfeita.")) return;
   const prev = btn.textContent;
@@ -1238,6 +1278,7 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
         sql`
           select
             u.id, u.display_name, u.username, u.email, u.role,
+            u.is_disabled, u.disabled_at,
             u.subscription_lifetime, u.subscription_expires_at, u.last_client_version, u.created_at,
             tc.id as trial_id, tc.hwid_hash as trial_hwid_hash,
             tc.granted_at as trial_granted_at, tc.expires_at as trial_expires_at, tc.revoked_at as trial_revoked_at
@@ -1291,6 +1332,8 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
             username: String(u.username),
             email: String(u.email),
             role: String(u.role ?? "user"),
+            disabled: Boolean(u.is_disabled),
+            disabledAt: u.disabled_at ? new Date(u.disabled_at).toISOString() : null,
             lifetime: Boolean(u.subscription_lifetime),
             expiresAt: expiresAtIso,
             clientVersion: u.last_client_version ? String(u.last_client_version) : null,
@@ -1517,6 +1560,43 @@ export async function registerAdminRoutes(app: FastifyInstance): Promise<void> {
       await sql`update refresh_tokens set revoked_at = now() where user_id = ${u.id} and revoked_at is null`;
       await audit(userId, "disconnect_user", String(u.id), { username: u.username }, ip);
       return reply.send({ ok: true, username: u.username });
+    } catch (error) {
+      return sendError(reply, error);
+    }
+  });
+
+  app.post("/v1/admin/users/:id/toggle-disabled", async (request, reply) => {
+    try {
+      const { userId, ip } = await requireAdmin(request);
+      const { id } = request.params as { id: string };
+      if (!id || !ADMIN_UUID_RE.test(id)) throw new ApiError(400, "ID inválido.", "INVALID_USER");
+      if (id === userId) throw new ApiError(400, "Você não pode desativar sua própria conta admin.", "CANNOT_DISABLE_SELF");
+
+      const [u] = await sql`select id, username, role, is_disabled from users where id = ${id} limit 1`;
+      if (!u) throw new ApiError(404, "Usuário não encontrado.", "USER_NOT_FOUND");
+      if (u.role === "admin") throw new ApiError(403, "Não é permitido desativar outra conta admin.", "CANNOT_DISABLE_ADMIN");
+
+      const body = (request.body ?? {}) as { disabled?: unknown };
+      const nextDisabled = typeof body.disabled === "boolean" ? body.disabled : !Boolean(u.is_disabled);
+
+      await sql`
+        update users
+        set is_disabled = ${nextDisabled},
+            disabled_at = ${nextDisabled ? new Date() : null}
+        where id = ${u.id}
+      `;
+      markUserDisabled(String(u.id), nextDisabled);
+      if (nextDisabled) {
+        await sql`update refresh_tokens set revoked_at = now() where user_id = ${u.id} and revoked_at is null`;
+      }
+      await audit(
+        userId,
+        nextDisabled ? "disable_user" : "enable_user",
+        String(u.id),
+        { username: u.username, disabled: nextDisabled },
+        ip,
+      );
+      return reply.send({ ok: true, username: u.username, disabled: nextDisabled });
     } catch (error) {
       return sendError(reply, error);
     }

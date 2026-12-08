@@ -106,6 +106,8 @@ export default function LoginPage() {
     if (code === "username_taken") return t("login.errors.username_taken");
     if (code === "email_domain_not_allowed")
       return t("login.errors.email_domain_not_allowed");
+    if (code === "account_disabled")
+      return t("login.errors.account_disabled");
     if (code === "invalid_username") return t("login.errors.username_invalid");
     if (code === "invalid_input")
       return t("login.errors.display_name_required");

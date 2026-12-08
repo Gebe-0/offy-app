@@ -1,6 +1,17 @@
 import type { PublicUser, UserProfile } from "@offy/contracts";
 import { iso } from "./http.js";
 
+export const disabledUsersCache = new Set<string>();
+
+export function markUserDisabled(userId: string, disabled: boolean): void {
+  if (disabled) disabledUsersCache.add(userId);
+  else disabledUsersCache.delete(userId);
+}
+
+export function isUserDisabledCached(userId: string): boolean {
+  return disabledUsersCache.has(userId);
+}
+
 export const ALLOWED_EMAIL_DOMAINS = new Set([
   // Gmail
   "gmail.com",

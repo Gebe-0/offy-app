@@ -446,6 +446,7 @@
     "errors": {
       "email_invalid": "Enter a valid email address.",
       "email_domain_not_allowed": "Only Gmail, Proton, Hotmail, or Outlook emails are allowed.",
+      "account_disabled": "This account has been disabled.",
       "password_min_8": "Password must contain at least 8 characters.",
       "server_unavailable": "Unable to reach the server. Please check your connection.",
       "server_error": "OFFY's servers are having trouble right now. Please try again in a few minutes.",

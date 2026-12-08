@@ -154,19 +154,29 @@ export default function SubscriptionGate() {
           showToast("Teste grátis de 24h ativado!", "success");
         } else if (wasInactiveRef.current) {
           wasInactiveRef.current = false;
+          setManualOpen(false);
           window.dispatchEvent(new CustomEvent("offy:subscription-activated"));
-          if (manual) showToast("Assinatura confirmada!", "success");
+          showToast(manual ? "Assinatura confirmada!" : "Assinatura ativada!", "success");
         }
         return next;
-      } catch {
+      } catch (err) {
         if (requestId !== statusRequestIdRef.current) return null;
+        const code =
+          err && typeof err === "object" && typeof (err as { code?: unknown }).code === "string"
+            ? (err as { code: string }).code
+            : null;
+        if (code === "ACCOUNT_DISABLED") {
+          showToast("Esta conta foi desativada.", "error");
+          void logout();
+          return null;
+        }
         if (manual) showToast("Erro ao verificar assinatura.", "error");
         return null;
       } finally {
         if (manual && requestId === statusRequestIdRef.current) setVerifying(false);
       }
     },
-    [userId, loadPlans],
+    [userId, loadPlans, logout],
   );
 
   useEffect(() => {
@@ -178,20 +188,44 @@ export default function SubscriptionGate() {
   useEffect(() => {
     void refreshStatus();
     const onFocus = () => void refreshStatus();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refreshStatus();
+    };
     const onOpen = () => {
       setManualOpen(true);
       void loadPlans();
     };
     const onSubRequired = () => void refreshStatus();
+    const onAccountDisabled = () => {
+      showToast("Esta conta foi desativada.", "error");
+      void logout();
+    };
     window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
     window.addEventListener(OPEN_BILLING_EVENT, onOpen);
     window.addEventListener("offy:subscription-required", onSubRequired);
+    window.addEventListener("offy:account-disabled", onAccountDisabled);
     return () => {
       window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener(OPEN_BILLING_EVENT, onOpen);
       window.removeEventListener("offy:subscription-required", onSubRequired);
+      window.removeEventListener("offy:account-disabled", onAccountDisabled);
     };
-  }, [refreshStatus, loadPlans]);
+  }, [refreshStatus, loadPlans, logout]);
+
+  // Atualiza automaticamente em tempo real enquanto o usuário está sem plano ou com o modal aberto
+  useEffect(() => {
+    if (!userId) return;
+    const shouldPoll = !status?.active || manualOpen;
+    if (!shouldPoll) return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void refreshStatus(false);
+      }
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [userId, status?.active, manualOpen, refreshStatus]);
 
   useEffect(() => {
     if (!manualOpen || !status?.active) return;

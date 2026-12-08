@@ -23,6 +23,7 @@ import { requireUserId } from "./http.js";
 import { registerFriendsRoutes } from "./routes/friends.js";
 import { registerNotificationRoutes } from "./routes/notifications.js";
 import { sendError } from "./http.js";
+import { isUserDisabledCached, markUserDisabled } from "./users.js";
 
 function isTrustedProxyAddress(address: string): boolean {
   const ip = address.startsWith("::ffff:") ? address.slice(7) : address;
@@ -115,17 +116,34 @@ function isVersionOlder(current: string, min: string): boolean {
 
 const lastSeenClientVersion = new Map<string, string>();
 
+// Carrega usuários desativados em memória no boot para bloqueio imediato de JWTs ativos
+try {
+  const disabledRows = await sql`select id from users where is_disabled = true`;
+  for (const r of disabledRows) {
+    markUserDisabled(String(r.id), true);
+  }
+} catch {
+  // Coluna ainda não migrada em ambiente antigo; ignorar no boot
+}
+
 app.addHook("onRequest", async (request, reply) => {
   if (request.url.startsWith("/v1/")) {
+    const pathCheck = request.url.split("?")[0];
+    let uid: string | null = null;
+    try {
+      uid = requireUserId(request);
+    } catch {
+      uid = null;
+    }
+    if (uid && !pathCheck.startsWith("/v1/admin/") && isUserDisabledCached(uid)) {
+      return reply.status(403).send({
+        code: "ACCOUNT_DISABLED",
+        message: "Esta conta foi desativada.",
+      });
+    }
     const rawVer = request.headers["x-client-version"];
     const ver = (Array.isArray(rawVer) ? rawVer[0] : (rawVer ?? "")).trim().slice(0, 32);
     if (ver) {
-      let uid: string | null = null;
-      try {
-        uid = requireUserId(request);
-      } catch {
-        uid = null;
-      }
       if (uid && lastSeenClientVersion.get(uid) !== ver) {
         if (lastSeenClientVersion.size >= 10_000) {
           const oldest = lastSeenClientVersion.keys().next().value;
