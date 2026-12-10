@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { debouncedStorage } from "@/shared/utils/storage";
+import { registerStorageFeatureHooks } from "@/shared/utils/cacheManager";
 
 export type SearchHistoryItemType =
   "track" | "artist" | "album" | "playlist" | "profile" | "query";
@@ -63,3 +64,7 @@ export const useSearchHistoryStore = create<SearchHistoryState>()(
     },
   ),
 );
+
+registerStorageFeatureHooks({
+  clearSearchHistory: () => useSearchHistoryStore.getState().clearHistory(),
+});

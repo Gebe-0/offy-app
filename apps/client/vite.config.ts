@@ -8,12 +8,13 @@ import pkg from "./package.json" with { type: "json" };
 import { contentSecurityPolicyPlugin } from "./vite.csp.ts";
 
 export default defineConfig(({ command, mode }) => {
+  const rootDir = import.meta.dirname;
   const channel =
     process.env.LINER_CHANNEL ??
-    loadEnv(mode, process.cwd(), ["LINER_CHANNEL"]).LINER_CHANNEL ??
+    loadEnv(mode, rootDir, ["LINER_CHANNEL"]).LINER_CHANNEL ??
     "production";
   if (command === "serve") {
-    const devEnv = loadEnv(mode, process.cwd(), ["OFFY_", "VITE_API_URL"]);
+    const devEnv = loadEnv(mode, rootDir, ["OFFY_", "VITE_API_URL"]);
     for (const name of [
       "OFFY_DEV_SIGNING_SECRET",
       "OFFY_SIMULATE",
@@ -39,41 +40,47 @@ export default defineConfig(({ command, mode }) => {
           entry: "electron/main.ts",
           vite: {
             define: {
+              __APP_VERSION__: JSON.stringify(pkg.version),
               __LINER_CHANNEL__: JSON.stringify(channel),
             },
           },
         },
-        preload: {
-          input: "electron/preload.ts",
-          vite: {
-            build: {
-              rollupOptions: {
-                output: {
-                  format: "cjs",
-                  entryFileNames: "preload.cjs",
+        preload: [
+          {
+            input: "electron/preload.ts",
+            vite: {
+              build: {
+                rollupOptions: {
+                  output: {
+                    format: "cjs",
+                    entryFileNames: "[name].cjs",
+                  },
                 },
               },
             },
           },
-        },
+          {
+            input: {
+              "potoken-preload": "electron/youtube/potoken-preload-entry.ts",
+            },
+            vite: {
+              build: {
+                rollupOptions: {
+                  output: {
+                    format: "cjs",
+                    entryFileNames: "[name].cjs",
+                  },
+                },
+              },
+            },
+          },
+        ],
       }),
     ],
     clearScreen: false,
     resolve: {
       alias: {
-        "@": path.resolve(import.meta.dirname, "./src"),
-        "next/navigation": path.resolve(
-          import.meta.dirname,
-          "./src/lib/navigation.tsx",
-        ),
-        "next/link": path.resolve(
-          import.meta.dirname,
-          "./src/lib/navigation.tsx",
-        ),
-        "next/image": path.resolve(
-          import.meta.dirname,
-          "./src/components/ui/AppImage.tsx",
-        ),
+        "@": path.resolve(rootDir, "./src"),
       },
     },
     server: {
@@ -83,7 +90,38 @@ export default defineConfig(({ command, mode }) => {
     build: {
       outDir: "dist",
       emptyOutDir: true,
-      chunkSizeWarningLimit: 2048,
+      chunkSizeWarningLimit: 900,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes("node_modules")) return;
+            if (id.includes("youtubei.js") || id.includes("googlevideo")) {
+              return "vendor-youtube";
+            }
+            if (
+              id.includes("framer-motion") ||
+              id.includes("gsap") ||
+              id.includes("lottie-web")
+            ) {
+              return "vendor-motion";
+            }
+            if (
+              id.includes("@mingcute/react") ||
+              id.includes("@solar-icons/react") ||
+              id.includes("react-icons")
+            ) {
+              return "vendor-icons";
+            }
+            if (
+              id.includes("react-dom") ||
+              id.includes("react-router") ||
+              id.includes("zustand")
+            ) {
+              return "vendor-react";
+            }
+          },
+        },
+      },
     },
   };
 });

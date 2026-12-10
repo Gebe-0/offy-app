@@ -25,8 +25,8 @@ import {
   AlbumFill,
   PlaylistFill,
 } from "@mingcute/react";
-import Header from "./Header";
-import Sidebar from "./Sidebar";
+import Header from "@/widgets/header";
+import Sidebar from "@/widgets/sidebar";
 import { cn } from "@/shared/lib";
 import { queryCache } from "@/shared/cache/queryCache";
 import {
@@ -273,7 +273,8 @@ export default function AppFrame({ children }: AppFrameProps) {
       window.dispatchEvent(new Event("library:changed"));
     };
     window.addEventListener("offy:subscription-activated", onActivated);
-    return () => window.removeEventListener("offy:subscription-activated", onActivated);
+    return () =>
+      window.removeEventListener("offy:subscription-activated", onActivated);
   }, []);
 
   const shellChildrenRef = useRef<React.ReactNode>(null);

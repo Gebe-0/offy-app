@@ -1,44 +1,58 @@
-# FAQ and known issues
+# FAQ and Known Issues
 
-Answers to the questions that come up most. If yours isn't here, open an
-[issue](#) or ask in
-[Discussions](#).
+See also: [README](../README.md) · [Storage](./STORAGE.md) · [Privacy](./PRIVACY.md)
 
-## Tracks don't play ("Track unavailable", "track failed")
+Answers to the most common desktop issues. If yours is not listed here, open an
+[issue](https://github.com/Gebe-0/offy-app/issues/new/choose) or ask in
+[Discussions](https://github.com/Gebe-0/offy-app/discussions).
 
-OFFY plays music from your device straight from YouTube Music, so it stops working when
-YouTube is blocked or throttled on your network or in your region.
+## Tracks do not play ("Track unavailable", "track failed")
 
-1. Open <https://music.youtube.com> in a normal browser on the same computer and network
-   and play a song there.
-2. If that doesn't work either, the problem is your connection: turn on a VPN, or sign in
-   to your YouTube account in **Settings → YouTube**, and try again.
-3. If YouTube Music works in the browser but OFFY doesn't on the latest version, open a
-   bug report with your OFFY version and the error.
+OFFY streams audio directly from YouTube Music on your device, so playback stops working
+when YouTube is blocked or throttled on your network or region.
+
+1. Open <https://music.youtube.com> in a standard web browser on the same computer and
+   network and play a song there.
+2. If that fails too, the restriction is on your connection: enable a VPN, or sign in to
+   your YouTube account in **Settings → YouTube**, and retry.
+3. If YouTube Music plays in the browser but OFFY fails on the latest release, open a bug
+   report with your OFFY version (`Settings → About`) and error details.
 
 ## Playlist import fails
 
-Imports read the playlist from the source (Spotify, Apple Music, Deezer, SoundCloud,
-YouTube) and match every track on YouTube Music from your device. Make sure both the
-source site and <https://music.youtube.com> open in your browser, use a VPN if they don't,
-and check that the playlist is public.
+Imports read the playlist from the source service (Spotify, Apple Music, Deezer,
+SoundCloud, or YouTube) and match tracks on YouTube Music from your device. Verify that
+both the source site and <https://music.youtube.com> open in your browser, use a VPN if
+blocked, and check that the playlist is public (or sign in to Spotify in OFFY for private
+Spotify playlists).
 
-## macOS says OFFY is damaged or can't be opened
+## macOS says OFFY is damaged or cannot be opened
 
-The macOS builds aren't signed. Move OFFY to Applications, then run this once in
+macOS builds are currently unsigned. Move `OFFY.app` to `/Applications`, then run once in
 Terminal:
 
-```
+```bash
 xattr -dr com.apple.quarantine /Applications/OFFY.app
 ```
 
-Right-click → **Open** on the app works as well. Updates on macOS are installed by
-downloading the new release.
+Alternatively, right-click `OFFY.app` and select **Open**. Updates on macOS are installed
+by downloading the new release manually.
 
-## I can't register ("429")
+## Registration returns HTTP 429 or rejects my email
 
-Registration is limited to one account per IP address, so a 429 means an account was
-already created from your network. Sign in with that account.
+- **HTTP 429**: Indicates either temporary rate limiting or that an account was already
+  registered from your IP address (registration is limited to one account per IP). Wait a
+  few minutes and retry; if you are behind a shared VPN or public Wi-Fi, try from a
+  private connection.
+- **Email domain not allowed**: Registration accepts Gmail, Proton, Hotmail, and Outlook
+  domains to block disposable/temporary email abuse.
+
+## Linux asks me to sign in again after restart
+
+When no OS secret-service keyring (such as `gnome-keyring` or `kwallet`) is available and
+Electron falls back to `basic_text`, OFFY keeps your session in memory only instead of
+writing unencrypted credentials to disk. Install and unlock a system keyring to persist
+sign-in across restarts.
 
 ## Where does OFFY keep my data, and what does it send?
 

@@ -1,107 +1,115 @@
 # Privacy
 
 What the OFFY desktop app sends off your device, to whom, and when. This describes the
-code in this repository. What the OFFY server does with the data it receives is not
-covered here.
+code in `apps/client`. What the OFFY server does with the data it receives is outside
+the scope of this document.
 
 If you change what the app sends, update this file in the same pull request.
 
+See also: [README](../README.md) · [Storage](./STORAGE.md) · [Security](../SECURITY.md)
+
 ## Summary
 
-- **No telemetry, analytics or crash reporting.** The telemetry client is a stub that
-  sends nothing. The error screen's report is only copied to your clipboard when you
-  click "Copy error details".
-- **Searches and the music catalog go to YouTube Music directly from your device.** The
-  OFFY server is asked only when that fails.
-- **The OFFY server gets what it needs for your account:** sign-in, your library and
-  playlists, what you played (for history and recommendations), lyrics lookups and an
-  online heartbeat.
-- **Your own audio files never leave the device.** Not the files, not their names or
-  paths, not their tags (except to Discord, see below).
-- **There is no hardware or device identifier.** Every id the app generates is a random
-  UUID per request, per session or per sign-in.
+- **No third-party analytics or automatic crash reporting.** The telemetry client is a
+  stub that sends nothing. Error reports are only copied to your clipboard when you click
+  "Copy error details".
+- **Catalog reads and audio streaming run directly from your device.** Music searches and
+  catalog pages go directly to YouTube Music (and SoundCloud for track searches). Radio
+  requests ask the OFFY API first and fall back to YouTube/SoundCloud on failure.
+- **The OFFY API receives account, sync, lyrics, radio, Jam, and playback events:**
+  sign-in, library and playlists, listening history/play events, lyrics lookups, Jam room
+  sync, and realtime presence over WebSocket.
+- **Hardware device fingerprint (trial anti-abuse):** A salted SHA-256 hash of your OS
+  machine ID (`X-Device-Fingerprint`) is sent **only** on authentication, trial, and
+  billing/subscription requests (`/v1/auth/*`, `/v1/billing/*`, `/v1/subscriptions*`,
+  `/v1/trial*`, `/v1/keys*`) so the server can enforce one 24-hour free trial per device.
+- **Your own audio files stay on the device.** File contents, names, and paths are never
+  uploaded. Local tracks are blocked from Jam sessions, lyrics lookups, play events, and
+  likes. Only title and artist tags are sent locally to Discord Rich Presence when enabled.
 
-## OFFY server (`127.0.0.1:8787`)
+## OFFY API Server (`https://api.cloudfy.shop`)
 
-Every request carries:
+Every HTTP request to `https://api.cloudfy.shop` carries:
 
-- the access token, when you are signed in;
-- your user id and username (`x-user-id`, `x-user-name`);
-- the app version and your OS family (`windows`, `macos`, `linux`);
-- a random request id;
-- a request signature (HMAC over the method, path, time and body; it contains no device
-  data);
-- the id of the track playing now (`x-session-id`). Local files are left out.
+- `Authorization: Bearer <accessToken>` when signed in;
+- `X-Client-Version` (the desktop app version, e.g. `3.5.3`);
+- `x-liner-signature`, `x-liner-timestamp`, and `x-liner-nonce` (HMAC-SHA256 request
+  signature computed in-memory over method, path, timestamp, nonce, and body hash);
+- `X-Device-Fingerprint` **only** on `/v1/auth/*`, `/v1/billing/*`, `/v1/subscriptions*`,
+  `/v1/trial*`, and `/v1/keys*` requests (computed in `electron/device-fingerprint.ts` as
+  `sha256("offy-hwid-v1:<platform>:<osMachineId>")` from Windows `MachineGuid`/`MachineId`,
+  Linux `/etc/machine-id`, or macOS `IOPlatformUUID`).
 
 What is sent, and when:
 
-| Data                                                                                                                                                                                                               | When                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| Email and password; username and display name when signing up                                                                                                                                                      | Signing in or up                                                            |
-| Profile fields you edit (username, display name, avatar, bio, visibility settings)                                                                                                                                 | Saving your profile                                                         |
-| Liked tracks, saved albums, artists and playlists, with a snapshot (title, artists, album, cover URL, duration)                                                                                                    | Liking or saving                                                            |
-| Your playlists: title, description, visibility, tracks and their order                                                                                                                                             | Editing playlists                                                           |
-| **Play events**: track id and snapshot, how long you listened, whether you finished or skipped, loops, backward seeks, where you played it from (playlist id, album, radio), random play and listening session ids | After 3 seconds of listening, on every track change and when the app closes |
-| **Lyrics lookups**: track id, title, first artist, duration                                                                                                                                                        | When a track starts, and for the next track in the queue                    |
-| **Heartbeat**: username, display name, app version, OS family. **No email.**                                                                                                                                       | Every 60 seconds (the server may set 15 to 300) while signed in             |
-| Search query, catalog id or radio seed with your last 20 queue ids                                                                                                                                                 | Only when the same request to YouTube failed                                |
-| YouTube video id                                                                                                                                                                                                   | Asking the server for a cached copy of a track, when signed in              |
+| Data                                                                                                                                                                                                            | When                                                                                    |
+| :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------- |
+| **Account credentials**: Email, password, username, display name                                                                                                                                                | Signing in, registering, or resetting password                                          |
+| **Profile edits**: Username, display name, avatar URL, bio, visibility settings                                                                                                                                 | Saving profile changes                                                                  |
+| **Library sync**: Liked tracks, saved albums/artists/playlists with metadata snapshots                                                                                                                          | Liking, saving, or editing playlists                                                    |
+| **Play events**: Track ID, metadata snapshot, listened duration, completion/skip/loop/seek flags, source context                                                                                                | After 3 seconds of listening, on track change, and on app close (never for local files) |
+| **Lyrics lookups**: Track ID, title, first artist, duration                                                                                                                                                     | When a track starts and for the next queued track (never for local files)               |
+| **Radio requests & fallback reports**: Seed track ID, excluded history IDs; on fallback to YouTube/SoundCloud, `POST /v1/me/radio/:id/fallbacks` with `stationId`, `provider`, `reason`, and up to 50 track IDs | Starting or extending Radio                                                             |
+| **Realtime WebSocket (`wss://api.cloudfy.shop/v1/realtime/ws`)**: Platform, client version, `np.update` (currently playing track ID, position, playback state), and notifications                               | While signed in                                                                         |
+| **Jam sessions (`/v1/jam/*` HTTP + SSE)**: Room code, host permissions (`allowGuestControl`), queue items, playback state/position (local audio files are excluded)                                             | While hosting or joining a Jam session                                                  |
+| **Cached track check**: YouTube video ID                                                                                                                                                                        | Checking server cache when signed in                                                    |
 
-Playlist imports from Spotify, Apple Music, Deezer, SoundCloud and YouTube run on your
-device. The server receives only the finished playlist.
+Playlist imports from Spotify, Apple Music, Deezer, SoundCloud, and YouTube match tracks
+on your device; the OFFY server receives only the resulting playlist.
 
 ## YouTube and Google
 
-The app talks to YouTube Music the way its web and TV clients do, from your own IP:
+The app communicates directly with YouTube Music from your IP address using its web and TV
+client protocols:
 
-- **Visitor data** from `youtube.com` at launch, which Google uses as an anonymous
-  session id.
-- **Search queries**, album, artist and playlist pages, radio, and video ids for playback.
-- **Audio** from `googlevideo.com`, with a proof-of-origin token that a hidden YouTube
-  page generates on your device.
-- **Titles and artists** of tracks that need a YouTube match, during playlist imports and
-  for SoundCloud tracks that fail to play.
+- **Visitor data** from `youtube.com` at launch (anonymous session ID).
+- **Search queries**, album/artist/playlist/radio pages, and video IDs for playback.
+- **Audio streams** from `googlevideo.com`, with a Proof-of-Origin (PO) token minted in an
+  isolated ephemeral hidden YouTube window (`potoken-ephemeral` partition).
+- **Track titles and artists** during playlist imports or SoundCloud playback fallbacks.
 
 If you sign in with your YouTube account (TV device-code sign-in):
 
-- The app asks for access to your YouTube and YouTube Music account and paid content.
-- Playback and the library sync run as your account, or as the brand channel you pick.
-  Google can link what you play to your account.
-- The tokens are stored in `userData/auth/youtube-session.json`, encrypted with the OS
-  keychain when it is available. If it is not, they are stored unencrypted, readable only
-  by your user.
-- Your YouTube library is only read, to show it in OFFY. It is not sent to the OFFY
-  server. The app does not like, rate or report anything to YouTube.
+- The app requests access to your YouTube / YouTube Music library and playback; Google can
+  associate playback with your account or chosen brand channel.
+- Tokens are stored in `userData/auth/youtube-session.json` encrypted with the OS keychain.
+  If no real OS keychain is available (including Linux `basic_text`), tokens are kept in
+  memory only and are never written in plaintext.
 - Signing out revokes the token with Google.
 
-## Other services
+## Spotify Account Integration
 
-| Service                                                                                                                        | What it gets                                                        | When                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| **Discord** (local Discord app)                                                                                                | Track title, artist, album, cover URL, position, and artist picture | While Rich Presence is on (it is on by default; turn it off in Settings → Discord). Local files show title and artist only, without cover |
-| **SoundCloud**                                                                                                                 | The SoundCloud link you paste, and stream requests                  | Only for SoundCloud links and tracks. Free-text searches never go to SoundCloud                                                           |
-| **Spotify, Apple Music, Deezer**                                                                                               | The playlist link you paste, with an anonymous guest token          | Importing a playlist                                                                                                                      |
-| **Google Fonts**                                                                                                               | Your IP and browser user agent                                      | At launch, to load the fonts                                                                                                              |
-| **Image hosts** (YouTube, Google, SoundCloud, `covers.offy.app`)                                                               | Requests for cover images                                           | Showing covers                                                                                                                            |
-| **GitHub releases**, `updates.offy.app`                                                                                        | Your IP and user agent                                              | Update checks: 4 seconds after launch, then every 15 minutes                                                                              |
-| **Connectivity checks** (`api`, `covers` and `offy.app`, `google.com/generate_204`, Cloudflare trace, a traceroute to the API) | Your IP                                                             | When several requests fail in a row, or when you run the check. Results are shown only to you                                             |
+When you sign in to Spotify for playlist/liked-track import (`electron/spotify-ipc.ts`):
 
-## Your own audio files
+- An interactive login window runs inside an isolated `persist:spotify` Chromium partition.
+- The app persists the `sp_dc` session cookie, intercepts Spotify Web Player `Authorization: Bearer`
+  tokens, fetches public TOTP parameters from `open.spotify.com` / `open.spotifycdn.com`,
+  and queries `api-partner.spotify.com` to read your profile, playlists, and liked tracks.
+- Session metadata is stored in `userData/auth/spotify-session.json` encrypted with the OS
+  keychain (memory-only when unavailable).
 
-Files you add under "On this device" are copied into `userData/local-tracks/` and played
-from there. Their id is a hash of the file content. The app never:
+## Other Services
 
-- uploads the files, their names or their paths;
-- sends their tags to the OFFY server or YouTube (no play events, lyrics lookups, radio,
-  likes, playlist adds or share links for them);
-- looks them up on YouTube to find a replacement.
+| Service                                                                                                                                                                          | What it receives                                                                                   | When                                                                                                        |
+| :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- |
+| **SoundCloud**                                                                                                                                                                   | Free-text search queries (when searching tracks/all), pasted SoundCloud links, and stream requests | Searching tracks, pasting links, or playing SoundCloud tracks                                               |
+| **Discord** (local Discord IPC)                                                                                                                                                  | Track title, artist, album, cover URL, playback timestamps, artist image                           | While Rich Presence is enabled (Settings → Discord). Local files share title and artist only, with no cover |
+| **Apple Music, Deezer**                                                                                                                                                          | Pasted playlist links with anonymous guest tokens                                                  | Importing playlists                                                                                         |
+| **Google Fonts**                                                                                                                                                                 | IP address and browser user agent                                                                  | At launch, to load fonts                                                                                    |
+| **Image CDNs** (YouTube/Google, SoundCloud, Discord, `covers.offy.app`)                                                                                                          | Cover and avatar image requests (requesting WebP where supported)                                  | Displaying artwork and avatars                                                                              |
+| **Release & Update Hosts** (`https://api.cloudfy.shop/releases`, fallback `https://api.github.com/repos/Gebe-0/offy-app/releases/latest`)                                        | IP address and user agent                                                                          | Update check 4 seconds after launch and manual checks                                                       |
+| **Connectivity Diagnostics** (`api.cloudfy.shop`, `offy.app`, `google.com/generate_204`, `cloudflare.com/cdn-cgi/trace`, `tracert`/`traceroute` to allowlisted diagnostic hosts) | IP address                                                                                         | When connectivity checks run; results stay on your device                                                   |
 
-The only place a local track's title and artist go is Discord Rich Presence, when it is
-on.
+## Your Own Audio Files
 
-## What stays on your device
+Files imported under "On this device" are copied into `userData/local-tracks/` and served
+locally via `liner-local://`. Their ID is derived from file content. The app never uploads
+these files or sends their metadata to the OFFY server, YouTube, or Jam rooms. Only title
+and artist are shared locally with Discord Rich Presence when enabled.
 
-- Search history, settings, the queue and the audio, cover and lyrics caches. See
-  [STORAGE.md](./STORAGE.md).
-- The error report on the crash screen, unless you copy it and send it yourself.
-- In development builds only, `renderer.log` with the app's console output.
+## What Stays on Your Device
+
+- Search history, preferences, playback queue, offline saved tracks, and audio/cover/lyrics
+  caches. See [STORAGE.md](./STORAGE.md).
+- Crash/error details on the error boundary screen remain local unless you copy and share
+  them manually.

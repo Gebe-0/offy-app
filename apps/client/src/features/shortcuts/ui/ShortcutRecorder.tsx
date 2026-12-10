@@ -216,7 +216,9 @@ export function ShortcutRecorder({
         const conflict = validateCandidate(candidate);
         if (conflict) {
           triggerError(
-            t("settings.shortcuts.conflict_error", { action: conflict.conflictWith }),
+            t("settings.shortcuts.conflict_error", {
+              action: conflict.conflictWith,
+            }),
           );
           return;
         }

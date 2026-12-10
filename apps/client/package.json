@@ -1,8 +1,9 @@
 {
   "name": "@offy/client",
-  "version": "3.5.3",
+  "version": "3.5.4",
   "type": "module",
   "private": true,
+  "packageManager": "pnpm@11.13.1",
   "description": "OFFY Music Player",
   "author": {
     "name": "GEBE - OFFY",
@@ -21,10 +22,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "electron:build": "tsc -b && vite build && electron-builder",
-    "electron:build:linux": "tsc -b && vite build && electron-builder --linux",
-    "electron:build:win": "pnpm native:build && tsc -b && vite build && electron-builder --win",
-    "electron:build:mac": "tsc -b && vite build && electron-builder --mac",
+    "electron:build": "node scripts/verify-build-assets.mjs && pnpm native:build && tsc -b && vite build && electron-builder --publish never",
+    "electron:build:linux": "node scripts/verify-build-assets.mjs && tsc -b && vite build && electron-builder --linux --publish never",
+    "electron:build:win": "node scripts/verify-build-assets.mjs && pnpm native:build && tsc -b && vite build && electron-builder --win --publish never",
+    "electron:build:mac": "node scripts/verify-build-assets.mjs && tsc -b && vite build && electron-builder --mac --publish never",
     "native:build": "node scripts/build-native-addon.cjs"
   },
   "build": {
@@ -52,7 +53,11 @@
     ],
     "files": [
       "dist/**/*",
-      "dist-electron/**/*"
+      "dist-electron/**/*",
+      "native/snap-preview/build/Release/snap_preview.node"
+    ],
+    "asarUnpack": [
+      "native/snap-preview/build/Release/snap_preview.node"
     ],
     "linux": {
       "executableName": "offy",
@@ -135,10 +140,8 @@
     "react-dom": "19.3.1",
     "react-icons": "^5.6.0",
     "react-router-dom": "^7.18.4",
-    "solar-icons": "^0.0.15",
     "soundtouchjs": "^0.3.0",
     "tailwind-merge": "^3.7.0",
-    "tar": "^7.5.22",
     "uqr": "0.1.3",
     "youtubei.js": "18.3.0",
     "zustand": "^5.0.16"
@@ -165,16 +168,13 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/tar": "^7.0.87",
     "@vitejs/plugin-react": "^6.1.2",
     "electron": "^44.9.3",
     "electron-builder": "^26.18.0",
-    "eslint": "^9",
     "jsdom": "^30.1.3",
     "oxlint": "^1.89.0",
     "prettier": "^3.9.10",
     "tailwindcss": "^4",
-    "ts-node": "^10.9.2",
     "typescript": "^5",
     "unplugin-icons": "^24.0.0",
     "vite": "^8.3.5",

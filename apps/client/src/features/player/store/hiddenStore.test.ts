@@ -44,7 +44,9 @@ describe("hiddenStore mutations", () => {
     const pending = deferred<HiddenItem>();
     vi.mocked(api.hideFromRecommendations).mockReturnValueOnce(pending.promise);
     const hiding = useHiddenStore.getState().hide("track", {
-      id: "3", title: "Third", artist: "Artist",
+      id: "3",
+      title: "Third",
+      artist: "Artist",
     });
     vi.mocked(api.listHidden).mockResolvedValueOnce([]);
     await useHiddenStore.getState().sync("bob");
@@ -63,7 +65,9 @@ describe("hiddenStore mutations", () => {
     const failed = useHiddenStore.getState().restore(first.id);
     await useHiddenStore.getState().restore(second.id);
     await useHiddenStore.getState().hide("track", {
-      id: "3", title: "Third", artist: "Artist",
+      id: "3",
+      title: "Third",
+      artist: "Artist",
     });
     pending.reject(new Error("restore failed"));
     await expect(failed).rejects.toThrow("restore failed");
@@ -73,7 +77,9 @@ describe("hiddenStore mutations", () => {
 
   it("does not roll back into a new session of the same account", async () => {
     const pending = deferred<void>();
-    vi.mocked(api.unhideFromRecommendations).mockReturnValueOnce(pending.promise);
+    vi.mocked(api.unhideFromRecommendations).mockReturnValueOnce(
+      pending.promise,
+    );
     const failed = useHiddenStore.getState().restore(first.id);
     await useHiddenStore.getState().sync(null);
     vi.mocked(api.listHidden).mockResolvedValueOnce([third]);

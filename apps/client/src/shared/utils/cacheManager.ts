@@ -1,7 +1,4 @@
 import { linerDb } from "@/shared/storage/linerDb";
-import { useLocalLibraryStore } from "@/features/library/local/store/localLibraryStore";
-import { useSavedTracksStore } from "@/features/library/saved/store/savedTracksStore";
-import { useCachedTracksStore } from "@/features/library/cached/store/cachedTracksStore";
 import {
   audioCache,
   DEFAULT_AUDIO_CACHE_LIMIT_BYTES,
@@ -12,10 +9,28 @@ import {
   clearPersistedScreenCache,
   clearScreenCache,
 } from "@/shared/cache/screenCache";
-import { lyricsCache } from "@/features/lyrics";
-import { clearCoverRegistry } from "@/features/covers";
-import { useSearchHistoryStore } from "@/features/search/store/searchHistoryStore";
 import { debouncedStorage } from "@/shared/utils/storage";
+
+export interface StorageFeatureHooks {
+  clearCoverRegistry?: () => void;
+  clearSearchHistory?: () => void;
+  getLyricsStats?: () => { bytes: number };
+  clearLyricsCache?: () => void;
+  deleteLyricsCacheTrack?: (trackId: string) => void;
+  getSavedClaimedTrackIds?: () => string[];
+  removeAllLocalTracks?: () => Promise<unknown>;
+  removeAllSavedTracks?: () => Promise<unknown>;
+  removeSharedSavedTracks?: () => Promise<unknown>;
+  removeCachedTrack?: (trackId: string) => Promise<unknown>;
+}
+
+const featureHooks: StorageFeatureHooks = {};
+
+export function registerStorageFeatureHooks(
+  hooks: Partial<StorageFeatureHooks>,
+): void {
+  Object.assign(featureHooks, hooks);
+}
 
 export { DEFAULT_AUDIO_CACHE_LIMIT_BYTES, MIN_AUDIO_CACHE_LIMIT_BYTES };
 
@@ -71,7 +86,7 @@ export interface StorageAnalytics {
  * Clears cached network responses and cover image caches stored in CacheStorage and localStorage.
  */
 export async function clearMediaAndCoverCache(): Promise<void> {
-  clearCoverRegistry();
+  featureHooks.clearCoverRegistry?.();
   await clearStoredCovers();
 }
 
@@ -111,7 +126,7 @@ export async function clearSearchAndQueryCache(): Promise<void> {
   queryCache.clear();
   clearScreenCache();
   try {
-    useSearchHistoryStore.getState().clearHistory();
+    featureHooks.clearSearchHistory?.();
     debouncedStorage.removeItem("liner_search_history");
     debouncedStorage.flush();
   } catch {
@@ -143,9 +158,9 @@ export async function clearSearchAndQueryCache(): Promise<void> {
  * Clears temporary application cache while preserving auth and user settings.
  */
 export async function clearApplicationCacheSafely(): Promise<void> {
-  clearCoverRegistry();
+  featureHooks.clearCoverRegistry?.();
   try {
-    useSearchHistoryStore.getState().clearHistory();
+    featureHooks.clearSearchHistory?.();
     debouncedStorage.removeItem("liner_search_history");
     debouncedStorage.flush();
   } catch {}
@@ -238,11 +253,22 @@ export async function getStorageAnalytics(): Promise<StorageAnalytics> {
     } catch {}
   }
 
-  // 2. indexeddb audio tracks & metadata added in linerDb
+  // 2. disk audio cache + indexeddb audio tracks & metadata added in linerDb
   try {
-    const audioTrackBytes = await linerDb.getTotalTrackBytes();
-    const audioBlobBytes = await linerDb.getTotalAudioBytes();
-    audioBytes = audioTrackBytes + audioBlobBytes;
+    const diskApi =
+      typeof window !== "undefined"
+        ? (window.offyElectron ?? window.linerElectron)
+        : undefined;
+    const [diskAudioBytes, audioTrackBytes, audioBlobBytes] = await Promise.all(
+      [
+        diskApi?.audioCacheTotalBytes
+          ? diskApi.audioCacheTotalBytes().catch(() => 0)
+          : Promise.resolve(0),
+        linerDb.getTotalTrackBytes(),
+        linerDb.getTotalAudioBytes(),
+      ],
+    );
+    audioBytes = diskAudioBytes + audioTrackBytes + audioBlobBytes;
   } catch {}
 
   // take the maximum between indexeddb object store iteration and physical disk size
@@ -280,7 +306,7 @@ export async function getStorageAnalytics(): Promise<StorageAnalytics> {
   // 4. lyrics cache added in lyricsCache.ts + linerDb lyrics
   try {
     const lBytes = await linerDb.getTotalLyricsBytes();
-    const lStats = lyricsCache.getStats();
+    const lStats = featureHooks.getLyricsStats?.() ?? { bytes: 0 };
     lyricsBytes = lBytes + lStats.bytes;
   } catch {}
 
@@ -344,9 +370,7 @@ export async function getStorageAnalytics(): Promise<StorageAnalytics> {
   let freeBytes: number | undefined;
   if (typeof window !== "undefined" && window.linerElectron?.savedTracksUsage) {
     try {
-      const claimedIds = useSavedTracksStore
-        .getState()
-        .records.map((record) => record.trackId);
+      const claimedIds = featureHooks.getSavedClaimedTrackIds?.() ?? [];
       const [usage, claimed] = await Promise.all([
         window.linerElectron.savedTracksUsage(),
         claimedIds.length > 0 && window.linerElectron.savedTracksUsageOf
@@ -467,7 +491,13 @@ export async function clearStorageCategories(
 ): Promise<void> {
   const set = new Set(categoryIds);
   if (set.has("local")) {
-    await useLocalLibraryStore.getState().removeAll();
+    await featureHooks.removeAllLocalTracks?.();
+  }
+  if (set.has("liked")) {
+    await featureHooks.removeAllSavedTracks?.();
+  }
+  if (set.has("shared")) {
+    await featureHooks.removeSharedSavedTracks?.();
   }
   const isAllCategories =
     set.has("audio") &&
@@ -475,34 +505,38 @@ export async function clearStorageCategories(
     set.has("lyrics") &&
     set.has("metadata");
 
+  const bridge =
+    typeof window !== "undefined"
+      ? (window.offyElectron ?? window.linerElectron)
+      : undefined;
+
   if (set.has("audio")) {
     audioCache.invalidate();
+    if (bridge?.audioCacheClear) {
+      await bridge.audioCacheClear().catch(() => false);
+    }
     await linerDb.clearStore("audio");
     await linerDb.clearStore("tracks");
     if (isAllCategories) {
       await linerDb.close();
     }
-    if (
-      typeof window !== "undefined" &&
-      window.linerElectron?.clearAudioCache
-    ) {
-      await window.linerElectron.clearAudioCache(isAllCategories);
+    if (bridge?.clearAudioCache) {
+      await bridge.clearAudioCache(isAllCategories);
     }
   }
 
   if (set.has("covers")) {
     await clearStoredCovers();
-    if (
-      typeof window !== "undefined" &&
-      window.linerElectron?.clearCoversCache
-    ) {
-      await window.linerElectron.clearCoversCache();
+    if (bridge?.clearCoversCache) {
+      await bridge.clearCoversCache();
     }
   }
 
   if (set.has("lyrics")) {
-    lyricsCache.clear();
-    await linerDb.clearStore("lyrics");
+    featureHooks.clearLyricsCache?.();
+    if (!isAllCategories) {
+      await linerDb.clearStore("lyrics");
+    }
     if (typeof window !== "undefined" && window.localStorage) {
       localStorage.removeItem("lyrics-storage");
       const toRemove: string[] = [];
@@ -515,10 +549,14 @@ export async function clearStorageCategories(
   }
 
   if (set.has("metadata")) {
-    await linerDb.clearStore("artists");
+    if (!isAllCategories) {
+      await linerDb.clearStore("artists");
+    }
+    queryCache.clear();
+    clearScreenCache();
     clearPersistedScreenCache();
     try {
-      useSearchHistoryStore.getState().clearHistory();
+      featureHooks.clearSearchHistory?.();
       debouncedStorage.removeItem("liner_search_history");
       debouncedStorage.flush();
     } catch {}
@@ -542,14 +580,21 @@ export async function clearStorageCategories(
     }
   }
 
-  if (typeof window !== "undefined" && window.linerElectron?.clearHttpCache) {
-    await window.linerElectron.clearHttpCache();
+  if (
+    (isAllCategories || set.has("covers") || set.has("audio")) &&
+    bridge?.clearHttpCache
+  ) {
+    await bridge.clearHttpCache();
   }
 }
 
 export async function removeTrackFromCache(trackId: string): Promise<void> {
-  await useCachedTracksStore.getState().remove(trackId);
-  lyricsCache.delete(trackId);
+  if (featureHooks.removeCachedTrack) {
+    await featureHooks.removeCachedTrack(trackId);
+  } else {
+    await audioCache.deleteAudio(trackId);
+  }
+  featureHooks.deleteLyricsCacheTrack?.(trackId);
   await linerDb.deleteLyrics(trackId);
   await refreshStorageAnalytics(true).catch(() => null);
 }
@@ -653,14 +698,5 @@ export async function refreshStorageAnalytics(
 
 export function initBackgroundStorageAnalytics(): void {
   if (typeof window === "undefined") return;
-
-  // non-blocking initial fetch 1.5s after launch
-  setTimeout(() => {
-    void refreshStorageAnalytics();
-  }, 1500);
-}
-
-// automatically start in browser/electron
-if (typeof window !== "undefined") {
-  initBackgroundStorageAnalytics();
+  void refreshStorageAnalytics();
 }

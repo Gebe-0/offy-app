@@ -72,7 +72,11 @@ export default function SpotifyPlaylistsModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (!next ? onClose() : undefined)} maxWidth={440}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => (!next ? onClose() : undefined)}
+      maxWidth={440}
+    >
       <div className="flex flex-col gap-[14px] px-[20px] pb-[20px]">
         <DialogHeader
           title={

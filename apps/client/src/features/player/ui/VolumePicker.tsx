@@ -10,7 +10,11 @@ import {
 } from "./morphPlayerIcons";
 import { usePlayerState } from "../hooks/usePlayerState";
 import { playerEngine } from "../engine/playerEngine";
-import { getMaxVolumeLevel, toVolumeGain, toVolumeLevel } from "../engine/volume";
+import {
+  getMaxVolumeLevel,
+  toVolumeGain,
+  toVolumeLevel,
+} from "../engine/volume";
 
 export interface VolumePickerProps {
   className?: string;
@@ -270,7 +274,9 @@ export const VolumePicker = memo(function VolumePicker({
           <button
             type="button"
             onClick={handleToggleMute}
-            aria-label={volumeLevel === 0 ? t("player.unmute") : t("player.mute")}
+            aria-label={
+              volumeLevel === 0 ? t("player.unmute") : t("player.mute")
+            }
             className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center border-none bg-transparent p-0 ${
               !iconClassName ? "text-text-tertiary hover:text-text-primary" : ""
             } transition-colors duration-150 ease-out cursor-pointer ${iconClassName}`}

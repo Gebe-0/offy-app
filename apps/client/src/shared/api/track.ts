@@ -9,15 +9,21 @@ const MAX_KNOWN_TRACKS = 2000;
 
 const knownTracks = new Map<string, Track>();
 
-export function isPlaceholderArtistName(name: string | null | undefined): boolean {
+export function isPlaceholderArtistName(
+  name: string | null | undefined,
+): boolean {
   return !name || !name.trim() || UNKNOWN_ARTIST_RE.test(name.trim());
 }
 
-export function isTrackStub(track: Pick<Track, "id" | "title" | "artists" | "artistList"> | null | undefined): boolean {
+export function isTrackStub(
+  track:
+    Pick<Track, "id" | "title" | "artists" | "artistList"> | null | undefined,
+): boolean {
   if (!track) return true;
   const id = track.id?.trim() ?? "";
   const title = track.title?.trim() ?? "";
-  if (!id || !title || title === id || UNKNOWN_TITLE_RE.test(title)) return true;
+  if (!id || !title || title === id || UNKNOWN_TITLE_RE.test(title))
+    return true;
 
   if (Array.isArray(track.artistList) && track.artistList.length > 0) {
     return track.artistList.every((a) => isPlaceholderArtistName(a?.name));
@@ -85,9 +91,7 @@ export function toClientTrack(source: ContractTrack | null | undefined): Track {
       return { id: "", name: artist };
     }
     const item = artist as
-      | { id?: string | null; name?: string }
-      | null
-      | undefined;
+      { id?: string | null; name?: string } | null | undefined;
     return {
       id: item?.id ?? "",
       name: item?.name ?? "",
@@ -109,7 +113,8 @@ export function toClientTrack(source: ContractTrack | null | undefined): Track {
     title: source.title ?? "",
     artists: artistsString,
     artistList: artistList.length > 0 ? artistList : undefined,
-    artistId: artistList.find((artist) => artist.id && artist.id !== "unknown")?.id,
+    artistId: artistList.find((artist) => artist.id && artist.id !== "unknown")
+      ?.id,
     coverUrl: source.cover
       ? mediaUrl(source.cover.url)
       : typeof rawCoverUrl === "string"
@@ -154,7 +159,8 @@ export function toContractTrack(track: Track): ContractTrack | undefined {
 
   const safeCoverUrl =
     typeof track.coverUrl === "string" &&
-    (track.coverUrl.startsWith("https://") || track.coverUrl.startsWith("http://"))
+    (track.coverUrl.startsWith("https://") ||
+      track.coverUrl.startsWith("http://"))
       ? track.coverUrl
       : undefined;
 

@@ -37,15 +37,19 @@ const BILLING_ERROR_MESSAGES: Record<string, string> = {
   KEY_REVOKED: "Esta chave foi revogada.",
   ALREADY_LIFETIME: "Sua conta já possui acesso vitalício.",
   INVALID_PLAN: "Plano inválido ou indisponível no momento.",
-  PAYMENT_UNAVAILABLE: "Pagamento indisponível no momento. Tente novamente em instantes.",
-  PAYMENT_GATEWAY_ERROR: "Não foi possível iniciar o pagamento agora. Tente novamente.",
+  PAYMENT_UNAVAILABLE:
+    "Pagamento indisponível no momento. Tente novamente em instantes.",
+  PAYMENT_GATEWAY_ERROR:
+    "Não foi possível iniciar o pagamento agora. Tente novamente.",
   TOO_MANY_REQUESTS: "Muitas tentativas. Aguarde um minuto e tente novamente.",
   UNAUTHORIZED: "Sua sessão expirou. Entre novamente no OFFY.",
 };
 
 function resolveBillingErrorMessage(err: unknown, fallback: string): string {
   const code =
-    err && typeof err === "object" && typeof (err as { code?: unknown }).code === "string"
+    err &&
+    typeof err === "object" &&
+    typeof (err as { code?: unknown }).code === "string"
       ? (err as { code: string }).code
       : null;
   if (code && BILLING_ERROR_MESSAGES[code]) {
@@ -54,7 +58,10 @@ function resolveBillingErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
-export async function billingFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
+export async function billingFetch<T>(
+  path: string,
+  opts: RequestInit = {},
+): Promise<T> {
   const deviceFingerprint = await getDeviceFingerprint();
   const run = async (token: string | undefined) =>
     fetch(`${getApiBaseUrl()}${path}`, {
@@ -63,7 +70,9 @@ export async function billingFetch<T>(path: string, opts: RequestInit = {}): Pro
       headers: {
         ...(opts.body ? { "Content-Type": "application/json" } : {}),
         "X-Client-Version": pkg.version,
-        ...(deviceFingerprint ? { "X-Device-Fingerprint": deviceFingerprint } : {}),
+        ...(deviceFingerprint
+          ? { "X-Device-Fingerprint": deviceFingerprint }
+          : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...opts.headers,
       },
@@ -85,14 +94,19 @@ export async function billingFetch<T>(path: string, opts: RequestInit = {}): Pro
     code?: string;
   };
   if (!res.ok) {
-    const error = new Error(data.code || `HTTP_${res.status}`) as Error & { code?: string };
+    const error = new Error(data.code || `HTTP_${res.status}`) as Error & {
+      code?: string;
+    };
     error.code = data.code;
     throw error;
   }
   return data;
 }
 
-export function formatRemainingTime(expiresAt: string | null, lifetime: boolean): string {
+export function formatRemainingTime(
+  expiresAt: string | null,
+  lifetime: boolean,
+): string {
   if (lifetime) return "Vitalício";
   if (!expiresAt) return "Sem assinatura";
   const ms = new Date(expiresAt).getTime() - Date.now();
@@ -100,7 +114,9 @@ export function formatRemainingTime(expiresAt: string | null, lifetime: boolean)
   const totalHours = Math.floor(ms / 3_600_000);
   const days = Math.floor(totalHours / 24);
   const hours = totalHours % 24;
-  return days > 0 ? `${days}d ${hours}h restantes` : `${Math.max(1, hours)}h restantes`;
+  return days > 0
+    ? `${days}d ${hours}h restantes`
+    : `${Math.max(1, hours)}h restantes`;
 }
 
 function formatBrl(cents: number): string {
@@ -131,13 +147,17 @@ export default function SubscriptionGate() {
 
   const loadPlans = useCallback(async () => {
     try {
-      const p = await billingFetch<{ items: BillingPlan[] }>("/v1/billing/plans");
+      const p = await billingFetch<{ items: BillingPlan[] }>(
+        "/v1/billing/plans",
+      );
       const list = p.items ?? [];
       setPlans(list);
       if (list.length > 0) {
         setSelectedPlan((current) => {
           if (list.some((item) => item.code === current)) return current;
-          return (list.find((i) => i.code === "yearly") ?? list[0])?.code ?? current;
+          return (
+            (list.find((i) => i.code === "yearly") ?? list[0])?.code ?? current
+          );
         });
       }
     } catch {
@@ -163,7 +183,8 @@ export default function SubscriptionGate() {
         if (!next.active) {
           wasInactiveRef.current = true;
           void loadPlans();
-          if (manual) showToast("Nenhuma assinatura ativa encontrada ainda.", "info");
+          if (manual)
+            showToast("Nenhuma assinatura ativa encontrada ainda.", "info");
         } else if (next.trialJustGranted) {
           wasInactiveRef.current = false;
           window.dispatchEvent(new CustomEvent("offy:subscription-activated"));
@@ -172,13 +193,18 @@ export default function SubscriptionGate() {
           wasInactiveRef.current = false;
           setManualOpen(false);
           window.dispatchEvent(new CustomEvent("offy:subscription-activated"));
-          showToast(manual ? "Assinatura confirmada!" : "Assinatura ativada!", "success");
+          showToast(
+            manual ? "Assinatura confirmada!" : "Assinatura ativada!",
+            "success",
+          );
         }
         return next;
       } catch (err) {
         if (requestId !== statusRequestIdRef.current) return null;
         const code =
-          err && typeof err === "object" && typeof (err as { code?: unknown }).code === "string"
+          err &&
+          typeof err === "object" &&
+          typeof (err as { code?: unknown }).code === "string"
             ? (err as { code: string }).code
             : null;
         if (code === "ACCOUNT_DISABLED") {
@@ -194,7 +220,8 @@ export default function SubscriptionGate() {
         if (manual) showToast("Erro ao verificar assinatura.", "error");
         return null;
       } finally {
-        if (manual && requestId === statusRequestIdRef.current) setVerifying(false);
+        if (manual && requestId === statusRequestIdRef.current)
+          setVerifying(false);
       }
     },
     [userId, loadPlans, logout],
@@ -314,7 +341,10 @@ export default function SubscriptionGate() {
       );
     } catch (err) {
       showToast(
-        resolveBillingErrorMessage(err, "Erro ao iniciar checkout. Tente novamente."),
+        resolveBillingErrorMessage(
+          err,
+          "Erro ao iniciar checkout. Tente novamente.",
+        ),
         "error",
       );
     } finally {
@@ -352,7 +382,9 @@ export default function SubscriptionGate() {
               </span>
             </div>
             <h1 className="mt-1.5 text-[21px] font-bold tracking-[-0.02em] text-white">
-              {status?.active ? "Renovar ou estender assinatura" : "Ative sua assinatura"}
+              {status?.active
+                ? "Renovar ou estender assinatura"
+                : "Ative sua assinatura"}
             </h1>
             <p className="mt-0.5 text-[13px] text-white/55">
               {status?.active
@@ -383,7 +415,11 @@ export default function SubscriptionGate() {
                   const isBest = plan.code === "yearly";
                   const perMonth =
                     plan.durationDays >= 60
-                      ? formatBrl(Math.round((plan.priceCents / plan.durationDays) * 30))
+                      ? formatBrl(
+                          Math.round(
+                            (plan.priceCents / plan.durationDays) * 30,
+                          ),
+                        )
                       : null;
 
                   return (
@@ -492,7 +528,8 @@ export default function SubscriptionGate() {
         {/* Footer */}
         <div className="flex items-center justify-between border-t border-white/[0.06] bg-black/25 px-6 py-3 text-[12px] text-white/45">
           <span className="truncate">
-            Logado como <strong className="font-medium text-white/75">{displayName}</strong>
+            Logado como{" "}
+            <strong className="font-medium text-white/75">{displayName}</strong>
           </span>
           <div className="flex items-center gap-3">
             <button

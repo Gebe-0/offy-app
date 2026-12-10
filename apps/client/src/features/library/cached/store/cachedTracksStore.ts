@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { audioCache, linerDb } from "@/shared/storage";
+import { registerStorageFeatureHooks } from "@/shared/utils/cacheManager";
 import type { Track } from "@/shared/types";
 
 export const CACHED_VISIBLE_ONLINE_KEY = "liner_cached_songs_online";
@@ -95,3 +96,8 @@ export const useCachedTracksStore = create<CachedTracksState>((set, get) => ({
     await audioCache.deleteAudio(trackId);
   },
 }));
+
+registerStorageFeatureHooks({
+  removeCachedTrack: (trackId) =>
+    useCachedTracksStore.getState().remove(trackId),
+});

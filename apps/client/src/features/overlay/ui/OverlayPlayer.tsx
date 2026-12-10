@@ -577,7 +577,9 @@ export function OverlayPlayer() {
                     ? { color: state.accent }
                     : undefined
                 }
-                aria-label={state.isLiked ? t("common.unlike") : t("common.like")}
+                aria-label={
+                  state.isLiked ? t("common.unlike") : t("common.like")
+                }
               >
                 {state.isLiked ? (
                   <HeartFill size={CONTROL_ICON} />
@@ -616,7 +618,11 @@ export function OverlayPlayer() {
                 sendAction({ type: "togglePlay" });
               }}
               className={`${CONTROL_CLASS} text-white`}
-              aria-label={isPlaying ? t("settings.notifications.playback_action") : t("artist.play")}
+              aria-label={
+                isPlaying
+                  ? t("settings.notifications.playback_action")
+                  : t("artist.play")
+              }
             >
               <span
                 className={`flex items-center justify-center transition-transform ${

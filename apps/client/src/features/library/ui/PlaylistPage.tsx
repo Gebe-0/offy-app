@@ -107,7 +107,12 @@ const TrackItem = memo(function TrackItem({
 }: TrackItemProps) {
   const handlePlay = useCallback(() => {
     if (typeof window !== "undefined" && window.__linerWasDragging) return;
-    void playerEngine.playTrack(track, allTracks, playbackContext, playlistCoverUrl);
+    void playerEngine.playTrack(
+      track,
+      allTracks,
+      playbackContext,
+      playlistCoverUrl,
+    );
   }, [track, allTracks, playbackContext, playlistCoverUrl]);
 
   return (
@@ -457,7 +462,8 @@ function LibraryPlaylistContent() {
 
   const handleReorderCommit = useCallback(
     (fromIndex: number, toIndex: number, movingTrack: Track) => {
-      if (!decodedId || !viewData || !canEdit || reorderTracks.isPending) return;
+      if (!decodedId || !viewData || !canEdit || reorderTracks.isPending)
+        return;
       if (fromIndex === toIndex || !movingTrack.playlistItemId) return;
 
       const nextList = [...currentTracks];
@@ -478,7 +484,9 @@ function LibraryPlaylistContent() {
         },
         {
           onError: () => {
-            setOptimisticTracks((current) => current === nextList ? null : current);
+            setOptimisticTracks((current) =>
+              current === nextList ? null : current,
+            );
             toast(t("playlist.save_failed"), "error");
             window.dispatchEvent(new Event("library:changed"));
           },
@@ -759,7 +767,9 @@ function LibraryPlaylistContent() {
                           e.currentTarget.textContent = viewData.bio;
                           setIsEditingDescription(false);
                           if (decodedId && next !== viewData.bio) {
-                            void savePlaylistText(decodedId, { description: next });
+                            void savePlaylistText(decodedId, {
+                              description: next,
+                            });
                           }
                         }}
                         onKeyDown={(e) => {
@@ -1076,7 +1086,9 @@ function LibraryPlaylistContent() {
                           playlistId={
                             isLikesMode ? undefined : (decodedId ?? undefined)
                           }
-                          playbackContext={decodedId ? `playlist:${decodedId}` : viewData.title}
+                          playbackContext={
+                            decodedId ? `playlist:${decodedId}` : viewData.title
+                          }
                           editable={canEdit}
                           playlistTitle={viewData.title}
                           playlistCoverUrl={viewData.coverUrl}

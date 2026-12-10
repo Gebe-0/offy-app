@@ -75,7 +75,11 @@ export function FullscreenTransportControls() {
 
       <button
         type="button"
-        aria-label={player.status === "playing" ? t("settings.notifications.playback_action") : t("artist.play")}
+        aria-label={
+          player.status === "playing"
+            ? t("settings.notifications.playback_action")
+            : t("artist.play")
+        }
         onClick={() => void playerEngine.togglePlayPause()}
         className={cn(iconButtonClass, "h-[44px] w-[44px] opacity-95")}
       >

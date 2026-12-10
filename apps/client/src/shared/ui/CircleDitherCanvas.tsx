@@ -257,7 +257,13 @@ export default function CircleDitherCanvas({
       const { w, h } = surfaceSize();
       if (w <= 0 || h <= 0) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      if (w === currentWidth && h === currentHeight && dpr === currentDpr && cachedPixelData) return;
+      if (
+        w === currentWidth &&
+        h === currentHeight &&
+        dpr === currentDpr &&
+        cachedPixelData
+      )
+        return;
 
       currentWidth = w;
       currentHeight = h;

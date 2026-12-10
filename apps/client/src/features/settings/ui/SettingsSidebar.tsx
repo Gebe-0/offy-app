@@ -112,7 +112,9 @@ export function SettingsSidebar<T extends string>({
           <NavItem
             icon={QuestionCircle}
             label={t("settings.support")}
-            onClick={() => openExternal("https://github.com/Gebe-0/offy-app/issues")}
+            onClick={() =>
+              openExternal("https://github.com/Gebe-0/offy-app/issues")
+            }
           />
         </div>
       </nav>

@@ -1,10 +1,10 @@
-# 🎵 Documentação Oficial — OFFY Music Player
+# Documentação Oficial — OFFY Music Player
 
 <div align="center">
 
 <img src="./.github/assets/logo.png" width="96" alt="OFFY Logo" />
 
-**O reprodutor de música desktop moderno, rápido, sem anúncios e com sincronização coletiva.**
+**Reprodutor de música desktop sem anúncios, com letras sincronizadas por sílaba, equalizador de 10 bandas e sessões Jam em tempo real.**
 
 [![Versão](./.github/assets/version-badge.svg)](https://github.com/Gebe-0/offy-app/releases/latest)
 [![Plataforma](https://img.shields.io/badge/Plataforma-Windows%20%7C%20Linux%20%7C%20macOS-0284C7?style=for-the-badge)](https://github.com/Gebe-0/offy-app)
@@ -15,13 +15,13 @@
 
 ---
 
-## 📑 Índice de Navegação
+## Índice
 
 1. [Visão Geral e Arquitetura](#1-visão-geral-e-arquitetura)
 2. [Motor de Áudio e Streaming](#2-motor-de-áudio-e-streaming)
 3. [Equalizador de 10 Bandas, Velocidade e Pitch](#3-equalizador-de-10-bandas-velocidade-e-pitch)
-4. [Sistema de Jam (Sessões Coletivas em Tempo Real)](#4-sistema-de-jam-sessões-coletivas-em-tempo-real)
-5. [Letras Sincronizadas Word-Level (Karaokê)](#5-letras-sincronizadas-word-level-karaokê)
+4. [Sistema de Jam (Sessões Coletivas)](#4-sistema-de-jam-sessões-coletivas)
+5. [Letras Sincronizadas (Karaokê)](#5-letras-sincronizadas-karaokê)
 6. [Biblioteca, Playlists e Importação](#6-biblioteca-playlists-e-importação)
 7. [Discord Rich Presence (RPC)](#7-discord-rich-presence-rpc)
 8. [Atalhos de Teclado](#8-atalhos-de-teclado)
@@ -32,21 +32,21 @@
 
 ## 1. Visão Geral e Arquitetura
 
-O **OFFY** é um ecossistema musical de alto desempenho desenvolvido para proporcionar uma experiência de áudio rica, sem interrupções e com recursos avançados de customização sonora e audição sincronizada com amigos.
+O **OFFY** (`v3.5.4`) é um reprodutor de música desktop construído em Electron + React + TypeScript, integrado a uma API própria em Fastify + PostgreSQL (`https://api.cloudfy.shop`). Para documentação técnica detalhada do cliente desktop em inglês, veja [apps/client/README.md](./apps/client/README.md) e os guias em [apps/client/docs/](./apps/client/docs/STORAGE.md).
 
 ### Estrutura do Monorepo
 
-```
-offy/
+```text
+offy-app/
 ├── apps/
-│   ├── api/            # Servidor Fastify + PostgreSQL (Oracle Cloud VM) — Auth, Catálogo, Letras, Jam, Social
-│   └── client/         # Cliente Desktop OFFY (Electron + React + Vite + Tailwind CSS)
+│   ├── api/            # Servidor Fastify + PostgreSQL — Auth, Catálogo, Letras, Jam, Social, Billing
+│   └── client/         # Cliente Desktop OFFY v3.5.4 (Electron + React + Vite + Tailwind CSS; workspace pnpm próprio)
 ├── packages/
-│   ├── core/           # Módulos centrais de resolução InnerTube, busca e streaming
-│   └── contracts/      # Definições de tipos e contratos de API compartilhados (TypeScript)
-├── migrations/         # Esquemas SQL versionados do banco de dados
-├── scripts/            # Scripts de automação, migração e manutenção
-└── DOCUMENTATION.md    # Esta documentação completa do projeto
+│   ├── core/           # Módulos compartilhados de resolução InnerTube, busca e streaming
+│   └── contracts/      # Contratos e tipos TypeScript compartilhados entre API e cliente
+├── migrations/         # Migrações SQL versionadas do PostgreSQL
+├── scripts/            # Scripts de manutenção e automação
+└── DOCUMENTATION.md    # Esta documentação do ecossistema
 ```
 
 ### Arquitetura de Alto Nível
@@ -55,172 +55,164 @@ offy/
 flowchart TD
     Client["OFFY Desktop (Electron + React)"]
     API["OFFY Backend API (Fastify)"]
-    DB[("PostgreSQL 16 (Oracle Cloud)")]
-    YouTube["InnerTube / YouTube CDN"]
+    DB[("PostgreSQL 16")]
+    CDNs["YouTube / SoundCloud CDNs"]
     Discord["Discord Desktop App (IPC)"]
-    Lyrics["Provedores de Letras (bLyrics, Unison, LRCLIB)"]
+    Lyrics["Provedores de Letras (bLyrics, Unison, Portato, Binimum, LRCLIB)"]
 
     Client -->|Autenticação, Playlists, Jam SSE| API
     API -->|Persistência e Cache| DB
-    API -->|Chain de Resolução SSE| Lyrics
-    Client -->|Streaming Direto de Áudio| YouTube
+    API -->|Resolução de Letras| Lyrics
+    Client -->|Streaming Direto de Áudio| CDNs
     Client -->|Rich Presence em Tempo Real| Discord
 ```
 
 > [!NOTE]
-> **Zero Proxy de Áudio:** O tráfego de mídia não sobrecarrega a API. O cliente resolve e recebe o stream de áudio diretamente dos CDNs de alta velocidade, garantindo tempo de resposta instantâneo e ausência de gargalos.
+> **Zero Proxy de Áudio:** O servidor da API não retransmite o fluxo de áudio. O cliente desktop negocia e reproduz o áudio diretamente das CDNs (YouTube / SoundCloud) ou do cache local em disco (`userData/audio-cache/` via `liner-local://cached-audio/`).
 
 ---
 
 ## 2. Motor de Áudio e Streaming
 
-O motor de áudio do OFFY foi projetado para alta fidelidade e resiliência:
-
-- **Resolução Descentralizada:** Cada cliente negocia seus próprios streams utilizando a biblioteca InnerTube.
-- **Perfis com Fallback Inteligente:**
-  1. `WEB_REMIX` — Catálogo e metadados primários.
-  2. `VISIONOS` & `ANDROID_VR` — Perfis de áudio de alta qualidade sem restrições ou necessidade de PO Token no servidor.
-- **Cache Inteligente de Faixas:** Músicas reproduzidas são temporariamente armazenadas em cache local para evitar re-downloads desnecessários e permitir avanço rápido (_instant scrubbing_).
-- **Pre-buffering da Próxima Música:** A próxima faixa da fila começa a ser carregada antes do término da faixa atual, eliminando pausas perceptíveis entre músicas.
+- **Resolução no cliente:** Quando necessário, o app desktop negocia streams diretamente usando InnerTube, com um worker isolado de PO Token em partição efêmera.
+- **Perfis de fallback:**
+  1. `TVHTML5` — Primeiro perfil de fallback para streams com restrição web.
+  2. `WEB_REMIX` — Catálogo e metadados do YouTube Music.
+  3. `VISIONOS` e `ANDROID_VR` — Perfis alternativos de áudio de alta compatibilidade.
+- **Cache temporário em disco (até 3 GB):** Faixas reproduzidas são guardadas em arquivos locais no processo principal (`userData/audio-cache/`) e servidas via `liner-local://cached-audio/<trackId>` para avanço instantâneo (*scrubbing*) sem consumir memória do IndexedDB.
+- **Pré-carregamento da próxima faixa:** A música seguinte da fila começa a ser preparada antes do fim da faixa atual para reduzir pausas entre músicas.
+- **Segurança no desktop:** As janelas principal e de overlay rodam com `sandbox: true`, isolamento de contexto, guard centralizado de IPC e credenciais cifradas no cofre do sistema operacional (sem gravação em texto puro quando o cofre não está disponível).
 
 ---
 
 ## 3. Equalizador de 10 Bandas, Velocidade e Pitch
 
-O processador de áudio do OFFY opera diretamente na **Web Audio API** através de filtros `BiquadFilterNode` encadeados.
+O processamento de áudio roda na **Web Audio API** usando filtros `BiquadFilterNode` em cadeia.
 
 ### As 10 Bandas de Frequência
 
-| Frequência | Faixa Sonora    | Impacto no Som                                            |
-| :--------- | :-------------- | :-------------------------------------------------------- |
-| **32 Hz**  | Sub-Bass        | Sensação física de graves profundos e vibrações subgraves |
-| **64 Hz**  | Bass            | Peso de bumbos de bateria e baixos elétricos              |
-| **125 Hz** | Low-Mid         | Calor e corpo da mixagem                                  |
-| **250 Hz** | Médios Graves   | Transição entre graves e vocais                           |
-| **500 Hz** | Médios          | Clareza de instrumentos acústicos e harmônicos            |
-| **1 kHz**  | Médios Centrais | Foco e presença dos vocais principais                     |
-| **2 kHz**  | Upper-Mid       | Ataque de guitarras, caixas de bateria e dicção vocal     |
-| **4 kHz**  | Presença        | Clareza e corte na mixagem geral                          |
-| **8 kHz**  | Brilho          | Detalhe de pratos, chimbais e ar acústico                 |
-| **16 kHz** | Arejo (Air)     | Extensão ultra-alta e espacialidade da gravação           |
+| Frequência | Faixa Sonora    | Efeito no Som                                          |
+| :--------- | :-------------- | :----------------------------------------------------- |
+| **32 Hz**  | Sub-Bass        | Graves profundos e subgraves                           |
+| **64 Hz**  | Bass            | Peso de bumbos e baixos                                |
+| **125 Hz** | Low-Mid         | Calor e corpo da mixagem                               |
+| **250 Hz** | Médios Graves   | Transição entre graves e vocais                        |
+| **500 Hz** | Médios          | Clareza de instrumentos acústicos                      |
+| **1 kHz**  | Médios Centrais | Presença dos vocais principais                         |
+| **2 kHz**  | Upper-Mid       | Ataque de guitarras, caixas de bateria e dicção vocal  |
+| **4 kHz**  | Presença        | Clareza e definição geral                              |
+| **8 kHz**  | Brilho          | Detalhes de pratos e agudos                            |
+| **16 kHz** | Arejo (Air)     | Extensão aguda e espacialidade                         |
 
-### Presets Sonoros Integrados
+### Presets e Controles Adicionais
 
-- **Flat:** Resposta linear original de estúdio.
-- **Bass Boost:** Reforço acentuado nas frequências de 32 Hz a 125 Hz para graves potentes.
-- **Vocal Focus:** Realce em 1 kHz – 4 kHz para destacar letras e podcasts.
-- **Eletrônica / EDM:** Curva em V com sub-graves encorpados e agudos brilhantes.
-- **Rock:** Presença de médios e ataque nas frequências de 500 Hz – 2 kHz.
+- **24 presets integrados** (incluindo Flat, Bass Boost, Vocal Focus, Eletrônica, Rock, Acústico, Jazz, Clássico e outros) + suporte para criar até **12 presets personalizados**.
+- Controles extras de **Pré-amp**, **Reforço de Graves (Bass Boost)** e **Reverb**.
 
-### Modificador de Velocidade e Pitch
+### Velocidade e Pitch
 
-- Ajuste a velocidade de reprodução entre **0.5x e 2.0x** sem distorcer o tom vocal (preservação de formantes e pitch-shifting).
+- Controle de velocidade entre **0.5x e 2.0x** com opção de **preservar o tom original** ou alterar velocidade e pitch em conjunto (efeito *nightcore* / *slowed*).
 
 ---
 
-## 4. Sistema de Jam (Sessões Coletivas em Tempo Real)
+## 4. Sistema de Jam (Sessões Coletivas)
 
-O **OFFY Jam** permite que você e seus amigos ouçam músicas exatamente no mesmo segundo, independentemente de onde estejam.
+O **OFFY Jam** sincroniza a reprodução de músicas entre um anfitrião (*host*) e convidados em tempo real. Faixas locais importadas do computador não entram na fila da Jam, pois só existem no disco de quem as importou.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Host as Criador da Jam
-    participant API as Backend Jam (SSE)
+    actor Host as Anfitrião da Jam
+    participant API as Backend Jam (HTTP + SSE)
     actor Guest as Convidado
 
-    Host->>API: POST /v1/jam/create (com permissões)
-    API-->>Host: Sala criada (Código: EX7K9P)
-    Guest->>API: POST /v1/jam/EX7K9P/join
-    API-->>Guest: Conectado à sala
-    API-)Host: Evento SSE: participant_joined
-    API-)Guest: Evento SSE: sync_state (música + timestamp)
-    Note over Host,Guest: Reprodução Sincronizada em Tempo Real
-    Host->>API: POST /v1/jam/EX7K9P/sync (Pause/Seek/Play)
-    API-)Guest: Evento SSE: sync_state
-    Guest->>Guest: Ajusta drift de reprodução automaticamente
+    Host->>API: POST /v1/jam/create
+    API-->>Host: Sala criada (código de 6 caracteres)
+    Guest->>API: POST /v1/jam/:code/join
+    Guest->>API: POST /v1/jam/:code/ticket
+    API-->>Guest: Ticket temporário de SSE
+    Guest->>API: GET /v1/jam/:code/stream?ticket=...
+    API-)Guest: Evento SSE: init (estado inicial + fila)
+    Host->>API: POST /v1/jam/:code/sync (Play/Pause/Seek/Faixa)
+    API-)Guest: Evento SSE: sync
+    Guest->>Guest: Corrige deriva de tempo automaticamente
 ```
 
-### Funcionalidades da Jam:
+### Recursos da Jam
 
-- **Código de Sala Único:** Código alfanumérico curto de 6 caracteres (ex: `A9K3P2`) e links diretos para compartilhamento.
-- **Painel de Permissões para o Host:**
-  - ✅ _Permitir que convidados alterem a música._
-  - ✅ _Permitir que convidados pausem ou retomem._
-  - ✅ _Permitir que convidados adicionem e organizem a fila de reprodução._
-- **Sincronização Ativa Anti-Drift:** O cliente monitora continuamente a discrepância de tempo entre os participantes e compensa milissegundos suavemente sem cortes bruscos.
-- **Re-sincronização no Foco:** Ao alternar de volta para o app após usar outros programas, o OFFY revalida imediatamente o estado da Jam.
-- **Contador ao Vivo:** Badge dinâmica no menu lateral exibindo quantos ouvintes estão na sala no momento.
-- **Toasts Informativos:** Avisos automáticos quando novos ouvintes entram ou se desconectam da sessão.
+- **Código curto de 6 caracteres** e link direto para convidar participantes.
+- **Permissão de controle (`allowGuestControl`):** O anfitrião decide se os convidados podem controlar a reprodução e a fila ou apenas acompanhar a sessão.
+- **Eventos SSE e resiliência:** A sala propaga os eventos `init`, `sync`, `settings_updated`, `queue_updated` e `jam_closed`, com fallback automático de verificação a cada 4 segundos e re-sincronização ao focar a janela.
+- **Contador ao vivo e notificações:** Exibe a quantidade de ouvintes conectados e avisa quando participantes entram ou saem da sala.
 
 ---
 
-## 5. Letras Sincronizadas Word-Level (Karaokê)
+## 5. Letras Sincronizadas (Karaokê)
 
-O OFFY conta com um dos sistemas de letras mais avançados do mercado:
+### Ordem de Resolução de Letras
 
-### Cascata de Provedores de Letras
+As letras são buscadas em cascata por ordem de precisão e preenchimento (priorizando sincronização por palavra/sílaba antes de cair para linha por linha ou texto simples):
 
-1. **bLyrics (Better Lyrics):** Letras sincronizadas **palavra por palavra** (formato TTML) com animação suave de karaokê.
-2. **Unison:** Pareamento exato pela faixa original.
-3. **Portato & Binimum:** Bases de dados asiáticas e globais de alta cobertura.
-4. **LRCLIB Synced:** Linha por linha tradicional.
-5. **LRCLIB Plain:** Texto integral como último fallback.
+1. **bLyrics (Better Lyrics):** Letras sincronizadas palavra por palavra (TTML).
+2. **Unison:** Pareamento direto pela faixa.
+3. **Portato e Binimum:** Catálogos complementares com alta cobertura internacional.
+4. **LRCLIB Synced:** Sincronização linha por linha.
+5. **LRCLIB Plain:** Texto simples sem marcação de tempo como último fallback.
 
-### Interface em Tela Cheia (_Fullscreen Player_)
+### Tela Cheia (*Fullscreen Player*)
 
-- Ative com a tecla <kbd>F</kbd> ou pelo ícone de tela cheia.
-- Fundo dinâmico com **WebGL Shaders** que reagem harmonicamente às cores dominantes da arte do álbum.
-- Rolagem automática suave para acompanhar a voz do artista.
-- Tradução simultânea de letras disponível quando suportado pelo idioma da faixa.
+- Ative com a tecla <kbd>F</kbd> ou pelo botão de tela cheia no player.
+- Fundo animado com **WebGL Shaders** adaptados às cores da capa do álbum.
+- Rolagem automática acompanhando o trecho atual e tradução de letras quando disponível.
 
 ---
 
 ## 6. Biblioteca, Playlists e Importação
 
-### Isolamento Estrito de Contas
+### Isolamento de Contas
 
-- **Zero Contaminação de Dados:** Cada usuário possui um identificador único e suas preferências, músicas salvas, histórico e mixes diários são 100% isolados. Ao baixar ou instalar o aplicativo em um novo computador, nenhum dado de outro usuário é importado.
+Cada conta mantém suas curtidas, playlists, histórico e preferências isolados. Ao trocar de conta ou deslogar, o aplicativo limpa os estados da sessão anterior para evitar mistura de dados.
 
-### Importador Universal de Playlists
+### Importador de Playlists
 
-Traga suas músicas de outros serviços sem esforço:
+Importe playlists e faixas a partir de links públicos de:
 
-- **Spotify:** Importação de links públicos de playlists, álbuns e faixas.
-- **Apple Music:** Conversão direta de catálogos e playlists.
-- **YouTube / YouTube Music:** Reconhecimento instantâneo de links e listas de reprodução.
+- **Spotify**
+- **Apple Music**
+- **YouTube e YouTube Music**
+- **Deezer**
+- **SoundCloud**
 
 ---
 
 ## 7. Discord Rich Presence (RPC)
 
-Conecte sua atividade no OFFY diretamente ao seu perfil do Discord:
+Quando o Discord desktop está aberto na mesma máquina, o OFFY pode exibir no seu perfil:
 
-- **Status em Tempo Real:** Exibe o nome da faixa, artista, capa do álbum e barra de progresso.
-- **Status Jam Coletiva:** Mostra quando você está ouvindo com amigos em uma sessão Jam.
-- **Botão de Acesso Rápido:** Permite que amigos no Discord vejam o que você está escutando.
+- Nome da música, artista, capa do álbum e tempo restante da faixa atual.
+- Botão rápido para abrir ou visualizar a faixa reproduzida.
+
+Você pode ativar ou desativar o Discord Rich Presence em **Configurações → Integrações**.
 
 ---
 
 ## 8. Atalhos de Teclado
 
-Maximize sua produtividade musical com os atalhos integrados:
-
-| Tecla / Atalho                                                 | Ação Executada                                          |
-| :------------------------------------------------------------- | :------------------------------------------------------ |
-| <kbd>Espaço</kbd>                                              | Play / Pausar reprodução                                |
-| <kbd>Ctrl</kbd> + <kbd>→</kbd> / <kbd>Cmd</kbd> + <kbd>→</kbd> | Avançar para a próxima música                           |
-| <kbd>Ctrl</kbd> + <kbd>←</kbd> / <kbd>Cmd</kbd> + <kbd>←</kbd> | Voltar para a música anterior                           |
-| <kbd>→</kbd> (Seta Direita)                                    | Avançar 5 segundos na faixa atual                       |
-| <kbd>←</kbd> (Seta Esquerda)                                   | Retroceder 5 segundos na faixa atual                    |
-| <kbd>↑</kbd> (Seta Cima)                                       | Aumentar volume (+5%)                                   |
-| <kbd>↓</kbd> (Seta Baixo)                                      | Diminuir volume (-5%)                                   |
-| <kbd>M</kbd>                                                   | Mutar / Desmutar áudio                                  |
-| <kbd>F</kbd>                                                   | Abrir / Fechar modo Letras em Tela Cheia (_Fullscreen_) |
-| <kbd>Q</kbd>                                                   | Abrir gaveta da Fila de Reprodução                      |
-| <kbd>L</kbd>                                                   | Curtir / Descurtir a música em reprodução               |
-| <kbd>Ctrl</kbd> + <kbd>K</kbd>                                 | Focar na barra de pesquisa global                       |
-| <kbd>Esc</kbd>                                                 | Fechar modais, gaveta lateral ou tela cheia             |
+| Tecla / Atalho                                                 | Ação                                                      |
+| :------------------------------------------------------------- | :-------------------------------------------------------- |
+| <kbd>Espaço</kbd>                                              | Play / Pausar                                             |
+| <kbd>Ctrl</kbd> + <kbd>→</kbd> / <kbd>Cmd</kbd> + <kbd>→</kbd> | Próxima música                                            |
+| <kbd>Ctrl</kbd> + <kbd>←</kbd> / <kbd>Cmd</kbd> + <kbd>←</kbd> | Música anterior                                           |
+| <kbd>→</kbd>                                                   | Avançar 5 segundos                                        |
+| <kbd>←</kbd>                                                   | Retroceder 5 segundos                                     |
+| <kbd>↑</kbd> / <kbd>↓</kbd>                                    | Aumentar / diminuir volume (5%)                           |
+| <kbd>M</kbd>                                                   | Mutar / desmutar                                          |
+| <kbd>F</kbd>                                                   | Abrir / fechar tela cheia com letras                      |
+| <kbd>Q</kbd>                                                   | Abrir / fechar fila de reprodução                         |
+| <kbd>L</kbd>                                                   | Curtir / descurtir faixa atual (com o app focado)         |
+| <kbd>Alt</kbd> + <kbd>Shift</kbd> + <kbd>L</kbd>               | Curtir / descurtir faixa atual (atalho global do sistema) |
+| <kbd>/</kbd> ou <kbd>Ctrl</kbd> + <kbd>K</kbd> / <kbd>Cmd</kbd> + <kbd>K</kbd> | Focar na barra de busca                     |
+| <kbd>Esc</kbd>                                                 | Fechar modais, fila ou tela cheia                         |
 
 ---
 
@@ -228,53 +220,50 @@ Maximize sua produtividade musical com os atalhos integrados:
 
 <details>
 <summary><b>1. A música parou de tocar ou está sem som. O que fazer?</b></summary>
-Verifique se a saída de áudio padrão do Windows/Linux/macOS está ativa. Certifique-se também de que o botão Mute (<kbd>M</kbd>) não foi ativado e que o volume do app está acima de 0%. Se persistir, passe para a próxima música para restabelecer o canal de áudio.
+Confirme se a saída de áudio do sistema está ativa, se o app não está mutado (<kbd>M</kbd>) e se o volume está acima de 0%. Se o problema continuar, avance para a próxima faixa ou use o diagnóstico de rede em Configurações.
 </details>
 
 <details>
-<summary><b>2. Houve um atraso na Jam em relação aos meus amigos. Como corrigir?</b></summary>
-Basta focar na janela do OFFY: o aplicativo possui um sistema de detecção de foco que dispara uma re-sincronização imediata com o servidor. O criador da sala também pode pausar e despausar (<kbd>Espaço</kbd>) para forçar o alinhamento instantâneo de todos.
+<summary><b>2. A Jam ficou fora de sincronia com os amigos. Como alinhar?</b></summary>
+Volte o foco para a janela do OFFY para disparar a re-sincronização automática. Se necessário, o anfitrião pode pausar e retomar (<kbd>Espaço</kbd>) para realinhar todos os participantes.
 </details>
 
 <details>
-<summary><b>3. As letras de uma música específica não apareceram. Por quê?</b></summary>
-O OFFY consulta múltiplos provedores simultaneamente. Se a música for um lançamento muito recente, remix não-oficial ou gravação ao vivo rara, ela pode ainda não ter sido transcrita em bancos como bLyrics ou LRCLIB.
+<summary><b>3. Por que uma música específica não exibiu letra?</b></summary>
+O OFFY percorre a cascata de provedores em ordem (bLyrics, Unison, Portato, Binimum e LRCLIB). Lançamentos muito recentes, remixes não oficiais ou gravações ao vivo podem ainda não existir nesses catálogos.
 </details>
 
 <details>
-<summary><b>4. Como limpar o cache e liberar espaço em disco?</b></summary>
-Acesse <b>Configurações (⚙️) → Sobre / Armazenamento</b> e clique no botão para limpar o cache de áudio e capas. Isso não apaga suas playlists ou músicas curtidas.
+<summary><b>4. Como limpar o cache e liberar espaço sem perder minhas curtidas?</b></summary>
+Abra <b>Configurações → Armazenamento</b> e escolha as categorias que deseja limpar (como cache de áudio, capas ou letras). Limpar as categorias de downloads offline remove apenas os arquivos baixados no disco, sem descurtir músicas nem apagar playlists da conta. Veja detalhes em <a href="./apps/client/docs/STORAGE.md">STORAGE.md</a>.
 </details>
 
 ---
 
 ## 10. Suporte e Comunidade
 
-Precisa de ajuda, encontrou algum bug ou quer sugerir uma nova funcionalidade?
-
-O suporte oficial e contato direto com o desenvolvedor é realizado através do Discord:
+Encontrou um erro ou precisa de ajuda? Entre em contato pelo Discord ou abra uma issue no repositório:
 
 <div align="center">
 
-### 💬 Discord Oficial de Suporte
-
-### **`@arlw_`**
+**Discord Oficial de Suporte: `@arlw_`**
 
 [![Adicionar no Discord](https://img.shields.io/badge/Abrir%20Discord-arlw__-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.com)
+[![GitHub Issues](https://img.shields.io/badge/GitHub-Issues-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Gebe-0/offy-app/issues)
 
 </div>
 
 > [!TIP]
-> **Como solicitar atendimento:**
+> **Ao relatar um problema, informe:**
 >
-> 1. Copie a tag **`@arlw_`**.
-> 2. No Discord, vá em _Adicionar Amigo_ ou mande uma mensagem direta no privado.
-> 3. Informe a versão do seu OFFY (ex: `0.1.0`), seu sistema operacional (ex: Windows 11) e descreva o que ocorreu.
+> 1. A versão instalada do OFFY (ex.: `3.5.4`).
+> 2. Seu sistema operacional (ex.: Windows 11).
+> 3. O que você fez e o que aconteceu em seguida.
 
 ---
 
 <div align="center">
 
-Desenvolvido com carinho por **GEBE - OFFY** • 2026
+**GEBE - OFFY** • 2026
 
 </div>

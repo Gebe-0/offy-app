@@ -183,7 +183,12 @@ export function useGlobalShortcuts(options: GlobalShortcutsOptions): void {
         const { volumeStep, volumeHoldRepeats } = useShortcutsStore.getState();
         if (event.repeat && !volumeHoldRepeats) return;
         const level = toVolumeLevel(usePlayerStore.getState().volume);
-        const nextLevel = stepVolumeLevel(level, volumeDirection, volumeStep, usePlayerStore.getState().audioBoostEnabled ? 2 : 1);
+        const nextLevel = stepVolumeLevel(
+          level,
+          volumeDirection,
+          volumeStep,
+          usePlayerStore.getState().audioBoostEnabled ? 2 : 1,
+        );
         playerEngine.setVolume(toVolumeGain(nextLevel));
         if (nextLevel > 0) lastUnmutedLevelRef.current = nextLevel;
         return;

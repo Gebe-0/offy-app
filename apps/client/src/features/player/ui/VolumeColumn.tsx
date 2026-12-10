@@ -4,7 +4,11 @@ import { useTranslation } from "@/languages";
 import { cn } from "@/shared/lib";
 import { usePlayerState } from "../hooks/usePlayerState";
 import { playerEngine } from "../engine/playerEngine";
-import { getMaxVolumeLevel, toVolumeGain, toVolumeLevel } from "../engine/volume";
+import {
+  getMaxVolumeLevel,
+  toVolumeGain,
+  toVolumeLevel,
+} from "../engine/volume";
 
 export interface VolumeColumnProps {
   onDraggingChange?: (dragging: boolean) => void;
@@ -14,7 +18,8 @@ const WHEEL_STEP = 0.04;
 const KEY_STEP = 0.05;
 const DEFAULT_RESTORE_LEVEL = 0.7;
 
-const clampLevel = (level: number, max: number) => Math.min(max, Math.max(0, level));
+const clampLevel = (level: number, max: number) =>
+  Math.min(max, Math.max(0, level));
 
 function VolumeIcon({ percent }: { percent: number }) {
   if (percent === 0) return <VolumeCross size={14} weight="Bold" />;
@@ -42,7 +47,10 @@ export function VolumeColumn({ onDraggingChange }: VolumeColumnProps) {
   const levelAt = (clientY: number) => {
     const rect = trackRef.current?.getBoundingClientRect();
     if (!rect || rect.height === 0) return level;
-    return clampLevel(((rect.bottom - clientY) / rect.height) * maxLevel, maxLevel);
+    return clampLevel(
+      ((rect.bottom - clientY) / rect.height) * maxLevel,
+      maxLevel,
+    );
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -119,11 +127,7 @@ export function VolumeColumn({ onDraggingChange }: VolumeColumnProps) {
           type="button"
           onPointerDown={(event) => event.stopPropagation()}
           onClick={toggleMute}
-          aria-label={
-            percent === 0
-              ? t("player.unmute")
-              : t("player.mute")
-          }
+          aria-label={percent === 0 ? t("player.unmute") : t("player.mute")}
           className="pointer-events-auto flex size-[20px] items-center justify-center rounded-full border-0 bg-transparent p-0 text-inherit"
         >
           <VolumeIcon percent={percent} />

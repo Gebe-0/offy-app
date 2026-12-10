@@ -83,14 +83,14 @@ describe("getBrowserLocale", () => {
     },
   );
 
-  it("falls back to ru for unknown locales", () => {
+  it("falls back to en for unknown locales", () => {
     stubBrowserLanguages(["nl-NL"]);
-    expect(getBrowserLocale()).toBe("ru");
+    expect(getBrowserLocale()).toBe("en");
   });
 
-  it("returns ru on server side", () => {
+  it("returns en on server side", () => {
     vi.stubGlobal("window", undefined);
-    expect(getBrowserLocale()).toBe("ru");
+    expect(getBrowserLocale()).toBe("en");
   });
 });
 

@@ -532,16 +532,22 @@ describe("Player auto-skip on playback error", () => {
       preloadSpy.mockClear();
 
       playerEngine.addToQueue(t2);
-      expect(preloadSpy).toHaveBeenCalledWith(expect.objectContaining({ id: "pn-2" }));
+      expect(preloadSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "pn-2" }),
+      );
 
       preloadSpy.mockClear();
       playerEngine.playNext(t3);
-      expect(preloadSpy).toHaveBeenCalledWith(expect.objectContaining({ id: "pn-3" }));
+      expect(preloadSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "pn-3" }),
+      );
 
       preloadSpy.mockClear();
       // Queue is [t1, t3, t2]; move t2 to index 1 so it becomes the new next track
       playerEngine.reorderQueue(2, 1);
-      expect(preloadSpy).toHaveBeenCalledWith(expect.objectContaining({ id: "pn-2" }));
+      expect(preloadSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "pn-2" }),
+      );
 
       preloadSpy.mockRestore();
     });

@@ -1,140 +1,133 @@
 # Contributing to OFFY
 
-This file is for people sending a change to [OFFY](#). Setup for just running the app is in the [README](./README.md).
+This guide covers sending changes to [OFFY](https://github.com/Gebe-0/offy-app). For basic setup, see [README.md](./README.md) and [AGENTS.md](./AGENTS.md).
 
-Read [LICENSE](./LICENSE) before you open a pull request. OFFY is source-available. It is not an open-source license. You may fork and modify the code in order to send a fix, a feature, or a docs change back to this repository. You may not publish a competing app, ship your own installer, or lift the signer, lyrics, shader, or interface work into another product. Sending a pull request gives the maintainers the rights described in section 3 of the license, including the right to ship your change inside OFFY.
+Read [LICENSE](./LICENSE) before opening a pull request. OFFY is source-available, not open-source. You may fork and modify the code to send a fix, feature, or docs improvement back to this repository. You may not publish a competing app, ship your own installer, or lift the signer, lyrics, shader, or interface work into another product. Sending a pull request grants the maintainers the rights described in section 3 of the license.
 
-Questions and bug reports go in [issues](#/issues). Longer design talk can go in [discussions](#/discussions).
+Questions and bug reports go in [Issues](https://github.com/Gebe-0/offy-app/issues). Longer design discussions go in [Discussions](https://github.com/Gebe-0/offy-app/discussions).
 
 ## What to send
 
-A good change does one thing.
+A good change does one thing:
 
-- A bug fix with a short note on how you hit it, and how you checked the fix.
-- A small feature that fits the app that is already here. If the behavior is new and people will notice it, open an issue first and wait for a maintainer to say they want it.
-- Docs, including fixes to this file, when something in the README or here is wrong.
+- A bug fix with a short note on how you reproduced it and how you verified the fix.
+- A small feature that fits the existing app. If the behavior is new and user-visible, open an issue first.
+- Documentation updates when code and docs diverge.
 
-Do not send drive-by reformatting, a dependency bump with no reason, or a rewrite of a folder you were not asked to touch. Do not commit `node_modules/`, `release/`, or secrets.
+Avoid drive-by reformatting, unmotivated dependency bumps, or unrelated rewrites. Never commit `node_modules/`, `release/`, or secrets.
 
 ## Reporting a bug
 
-Search the issue list first. If it is already open, add what you know there.
+Search open issues first. If opening a new issue, include:
 
-If you open a new issue, include:
-
-- OFFY version (the app version, or the commit you built)
+- OFFY version (from Settings → About, or the commit hash)
 - Operating system
-- What you did
-- What you expected
-- What happened instead
-
-A screen recording or a log line helps. A report that cannot be repeated is hard to act on.
+- Steps to reproduce
+- Expected vs. actual behavior
 
 ## Set up
 
-You need Node.js 20 or newer, and pnpm or Bun. The lockfile is pnpm's.
+You need **Node.js 22+** and **pnpm 11.13.1** (nested workspace under `apps/client/`).
 
 ```bash
-git clone https://github.com/YOUR_NAME/desktop.git
-cd desktop
-git remote add upstream #.git
+git clone https://github.com/YOUR_NAME/offy-app.git
+cd offy-app/apps/client
+git remote add upstream https://github.com/Gebe-0/offy-app.git
 pnpm install
 pnpm dev
 ```
 
-`pnpm dev` starts the Electron app with Vite. `pnpm test` runs Vitest. `pnpm exec tsc -b` typechecks without packaging.
+Useful commands inside `apps/client/`:
+
+- `pnpm dev` — Electron app with Vite hot reload
+- `pnpm test` — Vitest unit and component tests
+- `pnpm lint` — `oxlint` (includes FSD layer boundary checks)
+- `pnpm format` / `pnpm format:check` — Prettier formatting
+- `pnpm check` — full CI validation (`lint`, `format:check`, `build`, `test`)
 
 ### Simulating outages
 
-Set `OFFY_SIMULATE` before `pnpm dev`, or put it in `.env.local`, to test how the app behaves when YouTube or OFFY's servers fail. Packaged builds ignore it.
+Set `OFFY_SIMULATE` before `pnpm dev`, or put it in `.env.local`, to test failure handling. Packaged builds ignore it.
 
 | Value             | Effect                                                                                                                 |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `youtube-timeout` | Requests to YouTube hosts (`youtube.com`, `googlevideo.com`, `ytimg.com`, `ggpht.com`) hang until the caller gives up. |
-| `youtube-blocked` | Requests to YouTube hosts fail at once, as with a regional or ISP block.                                               |
-| `youtube-refused` | YouTube answers, but every `googlevideo.com` stream returns HTTP 403, as when YouTube rejects a VPN or flagged IP.     |
-| `offy-timeout`    | Requests to `*.tryoffy.fun` and `VITE_API_URL` hang until the caller gives up.                                         |
-| `offy-down`       | Requests to `*.tryoffy.fun` and `VITE_API_URL` fail at once.                                                           |
+| `youtube-blocked` | Requests to YouTube hosts fail at once, simulating a regional or ISP block.                                            |
+| `youtube-refused` | YouTube responds, but `googlevideo.com` streams return HTTP 403.                                                       |
+| `offy-timeout`    | Requests to `api.cloudfy.shop` and `VITE_API_URL` hang until the caller gives up.                                      |
+| `offy-down`       | Requests to `api.cloudfy.shop` and `VITE_API_URL` fail at once.                                                        |
 
-Combine values with commas, for example `OFFY_SIMULATE=offy-down,youtube-blocked`. `OFFY_SIMULATE_COUNTRY=RU` makes the network probe report that country, which the "YouTube isn't available in …" modal names. To test the device-offline modal, open DevTools (`Ctrl+Shift+I`), choose Network, then Offline, or turn off Wi-Fi. The switch lives in `electron/netsim/` and cancels matching requests in the default session, so renderer fetches, `<audio>` streams and main-process `net.fetch` calls all see the failure. Node `fetch` calls in the main process, such as the bundle updater, are not affected.
+Combine values with commas, e.g. `OFFY_SIMULATE=offy-down,youtube-blocked`. `OFFY_SIMULATE_COUNTRY=RU` makes the network probe report that country. The switch lives in `electron/netsim/` and intercepts requests in the default Electron session.
 
-Packaging is optional. You only need it when the change is in the installer or the packaged window:
+### Packaging
+
+Packaging is optional unless your change touches Electron packaging, icons, or native add-ons:
 
 ```bash
-pnpm electron:build:win    # Windows installer
-pnpm electron:build:linux  # AppImage and deb
-pnpm electron:build:mac    # dmg and zip
+pnpm electron:build:win    # Windows NSIS installer
+pnpm electron:build:linux  # AppImage and .deb (manual build)
+pnpm electron:build:mac    # .dmg and .zip (manual build)
 ```
 
 Installers land in `release/`. Do not commit that folder.
 
-The request signer is already compiled into `electron/signer.ts`. A normal UI or Electron change does not need a Wasm rebuild. `pnpm signer:build` points at a script outside this repository.
+The request signer is already compiled into `electron/signer.ts`. Normal UI or Electron changes do not require rebuilding WebAssembly.
 
 ## Where things live
 
+```text
+electron/            Main process, preload, IPC guard, updater, disk audio cache, signer glue
+native/snap-preview/ Windows 11 DWM Composition N-API add-on
+packages/            Local workspace packages (@liner/soundcloud, @liner/ytmusic)
+src/app/             App shell, routes, providers, realtime sync
+src/widgets/         Composed screen blocks
+src/features/        Product features (player, lyrics, library, jam, auth, settings, …)
+src/entities/        Domain models and UI primitives
+src/shared/          API client, storage, UI kit, contracts, utilities (no upward imports)
 ```
-electron/     main process, preload, updater, signer glue
-src/          React UI. Most work lands under src/features/
-src/shared/   API client, stores, and types used by more than one feature
-signer/       Rust source for the request signer
-```
-
-Match the style of the file you are editing. Do not add a new pattern for one call site.
 
 More guides in `docs/`:
 
-- [DESIGN.md](./docs/DESIGN.md): tokens, glass surfaces, motion and the shared building blocks. Follow it for anything visual.
-- [STORAGE.md](./docs/STORAGE.md): where data lives on the device and what "Clear cache" removes.
-- [PRIVACY.md](./docs/PRIVACY.md): what the app sends off the device. Update it when you change that.
-- [I18N.md](./docs/I18N.md): adding strings, plurals and new languages.
-- [FAQ.md](./docs/FAQ.md): answers to the most common reports. Link to it instead of repeating them.
+- [DESIGN.md](./docs/DESIGN.md): tokens, glass surfaces, motion, and UI blocks.
+- [STORAGE.md](./docs/STORAGE.md): on-disk storage locations and cache cleanup semantics.
+- [PRIVACY.md](./docs/PRIVACY.md): network destinations and headers sent by the app.
+- [I18N.md](./docs/I18N.md): adding strings, plurals, and languages.
+- [FAQ.md](./docs/FAQ.md): common troubleshooting answers.
+- [docs/adr/001-electron-security.md](./docs/adr/001-electron-security.md): Electron security architecture.
 
-Security problems go through [SECURITY.md](./SECURITY.md), not public issues.
+Report security issues privately via [SECURITY.md](./SECURITY.md).
 
 ## Tests
 
-If you change a function that already has a test, update that test. If you add logic in a store, a parser, or the Electron main process, add a test next to the ones already in that area. A copy change or a layout tweak does not need a test.
-
-Run `pnpm test` before you push. If the change is only in one file, running that file's test is enough, and say so in the pull request.
+If you modify logic that already has tests, update them. When adding logic in a store, parser, or Electron main module, add a test next to it. Always run `pnpm check` before opening a pull request.
 
 ## Branch, commit, pull request
 
-Start from a current `main`:
+Start from an up-to-date `main`:
 
 ```bash
 git fetch upstream
-git checkout -b feat/short-name upstream/main
+git checkout -b fix/short-name upstream/main
 ```
 
-Use `fix/` for a bug and `feat/` for something new. Docs can use `docs/`.
+Use conventional commit prefixes (`feat(...)`, `fix(...)`, `docs(...)`, `refactor(...)`). Open your pull request against `Gebe-0/offy-app` `main` using this structure:
 
-Commit subjects name the area and the result. This is the shape already used on `main`:
-
-```
-feat(electron): keep display awake while music is playing
-docs: add a contributing guide
-```
-
-The subject is the scope and the result, not a diary of the edit. Small commits on the branch are fine. Maintainers may squash when they merge.
-
-Push the branch to your fork and open the pull request against `OFFY` `main`. A draft is the right state when you still want a look before it is ready for review.
-
-Use this shape. It is the shape of pull requests that have been merged here.
-
-```
+```markdown
 ## What
-One or two sentences on the change a user would notice.
+
+One or two sentences on the user-visible change.
 
 ## Why
-The bug or the gap. If an issue exists, link it.
+
+The bug or gap being addressed. Link related issues.
 
 ## How
-Which files changed, and why that approach.
+
+Which files changed and why this approach was chosen.
 
 ## Testing
-The commands you ran, and what you clicked if the change is in the UI.
+
+Commands run (`pnpm check`) and manual verification steps.
 ```
 
-For a UI change, add a screenshot. One pull request, one problem. If review comments come back, answer them in the thread. You do not need to open a second pull request for the follow-up.
-
-You are responsible for the diff you submit. If a tool wrote part of it, read the diff, run it, and drop anything you cannot explain.
+Add a screenshot for UI changes. Keep one pull request focused on one problem.

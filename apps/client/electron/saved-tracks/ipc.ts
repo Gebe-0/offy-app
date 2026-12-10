@@ -106,8 +106,10 @@ export function setupSavedTracks(
   library: SavedTrackLibrary,
   allowSender: NonNullable<Parameters<typeof handleTrusted>[2]>,
 ) {
-  const handle = (channel: string, handler: Parameters<typeof handleTrusted>[1]) =>
-    handleTrusted(channel, handler, allowSender);
+  const handle = (
+    channel: string,
+    handler: Parameters<typeof handleTrusted>[1],
+  ) => handleTrusted(channel, handler, allowSender);
 
   handle("saved-tracks:list", () => library.list());
 

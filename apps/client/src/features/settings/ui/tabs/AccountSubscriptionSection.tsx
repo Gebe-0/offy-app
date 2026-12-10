@@ -39,15 +39,16 @@ export function AccountSubscriptionSection() {
     };
   }, [load]);
 
-  const subtitle = loadFailed && !status
-    ? "Não foi possível carregar o status"
-    : !status
-      ? "Carregando status..."
-      : status.lifetime
-        ? "Acesso Vitalício — sem data de vencimento"
-        : status.active && status.expiresAt
-          ? `${formatRemainingTime(status.expiresAt, false)} · até ${new Date(status.expiresAt).toLocaleDateString("pt-BR")}`
-          : "Nenhuma assinatura ativa";
+  const subtitle =
+    loadFailed && !status
+      ? "Não foi possível carregar o status"
+      : !status
+        ? "Carregando status..."
+        : status.lifetime
+          ? "Acesso Vitalício — sem data de vencimento"
+          : status.active && status.expiresAt
+            ? `${formatRemainingTime(status.expiresAt, false)} · até ${new Date(status.expiresAt).toLocaleDateString("pt-BR")}`
+            : "Nenhuma assinatura ativa";
 
   return (
     <SettingSection label="Assinatura">
@@ -80,10 +81,7 @@ export function AccountSubscriptionSection() {
           title="Resgatar key"
           description="Adicione mais dias à sua conta usando uma key OFFY"
           control={
-            <PlainPill
-              label="Resgatar"
-              onClick={() => openBillingModal()}
-            />
+            <PlainPill label="Resgatar" onClick={() => openBillingModal()} />
           }
         />
       ) : null}

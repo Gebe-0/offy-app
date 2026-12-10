@@ -222,9 +222,17 @@ export function useMyProfile(userId: string | null, active: boolean) {
             if (refreshed) {
               try {
                 const retried = await api.saveProfileLayout(
-                  layoutBody(next, refreshed.stored, refreshed.revision, settings),
+                  layoutBody(
+                    next,
+                    refreshed.stored,
+                    refreshed.revision,
+                    settings,
+                  ),
                 );
-                keepEditor({ revision: retried.revision, stored: retried.layout });
+                keepEditor({
+                  revision: retried.revision,
+                  stored: retried.layout,
+                });
                 if (settings.size > 0) await reload(true);
                 continue;
               } catch {

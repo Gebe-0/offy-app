@@ -160,7 +160,13 @@ describe("Toast Batches & Stacking", () => {
     const onDismiss = vi.fn();
     const onClick = vi.fn();
     await act(async () => {
-      root.render(<MemoryRouter><ToastProvider><div /></ToastProvider></MemoryRouter>);
+      root.render(
+        <MemoryRouter>
+          <ToastProvider>
+            <div />
+          </ToastProvider>
+        </MemoryRouter>,
+      );
     });
     await act(async () => {
       showToast("Friend request", {
@@ -169,8 +175,9 @@ describe("Toast Batches & Stacking", () => {
         onDismiss,
       });
     });
-    const button = Array.from(container.querySelectorAll("button"))
-      .find((item) => item.textContent === "Accept");
+    const button = Array.from(container.querySelectorAll("button")).find(
+      (item) => item.textContent === "Accept",
+    );
     expect(button).toBeDefined();
     await act(async () => button!.click());
     expect(onClick).toHaveBeenCalledOnce();

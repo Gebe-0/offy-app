@@ -16,7 +16,7 @@ import {
   HERO_GLASS_BUTTON_CLASS,
   showToast,
 } from "@/shared/ui";
-import waveBackdropImg from "@/assets/my-wave-backdrop.png";
+import waveBackdropImg from "@/assets/my-wave-backdrop.webp";
 import { useWavePrefsStore } from "../store/wavePrefsStore";
 import WaveGlyph from "./WaveGlyph";
 import WaveSettingsModal, {

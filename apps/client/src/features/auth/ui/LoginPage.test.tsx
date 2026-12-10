@@ -92,6 +92,7 @@ vi.mock("@/languages", () => {
     "login.btn_create_account": "Create account",
     "login.btn_creating_account": "Creating account…",
     "login.separator_or": "or",
+    "login.providers.or": "or",
     "login.have_account": "Already have an account?",
     "login.have_account_action": "Sign in",
     "login.legal": "By continuing, you agree to the",
@@ -99,6 +100,8 @@ vi.mock("@/languages", () => {
     "login.legal_and": "and",
     "login.legal_pp": "Privacy Policy",
     "login.errors.email_invalid": "Enter a valid email address.",
+    "login.errors.email_domain_not_allowed":
+      "Only Gmail, Proton, Hotmail, or Outlook emails are allowed.",
     "login.errors.password_min_8":
       "Password must contain at least 8 characters.",
     "login.errors.password_mismatch": "Passwords do not match.",
@@ -281,7 +284,7 @@ describe("LoginPage Multi-Step Registration Flow", () => {
         window.HTMLInputElement.prototype,
         "value",
       )?.set;
-      nativeInputValueSetter?.call(emailInput, "alice@example.com");
+      nativeInputValueSetter?.call(emailInput, "alice@gmail.com");
       emailInput.dispatchEvent(new Event("input", { bubbles: true }));
       nativeInputValueSetter?.call(passInput, "password123");
       passInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -316,9 +319,54 @@ describe("LoginPage Multi-Step Registration Flow", () => {
 
     // Successfully transitioned to Step 2!
     expect(container.textContent).toContain("Set up your profile");
-    expect(container.textContent).toContain("Set up your profile");
     expect(container.querySelector("#auth-username")).not.toBeNull();
     expect(container.querySelector("#auth-display-name")).not.toBeNull();
+  });
+
+  it("rejects temporary or unsupported email domains on Step 1", async () => {
+    await act(async () => {
+      root.render(<LoginPage />);
+    });
+
+    const createAccBtn = Array.from(container.querySelectorAll("button")).find(
+      (b) => b.textContent?.includes("Create account"),
+    );
+    await act(async () => {
+      createAccBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    const emailInput = container.querySelector(
+      "#auth-email",
+    ) as HTMLInputElement;
+    const passInput = container.querySelector(
+      "#auth-password",
+    ) as HTMLInputElement;
+    const confirmInput = container.querySelector(
+      "#auth-confirm",
+    ) as HTMLInputElement;
+
+    await act(async () => {
+      const nativeInputValueSetter = Object.getOwnPropertyDescriptor(
+        window.HTMLInputElement.prototype,
+        "value",
+      )?.set;
+      nativeInputValueSetter?.call(emailInput, "temp@example.com");
+      emailInput.dispatchEvent(new Event("input", { bubbles: true }));
+      nativeInputValueSetter?.call(passInput, "password123");
+      passInput.dispatchEvent(new Event("input", { bubbles: true }));
+      nativeInputValueSetter?.call(confirmInput, "password123");
+      confirmInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    const form = container.querySelector("form");
+    await act(async () => {
+      form?.dispatchEvent(
+        new Event("submit", { bubbles: true, cancelable: true }),
+      );
+    });
+
+    expect(lastToast()).toContain("Only Gmail, Proton, Hotmail, or Outlook");
+    expect(container.querySelector("#auth-username")).toBeNull();
   });
 
   it("navigates back to Step 1 when Back button is clicked", async () => {
@@ -350,7 +398,7 @@ describe("LoginPage Multi-Step Registration Flow", () => {
         window.HTMLInputElement.prototype,
         "value",
       )?.set;
-      nativeInputValueSetter?.call(emailInput, "bob@example.com");
+      nativeInputValueSetter?.call(emailInput, "bob@gmail.com");
       emailInput.dispatchEvent(new Event("input", { bubbles: true }));
       nativeInputValueSetter?.call(passInput, "securepassword");
       passInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -378,14 +426,14 @@ describe("LoginPage Multi-Step Registration Flow", () => {
     expect(container.textContent).toContain("Join OFFY");
     expect(
       (container.querySelector("#auth-email") as HTMLInputElement)?.value,
-    ).toBe("bob@example.com");
+    ).toBe("bob@gmail.com");
   });
 
   it("submits registration on Step 2", async () => {
     mockRegister.mockResolvedValueOnce({
       user: {
         id: "1",
-        email: "carol@example.com",
+        email: "carol@gmail.com",
         username: "carol_sound",
         displayName: "Carol",
       },
@@ -419,7 +467,7 @@ describe("LoginPage Multi-Step Registration Flow", () => {
         window.HTMLInputElement.prototype,
         "value",
       )?.set;
-      nativeInputValueSetter?.call(emailInput, "carol@example.com");
+      nativeInputValueSetter?.call(emailInput, "carol@gmail.com");
       emailInput.dispatchEvent(new Event("input", { bubbles: true }));
       nativeInputValueSetter?.call(passInput, "password123");
       passInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -460,7 +508,7 @@ describe("LoginPage Multi-Step Registration Flow", () => {
     });
 
     expect(mockRegister).toHaveBeenCalledWith(
-      "carol@example.com",
+      "carol@gmail.com",
       "password123",
       "carol_sound",
       "Carol Music",
@@ -499,7 +547,7 @@ describe("LoginPage Multi-Step Registration Flow", () => {
       createAccBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     await act(async () => {
-      setValue("#auth-email", "carol@example.com");
+      setValue("#auth-email", "carol@gmail.com");
       setValue("#auth-password", "password123");
       setValue("#auth-confirm", "password123");
     });
@@ -661,7 +709,7 @@ describe("LoginPage Multi-Step Registration Flow", () => {
       createAccBtn?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     await act(async () => {
-      setValue("#auth-email", "carol@example.com");
+      setValue("#auth-email", "carol@gmail.com");
       setValue("#auth-password", "password123");
       setValue("#auth-confirm", "password123");
     });

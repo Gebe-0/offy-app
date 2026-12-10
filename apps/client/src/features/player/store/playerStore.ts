@@ -225,10 +225,15 @@ export const usePlayerStore = create<PlayerStore>()(
       setRepeat: (repeat) => set({ repeat }),
       setShuffle: (shuffle) => set({ shuffle }),
       setAudioBoostEnabled: (audioBoostEnabled) =>
-        set((state) => ({ audioBoostEnabled, volume: Math.min(audioBoostEnabled ? 2 : 1, state.volume) })),
+        set((state) => ({
+          audioBoostEnabled,
+          volume: Math.min(audioBoostEnabled ? 2 : 1, state.volume),
+        })),
       setVolume: (volume) =>
         set((state) => ({
-          volume: Number.isFinite(volume) ? Math.min(state.audioBoostEnabled ? 2 : 1, Math.max(0, volume)) : 0,
+          volume: Number.isFinite(volume)
+            ? Math.min(state.audioBoostEnabled ? 2 : 1, Math.max(0, volume))
+            : 0,
         })),
       setCurrentTrack: (currentTrack, currentIndex) => {
         const prev = get().currentTrack;
@@ -330,7 +335,10 @@ export const usePlayerStore = create<PlayerStore>()(
         };
         merged.audioBoostEnabled = merged.audioBoostEnabled === true;
         merged.volume = Number.isFinite(merged.volume)
-          ? Math.min(merged.audioBoostEnabled ? 2 : 1, Math.max(0, merged.volume))
+          ? Math.min(
+              merged.audioBoostEnabled ? 2 : 1,
+              Math.max(0, merged.volume),
+            )
           : current.volume;
         const resume = readResumePosition();
         if (resume && merged.currentTrack?.id === resume.trackId) {

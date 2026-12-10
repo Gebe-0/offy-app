@@ -242,7 +242,11 @@ describe("usePlaylistsList", () => {
       coverUrls: ["https://img/a", "https://img/b"],
       isPublic: false,
     });
-    expect(state?.data.playlists[1]).toMatchObject({ id: "empty", coverUrl: "", coverUrls: [] });
+    expect(state?.data.playlists[1]).toMatchObject({
+      id: "empty",
+      coverUrl: "",
+      coverUrls: [],
+    });
     act(() => root.unmount());
   });
 

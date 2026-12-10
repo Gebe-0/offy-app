@@ -18,7 +18,9 @@ export function PlaybackTab({ searchQuery }: { searchQuery?: string }) {
   const { t } = useTranslation();
   const [boostOpen, setBoostOpen] = useState(false);
   const audioBoostEnabled = usePlayerStore((state) => state.audioBoostEnabled);
-  const setAudioBoostEnabled = usePlayerStore((state) => state.setAudioBoostEnabled);
+  const setAudioBoostEnabled = usePlayerStore(
+    (state) => state.setAudioBoostEnabled,
+  );
   const [mounted, setMounted] = useState(false);
   const [hiddenOpen, setHiddenOpen] = useState(false);
   const [outputSnapshot, setOutputSnapshot] =

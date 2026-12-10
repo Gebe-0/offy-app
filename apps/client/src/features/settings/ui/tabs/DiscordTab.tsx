@@ -212,8 +212,7 @@ export function DiscordTab({ searchQuery }: { searchQuery?: string }) {
         {/* Listen on OFFY button */}
         <SettingRow
           title={
-            t("settings.discord.show_button.title") ||
-            "“Listen on OFFY” button"
+            t("settings.discord.show_button.title") || "“Listen on OFFY” button"
           }
           description={
             t("settings.discord.show_button.description") ||

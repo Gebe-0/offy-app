@@ -27,7 +27,8 @@ export interface JamRoomState {
 }
 
 export interface JamSyncEvent {
-  action: "PLAY" | "PAUSE" | "SEEK" | "TRACK_CHANGE" | "SKIP_NEXT" | "SKIP_PREV";
+  action:
+    "PLAY" | "PAUSE" | "SEEK" | "TRACK_CHANGE" | "SKIP_NEXT" | "SKIP_PREV";
   track?: JamTrack;
   status: "playing" | "paused" | "idle";
   positionMs: number;

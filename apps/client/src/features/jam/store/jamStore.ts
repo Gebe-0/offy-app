@@ -6,11 +6,18 @@ import {
 } from "@/languages";
 import { getApiBaseUrl } from "@/shared/api/baseUrl";
 import { getValidAccessToken, getAuthSession } from "@/shared/api/auth-session";
-import { getServerTimeOffset, syncServerTime } from "@/shared/api/requestSigner";
+import {
+  getServerTimeOffset,
+  syncServerTime,
+} from "@/shared/api/requestSigner";
 import { toClientTrack } from "@/shared/api/track";
+import { isLocalTrackId } from "@/shared/media/local/localTrackIds";
 import pkg from "../../../../package.json";
 
-async function jamFetch(url: string, init: RequestInit = {}): Promise<Response> {
+async function jamFetch(
+  url: string,
+  init: RequestInit = {},
+): Promise<Response> {
   const headers = new Headers(init.headers);
   if (!headers.has("X-Client-Version")) {
     headers.set("X-Client-Version", pkg.version);
@@ -34,7 +41,12 @@ import { showToast } from "@/shared/ui";
 import { playerEngine, playerRuntime } from "@/features/player";
 import { usePlayerStore } from "@/features/player/store/playerStore";
 import type { Track } from "@/shared/types";
-import type { JamParticipant, JamRoomState, JamSyncEvent, JamTrack } from "../types";
+import type {
+  JamParticipant,
+  JamRoomState,
+  JamSyncEvent,
+  JamTrack,
+} from "../types";
 
 const translate: TFunction = (key, vars) =>
   createTranslatorSync(getStoredLocale())(key, vars);
@@ -127,7 +139,11 @@ export const useJamStore = create<JamState>((set, get) => ({
       }
 
       const currentPlayerState = usePlayerStore.getState();
-      const currentTrack = currentPlayerState.currentTrack ?? undefined;
+      const rawCurrentTrack = currentPlayerState.currentTrack;
+      const currentTrack =
+        rawCurrentTrack && !isLocalTrackId(rawCurrentTrack.id)
+          ? rawCurrentTrack
+          : undefined;
 
       const res = await jamFetch(`${getApiBaseUrl()}/v1/jam/create`, {
         method: "POST",
@@ -144,7 +160,9 @@ export const useJamStore = create<JamState>((set, get) => ({
       });
 
       if (!res.ok) {
-        throw new JamActionError(await getJamErrorKey(res, "jam.create_failed"));
+        throw new JamActionError(
+          await getJamErrorKey(res, "jam.create_failed"),
+        );
       }
 
       const data = (await res.json()) as {
@@ -259,14 +277,17 @@ export const useJamStore = create<JamState>((set, get) => ({
         throw new JamActionError("jam.sign_in_required");
       }
 
-      const res = await jamFetch(`${getApiBaseUrl()}/v1/jam/${cleanCode}/join`, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
+      const res = await jamFetch(
+        `${getApiBaseUrl()}/v1/jam/${cleanCode}/join`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({}),
         },
-        body: JSON.stringify({}),
-      });
+      );
 
       if (!res.ok) {
         throw new JamActionError(
@@ -387,12 +408,17 @@ export const useJamStore = create<JamState>((set, get) => ({
       }
       showToast.checkmark(
         translate(
-          allowGuestControl ? "jam.guest_control_enabled" : "jam.guest_control_disabled",
+          allowGuestControl
+            ? "jam.guest_control_enabled"
+            : "jam.guest_control_disabled",
         ),
       );
     } catch {
       if (!isCurrentHost()) return;
-      if (previous !== undefined && get().allowGuestControl === allowGuestControl) {
+      if (
+        previous !== undefined &&
+        get().allowGuestControl === allowGuestControl
+      ) {
         set({ allowGuestControl: previous });
       }
       showToast.error(translate("jam.settings_failed"));
@@ -433,6 +459,10 @@ export const useJamStore = create<JamState>((set, get) => ({
   addToQueue: async (track: Track) => {
     const { code, isHost, allowGuestControl } = get();
     if (!code) return;
+    if (isLocalTrackId(track.id)) {
+      showToast.info(translate("jam.queue_add_failed"));
+      return;
+    }
     if (!isHost && !allowGuestControl) {
       showToast.info(translate("jam.queue_add_disabled"));
       return;
@@ -585,7 +615,11 @@ async function startRealtimeSync(code: string, token: string, attempt = 0) {
       },
     );
     if (!isCurrent()) return;
-    if (ticketRes.status === 404 || ticketRes.status === 401 || ticketRes.status === 402) {
+    if (
+      ticketRes.status === 404 ||
+      ticketRes.status === 401 ||
+      ticketRes.status === 402
+    ) {
       void useJamStore.getState().leaveJam();
       if (ticketRes.status === 404) {
         showToast.info(translate("jam.expired"));
@@ -642,7 +676,9 @@ async function startRealtimeSync(code: string, token: string, attempt = 0) {
       useJamStore.setState({ allowGuestControl: data.allowGuestControl });
       showToast.info(
         translate(
-          data.allowGuestControl ? "jam.guest_control_enabled" : "jam.guest_control_disabled",
+          data.allowGuestControl
+            ? "jam.guest_control_enabled"
+            : "jam.guest_control_disabled",
         ),
       );
     } catch {
@@ -734,7 +770,9 @@ async function startRealtimeSync(code: string, token: string, attempt = 0) {
       return;
     }
     const nextAttempt = sseReconnectAttempts + 1;
-    const delayMs = Math.min(30_000, 1_000 * 2 ** (nextAttempt - 1)) + Math.floor(Math.random() * 500);
+    const delayMs =
+      Math.min(30_000, 1_000 * 2 ** (nextAttempt - 1)) +
+      Math.floor(Math.random() * 500);
     sseReconnectTimer = setTimeout(() => {
       sseReconnectTimer = null;
       if (!isCurrent()) return;
@@ -757,7 +795,9 @@ async function startRealtimeSync(code: string, token: string, attempt = 0) {
       const accessToken = await getValidAccessToken();
       if (!isCurrent() || useJamStore.getState().isHost) return;
       const res = await jamFetch(`${getApiBaseUrl()}/v1/jam/${code}`, {
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+        headers: accessToken
+          ? { Authorization: `Bearer ${accessToken}` }
+          : undefined,
       });
       if (!isCurrent() || useJamStore.getState().isHost) return;
       if (res.status === 404) {
@@ -825,7 +865,8 @@ async function sendJamSync(
   code: string,
   token: string,
   payload: {
-    action: "PLAY" | "PAUSE" | "SEEK" | "TRACK_CHANGE" | "SKIP_NEXT" | "SKIP_PREV";
+    action:
+      "PLAY" | "PAUSE" | "SEEK" | "TRACK_CHANGE" | "SKIP_NEXT" | "SKIP_PREV";
     track?: Track;
     positionMs?: number;
   },
@@ -898,15 +939,7 @@ function syncRemoteTrack(
   const syncTrackId = track.id;
 
   void playerEngine
-    .playTrack(
-      track,
-      [track],
-      "jam",
-      null,
-      undefined,
-      undefined,
-      targetPos,
-    )
+    .playTrack(track, [track], "jam", null, undefined, undefined, targetPos)
     .then(() => {
       if (
         !syncCode ||
@@ -997,65 +1030,65 @@ function handleRemoteSync(event: JamSyncEvent) {
 // Observador do player local: se este usuário puder sincronizar com a Jam, propaga as alterações
 if (typeof usePlayerStore?.subscribe === "function") {
   usePlayerStore.subscribe((state, prev) => {
-  const { code, isHost, allowGuestControl } = useJamStore.getState();
-  if (!code || isRemoteSyncing) return;
+    const { code, isHost, allowGuestControl } = useJamStore.getState();
+    if (!code || isRemoteSyncing) return;
 
-  // Se for ouvinte e convidados não tiverem permissão de controle, não envia
-  if (!isHost && !allowGuestControl) return;
+    // Se for ouvinte e convidados não tiverem permissão de controle, não envia
+    if (!isHost && !allowGuestControl) return;
 
-  const version = roomVersion;
+    const version = roomVersion;
 
-  // Faixa mudou
-  if (state.currentTrack && state.currentTrack.id !== prev.currentTrack?.id) {
-    void getValidAccessToken().then((token) => {
-      if (token && isCurrentRoom(code, version)) {
-        void sendJamSync(code, token, {
-          action: "TRACK_CHANGE",
-          track: state.currentTrack!,
-          positionMs: state.positionMs,
-        });
-      }
-    });
-    return;
-  }
+    // Faixa mudou
+    if (state.currentTrack && state.currentTrack.id !== prev.currentTrack?.id) {
+      void getValidAccessToken().then((token) => {
+        if (token && isCurrentRoom(code, version)) {
+          void sendJamSync(code, token, {
+            action: "TRACK_CHANGE",
+            track: state.currentTrack!,
+            positionMs: state.positionMs,
+          });
+        }
+      });
+      return;
+    }
 
-  // Play / Pause mudou
-  if (
-    state.status !== prev.status &&
-    (state.status === "playing" || state.status === "paused")
-  ) {
-    const action = state.status === "playing" ? "PLAY" : "PAUSE";
-    void getValidAccessToken().then((token) => {
-      if (token && isCurrentRoom(code, version)) {
-        void sendJamSync(code, token, {
-          action,
-          track: state.currentTrack ?? undefined,
-          positionMs: state.positionMs,
-        });
-      }
-    });
-    return;
-  }
+    // Play / Pause mudou
+    if (
+      state.status !== prev.status &&
+      (state.status === "playing" || state.status === "paused")
+    ) {
+      const action = state.status === "playing" ? "PLAY" : "PAUSE";
+      void getValidAccessToken().then((token) => {
+        if (token && isCurrentRoom(code, version)) {
+          void sendJamSync(code, token, {
+            action,
+            track: state.currentTrack ?? undefined,
+            positionMs: state.positionMs,
+          });
+        }
+      });
+      return;
+    }
 
-  // Seek disparado (salto manual para trás ou mais de 3 segundos para frente)
-  const isBackwardSeek = state.positionMs < prev.positionMs - 500;
-  const isForwardJump = state.positionMs > prev.positionMs + 3000;
-  if (
-    (isBackwardSeek || isForwardJump) &&
-    Math.abs(Date.now() - lastSyncTimestamp) > 800
-  ) {
-    lastSyncTimestamp = Date.now();
-    void getValidAccessToken().then((token) => {
-      if (token && isCurrentRoom(code, version)) {
-        void sendJamSync(code, token, {
-          action: "SEEK",
-          track: state.currentTrack ?? undefined,
-          positionMs: state.positionMs,
-        });
-      }
-    });
-  }
-});
+    // Seek disparado (salto manual para trás ou mais de 3 segundos para frente)
+    const isBackwardSeek = state.positionMs < prev.positionMs - 500;
+    const isForwardJump = state.positionMs > prev.positionMs + 3000;
+    if (
+      (isBackwardSeek || isForwardJump) &&
+      Math.abs(Date.now() - lastSyncTimestamp) > 800
+    ) {
+      lastSyncTimestamp = Date.now();
+      void getValidAccessToken().then((token) => {
+        if (token && isCurrentRoom(code, version)) {
+          void sendJamSync(code, token, {
+            action: "SEEK",
+            track: state.currentTrack ?? undefined,
+            positionMs: state.positionMs,
+          });
+        }
+      });
+    }
+  });
 }
 
 // Re-sincroniza o estado da Jam imediatamente ao retomar o foco da janela
@@ -1071,7 +1104,9 @@ if (typeof window !== "undefined") {
       .then((accessToken) => {
         if (!isCurrentGuest()) return null;
         return jamFetch(`${getApiBaseUrl()}/v1/jam/${code}`, {
-          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+          headers: accessToken
+            ? { Authorization: `Bearer ${accessToken}` }
+            : undefined,
         });
       })
       .then((res) => {

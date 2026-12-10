@@ -27,7 +27,11 @@ import { isRadioContext, nextRepeatMode } from "../engine/radioMode";
 import { useTranslation } from "@/languages";
 import { useIsTrackLiked, useToggleTrackLike } from "@/features/library/hooks";
 import { usePlayerStore } from "../store/playerStore";
-import { getMaxVolumeLevel, toVolumeGain, toVolumeLevel } from "../engine/volume";
+import {
+  getMaxVolumeLevel,
+  toVolumeGain,
+  toVolumeLevel,
+} from "../engine/volume";
 import { SpeedPitchPicker } from "./SpeedPitchPicker";
 import { EqualizerPicker } from "./EqualizerPicker";
 import { isEqActive } from "../engine/equalizer";
@@ -59,7 +63,8 @@ const VOLUME_WHEEL_STEP = 0.04;
 const VOLUME_KEY_STEP = 0.05;
 const DEFAULT_VOLUME_RESTORE = 0.7;
 
-const clampVolumeLevel = (level: number, max: number) => Math.min(max, Math.max(0, level));
+const clampVolumeLevel = (level: number, max: number) =>
+  Math.min(max, Math.max(0, level));
 
 /**
  * Inline Spotify-style horizontal volume control: mute toggle button +
@@ -90,18 +95,24 @@ function HorizontalVolumeControl({
   const percent = Math.round(effectiveLevel * 100);
   const isActive = isHovered || dragLevel !== null;
 
-  const applyLevel = useCallback((next: number) => {
-    const clamped = clampVolumeLevel(next, maxLevel);
-    if (clamped > 0) restoreLevelRef.current = clamped;
-    playerEngine.setVolume(toVolumeGain(clamped));
-    return clamped;
-  }, [maxLevel]);
+  const applyLevel = useCallback(
+    (next: number) => {
+      const clamped = clampVolumeLevel(next, maxLevel);
+      if (clamped > 0) restoreLevelRef.current = clamped;
+      playerEngine.setVolume(toVolumeGain(clamped));
+      return clamped;
+    },
+    [maxLevel],
+  );
 
   const levelAt = useCallback(
     (clientX: number) => {
       const rect = trackRef.current?.getBoundingClientRect();
       if (!rect || rect.width === 0) return effectiveLevel;
-      return clampVolumeLevel(((clientX - rect.left) / rect.width) * maxLevel, maxLevel);
+      return clampVolumeLevel(
+        ((clientX - rect.left) / rect.width) * maxLevel,
+        maxLevel,
+      );
     },
     [effectiveLevel, maxLevel],
   );
@@ -605,7 +616,11 @@ function MiniPlayer({
               </button>
               <button
                 type="button"
-                aria-label={isPlaying ? t("settings.notifications.playback_action") : t("artist.play")}
+                aria-label={
+                  isPlaying
+                    ? t("settings.notifications.playback_action")
+                    : t("artist.play")
+                }
                 className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full bg-btn-primary-bg text-btn-primary-text transition-all duration-150 ease-out hover:scale-105 active:scale-[0.96] border-none cursor-pointer shadow-sm"
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => {

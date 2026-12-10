@@ -145,18 +145,7 @@ export function useTouchBarSync() {
   const toggleLike = useToggleTrackLike();
   const lastStateSentRef = useRef<string>("");
   const lastLinesSentRef = useRef<LyricLine[] | null>(null);
-  const [syncRequestTick, setSyncRequestTick] = useState(0);
   const [activeIndex, setActiveIndex] = useState(-1);
-
-  useEffect(() => {
-    if (!window.linerElectron?.onTouchBarRequestSync) return;
-    const cleanup = window.linerElectron.onTouchBarRequestSync(() => {
-      lastStateSentRef.current = "";
-      lastLinesSentRef.current = null;
-      setSyncRequestTick((t) => t + 1);
-    });
-    return cleanup;
-  }, []);
 
   useEffect(() => {
     if (!window.linerElectron?.onTouchBarAction) return;
@@ -260,13 +249,16 @@ export function useTouchBarSync() {
   }, [isMac, status, syncedLines]);
 
   useEffect(() => {
-    if (isMac || !window.linerElectron?.touchbarUpdateState) return;
+    const sendPlayback =
+      window.linerElectron?.playbackUpdateState ??
+      window.linerElectron?.touchbarUpdateState;
+    if (isMac || !sendPlayback) return;
     const track = toTrackInfo(currentTrack);
     const key = JSON.stringify([status, track]);
     if (key === lastStateSentRef.current) return;
     lastStateSentRef.current = key;
-    window.linerElectron.touchbarUpdateState({ status, track });
-  }, [isMac, status, currentTrack, syncRequestTick]);
+    sendPlayback({ status, track });
+  }, [isMac, status, currentTrack]);
 
   useEffect(() => {
     if (!isMac || !window.linerElectron?.touchbarUpdateState) return;
@@ -396,6 +388,5 @@ export function useTouchBarSync() {
     offsetMs,
     activeIndex,
     location.pathname,
-    syncRequestTick,
   ]);
 }

@@ -1,7 +1,10 @@
-import { api } from "@/shared/api";
-
 const resolvedArtistIds = new Map<string, string | null>();
 const pendingArtistIds = new Map<string, Promise<string | null>>();
+
+export function clearResolvedArtistIds(): void {
+  resolvedArtistIds.clear();
+  pendingArtistIds.clear();
+}
 
 export function isArtistId(id: string | undefined): id is string {
   return Boolean(id && id !== "unknown");
@@ -12,6 +15,7 @@ function normalizeArtistName(name: string): string {
 }
 
 async function searchArtistId(name: string): Promise<string | null> {
+  const { api } = await import("@/shared/api");
   const response = await api.search(name, "artist");
   const artists = response.items.filter((item) => item.type === "artist");
   const wanted = normalizeArtistName(name);

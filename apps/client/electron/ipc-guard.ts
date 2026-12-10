@@ -4,6 +4,7 @@ import {
   app,
   ipcMain,
   shell,
+  type BrowserWindow,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
   type WebContents,
@@ -29,11 +30,7 @@ export function isAppUrl(
     if (target.protocol !== "file:") return false;
     try {
       const resolvedPath = path.resolve(fileURLToPath(target));
-      const allowedRoots = [
-        path.join(app.getAppPath(), "dist"),
-        path.join(app.getPath("userData"), "bundles"),
-      ];
-      return allowedRoots.some((root) => isWithinDir(resolvedPath, root));
+      return isWithinDir(resolvedPath, path.join(app.getAppPath(), "dist"));
     } catch {
       return false;
     }
@@ -51,6 +48,18 @@ export function isTrustedSender(
   return isAppUrl(event.senderFrame?.url);
 }
 
+export function isMainWindowSender(
+  event: IpcMainEvent | IpcMainInvokeEvent,
+  getMainWindow: () => BrowserWindow | null,
+): boolean {
+  const win = getMainWindow();
+  if (!win || win.isDestroyed()) return false;
+  return (
+    event.sender.id === win.webContents.id &&
+    event.senderFrame === win.webContents.mainFrame
+  );
+}
+
 export function handleTrusted(
   channel: string,
   handler: (event: IpcMainInvokeEvent, ...args: any[]) => unknown,
@@ -66,9 +75,10 @@ export function handleTrusted(
 export function onTrusted(
   channel: string,
   listener: (event: IpcMainEvent, ...args: any[]) => void,
+  allowSender: (event: IpcMainEvent) => boolean = () => true,
 ): void {
   ipcMain.on(channel, (event, ...args) => {
-    if (!isTrustedSender(event)) {
+    if (!isTrustedSender(event) || !allowSender(event)) {
       event.returnValue = null;
       return;
     }

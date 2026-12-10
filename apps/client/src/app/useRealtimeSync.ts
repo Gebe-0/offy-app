@@ -3,8 +3,8 @@ import { getAuthSession } from "@/shared/api/auth-session";
 import { playerEngine } from "@/features/player/engine/playerEngine";
 import { useFriendsStore } from "@/features/friends/store/useFriendsStore";
 import { useNotificationsStore } from "@/features/notifications/store/notificationsStore";
-import { NowPlayingReporter } from "./nowPlayingReporter";
-import { realtimeClient } from "./realtime";
+import { NowPlayingReporter } from "@/shared/realtime/nowPlayingReporter";
+import { realtimeClient } from "@/shared/realtime/realtime";
 
 /**
  * Keeps the realtime socket for the signed-in user (it also makes them online), sends what is
@@ -79,9 +79,7 @@ export function useRealtimeSync(): void {
   useEffect(() => {
     const catchUp = async () => {
       if (!getAuthSession()?.user.id) return;
-      // what came while the app was closed, or while the socket was down
       await useNotificationsStore.getState().load();
-      // the friends list decides which requests the toasts can still answer
       void useFriendsStore.getState().load();
     };
 
@@ -91,7 +89,6 @@ export function useRealtimeSync(): void {
       "notification.new",
       ({ notification, unreadCount }) => {
         useNotificationsStore.getState().receive(notification, unreadCount);
-        // a request or an accepted request changes the lists the friends modal shows
         void useFriendsStore.getState().load();
       },
     );

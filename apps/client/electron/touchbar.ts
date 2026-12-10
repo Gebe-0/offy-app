@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, TouchBar } from "electron";
+import { BrowserWindow, TouchBar } from "electron";
 
 export interface TouchBarTrackInfo {
   id?: string;
@@ -56,21 +56,30 @@ export interface TouchBarAction {
 
 export class TouchBarManager {
   private mainWindow: BrowserWindow | null = null;
-  private latestState: TouchBarStatePayload | null = null;
-
   private nativeTouchBar: any = null;
   private nativePlayBtn: any = null;
   private nativeTrackLabel: any = null;
   private nativeLyricsLabel: any = null;
 
-  constructor(_preloadPath?: string, _rendererDist?: string) {
-    this.registerIpcHandlers();
-  }
-
   public setMainWindow(win: BrowserWindow | null) {
     this.mainWindow = win;
     if (this.mainWindow && process.platform === "darwin") {
       this.initNativeTouchBar();
+    }
+  }
+
+  public updateState(state: TouchBarStatePayload) {
+    if (process.platform !== "darwin" || !this.nativeTouchBar) return;
+    if (this.nativePlayBtn) {
+      this.nativePlayBtn.label = state.status === "playing" ? "⏸" : "▶";
+    }
+    if (this.nativeTrackLabel) {
+      this.nativeTrackLabel.label = state.track
+        ? `${state.track.title} - ${state.track.artist}`
+        : "OFFY";
+    }
+    if (this.nativeLyricsLabel) {
+      this.nativeLyricsLabel.label = state.activeLyricText || "";
     }
   }
 
@@ -122,66 +131,6 @@ export class TouchBarManager {
     if (this.mainWindow && !this.mainWindow.isDestroyed()) {
       this.mainWindow.setTouchBar(this.nativeTouchBar);
     }
-  }
-
-  private registerIpcHandlers() {
-    ipcMain.on(
-      "touchbar:update-state",
-      (_event, state: TouchBarStatePayload) => {
-        this.latestState = state;
-
-        if (process.platform === "darwin" && this.nativeTouchBar) {
-          if (this.nativePlayBtn) {
-            this.nativePlayBtn.label = state.status === "playing" ? "⏸" : "▶";
-          }
-          if (this.nativeTrackLabel) {
-            this.nativeTrackLabel.label = state.track
-              ? `${state.track.title} - ${state.track.artist}`
-              : "OFFY";
-          }
-          if (this.nativeLyricsLabel) {
-            this.nativeLyricsLabel.label = state.activeLyricText || "";
-          }
-        }
-      },
-    );
-
-    ipcMain.on("touchbar:send-action", (_event, action: TouchBarAction) => {
-      if (action.type === "restoreMainWindow") {
-        if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-          if (this.mainWindow.isMinimized()) {
-            this.mainWindow.restore();
-          }
-          this.mainWindow.show();
-          this.mainWindow.focus();
-        }
-        return;
-      }
-      this.forwardAction(action);
-    });
-
-    ipcMain.handle("touchbar:get-initial-state", () => {
-      return this.latestState;
-    });
-
-    ipcMain.handle("touchbar:toggle-simulator", () => {
-      return false;
-    });
-
-    ipcMain.handle("touchbar:is-simulator-open", () => {
-      return false;
-    });
-
-    ipcMain.on("touchbar:close-simulator", () => {});
-    ipcMain.on("touchbar:update-settings", () => {});
-  }
-
-  public registerShortcut() {
-    // Simulator shortcuts removed
-  }
-
-  public unregisterShortcut() {
-    // Simulator shortcuts removed
   }
 
   private forwardAction(action: TouchBarAction) {

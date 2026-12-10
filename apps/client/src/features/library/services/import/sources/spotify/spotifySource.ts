@@ -96,11 +96,17 @@ export async function importSpotify(
         })),
       };
     }
-    throw new Error("Nenhuma música curtida encontrada na sua conta do Spotify.");
+    throw new Error(
+      "Nenhuma música curtida encontrada na sua conta do Spotify.",
+    );
   }
 
   // If user is logged into Spotify and account import is preferred, try fetching all tracks with their token
-  if (entityType === "playlist" && isSpotifySignedIn() && prefersSpotifyAccountImport()) {
+  if (
+    entityType === "playlist" &&
+    isSpotifySignedIn() &&
+    prefersSpotifyAccountImport()
+  ) {
     try {
       const accountResult = await fetchSpotifyTracksWithAccount(entityId);
       if (accountResult.tracks.length > 0) {

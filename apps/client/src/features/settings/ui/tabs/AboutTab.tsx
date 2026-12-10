@@ -62,7 +62,9 @@ export function AboutTab({ searchQuery }: { searchQuery?: string }) {
           {bundleInfo?.isOta
             ? t("settings.about.client_build", {
                 clientVersion: bundleInfo.bundleVersion,
-                checksum: bundleInfo.sha256 ? ` (${bundleInfo.sha256.slice(0, 7)})` : "",
+                checksum: bundleInfo.sha256
+                  ? ` (${bundleInfo.sha256.slice(0, 7)})`
+                  : "",
                 coreVersion: appVersion,
               })
             : t("settings.about.native_build", { version: appVersion })}

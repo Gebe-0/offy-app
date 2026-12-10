@@ -70,11 +70,13 @@ describe("AuthSessionStore", () => {
     expect(createStore().get()?.refreshToken).toBe("rt_1");
   });
 
-  it("falls back to plain storage when the os keychain is unavailable", () => {
+  it("keeps the session memory-only without writing plaintext when the os keychain is unavailable", () => {
     const plain = { ...xorCipher, available: () => false };
-    createStore(plain).set(session("rt_plain"));
-    expect(JSON.parse(fs.readFileSync(file, "utf8")).encrypted).toBe(false);
-    expect(createStore(plain).get()?.refreshToken).toBe("rt_plain");
+    const store = createStore(plain);
+    store.set(session("rt_plain"));
+    expect(fs.existsSync(file)).toBe(false);
+    expect(store.get()?.refreshToken).toBe("rt_plain");
+    expect(createStore(plain).get()).toBeNull();
   });
 
   it("leaves no temp files behind and removes the file on sign out", () => {

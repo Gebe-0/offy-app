@@ -31,7 +31,10 @@ const PLACEHOLDER_VALUES = new Set([
 
 function sanitizeMachineSignal(raw: string | null | undefined): string | null {
   if (!raw) return null;
-  const trimmed = raw.trim().replace(/^\{|\}$/g, "").trim();
+  const trimmed = raw
+    .trim()
+    .replace(/^\{|\}$/g, "")
+    .trim();
   if (!trimmed) return null;
 
   const upper = trimmed.toUpperCase();
@@ -129,7 +132,15 @@ let cachedPromise: Promise<string | null> | null = null;
 
 export function getDeviceFingerprint(): Promise<string | null> {
   if (!cachedPromise) {
-    cachedPromise = resolveDeviceFingerprint().catch(() => null);
+    const attempt = resolveDeviceFingerprint()
+      .catch(() => null)
+      .then((value) => {
+        if (!value && cachedPromise === attempt) {
+          cachedPromise = null;
+        }
+        return value;
+      });
+    cachedPromise = attempt;
   }
   return cachedPromise;
 }

@@ -11,7 +11,6 @@ import type {
   AuthRefreshResult,
   StoredAuthSession,
 } from "./auth-session-store";
-import { startPoTokenWorker } from "./youtube/potoken-preload";
 import type { TvSession as YoutubeTvSession } from "./youtube/tv-session";
 import type { SolveResult as YoutubeSolveResult } from "./youtube/n-solver";
 import type { MainNetResult } from "./netdiag";
@@ -28,10 +27,7 @@ import type {
   SavedTrackRecord,
   SavedTracksPartUsage,
 } from "./saved-tracks/types";
-import type {
-  StoredSpotifySession,
-  SpotifyUserAccount,
-} from "./spotify-ipc";
+import type { StoredSpotifySession, SpotifyUserAccount } from "./spotify-ipc";
 
 export type { StoredSpotifySession, SpotifyUserAccount };
 
@@ -162,12 +158,13 @@ export interface OffyElectronApi {
     error?: string;
   }>;
   syncServerTime: (dateHeaderOrMs: string | number) => Promise<number>;
-  setEdgeKey?: (key: string | null) => void;
   getServerTimeOffset: () => Promise<number>;
   signCoverUrl: (payload: string) => Promise<string>;
   signRawPayload: (payload: number[] | Uint8Array) => Promise<string>;
   authSession?: {
     get: () => StoredAuthSession | null;
+    getAsync?: () => Promise<StoredAuthSession | null>;
+    isEphemeral?: () => Promise<boolean>;
     set: (
       next: { accessToken: string; refreshToken: string } | null,
     ) => Promise<StoredAuthSession | null>;
@@ -179,6 +176,7 @@ export interface OffyElectronApi {
   };
   youtubeAuthSession?: {
     get: () => StoredAuthSession | null;
+    getAsync?: () => Promise<StoredAuthSession | null>;
     set: (
       next: { accessToken: string; refreshToken: string } | null,
     ) => Promise<StoredAuthSession | null>;
@@ -212,39 +210,21 @@ export interface OffyElectronApi {
   ) => () => void;
   onUpdateDownloaded: (cb: (info: { version: string }) => void) => () => void;
   onUpdateError: (cb: (err: { message: string }) => void) => () => void;
-  // OTA Frontend Bundle Updater
-  bundleCheck: () => Promise<{
-    available: boolean;
-    manifest?: any;
-    reason?: string;
-  }>;
-  bundleDownloadAndInstall: (
-    manifest: any,
-  ) => Promise<{ success: boolean; error?: string }>;
-  bundleHotSwap: () => Promise<boolean>;
-  bundleRollback: () => Promise<boolean>;
-  bundleGetStatus: () => Promise<{
-    appVersion: string;
-    bundleVersion: string;
-    isOta: boolean;
-    sha256: string | null;
-    effectivePath: string;
-  }>;
-  onBundleAvailable: (cb: (manifest: any) => void) => () => void;
-  onBundleDownloadProgress: (
-    cb: (progress: {
-      percent: number;
-      transferred: number;
-      total: number;
-    }) => void,
-  ) => () => void;
-  onBundleReady: (cb: (state: any) => void) => () => void;
-  onBundleStamp: (cb: (line: string) => void) => () => void;
+  audioCacheListIds?: () => Promise<string[]>;
+  audioCacheHas?: (trackId: string) => Promise<boolean>;
+  audioCachePut?: (input: {
+    trackId: string;
+    data: Uint8Array | ArrayBuffer;
+    mimeType?: string;
+  }) => Promise<boolean>;
+  audioCacheTouch?: (trackId: string) => Promise<void>;
+  audioCacheRemove?: (trackId: string) => Promise<boolean>;
+  audioCacheClear?: () => Promise<boolean>;
+  audioCacheTotalBytes?: () => Promise<number>;
+  audioCacheEnforceLimit?: (limitBytes: number) => Promise<number>;
+  playbackUpdateState?: (state: any) => void;
   touchbarUpdateState: (state: any) => void;
   onTouchBarAction: (cb: (action: any) => void) => () => void;
-  sendTouchBarAction: (action: any) => void;
-  getTouchBarInitialState: () => Promise<any>;
-  onTouchBarRequestSync: (cb: () => void) => () => void;
   overlayUpdateState: (state: any) => void;
   overlayReady?: () => void;
   onOverlayAction: (cb: (action: any) => void) => () => void;
@@ -296,11 +276,18 @@ export interface OffyElectronApi {
   spotifyAuth: SpotifyAuthApi;
 }
 
-const isHyprland = Boolean(
-  process.env.HYPRLAND_INSTANCE_SIGNATURE ||
-  process.env.XDG_CURRENT_DESKTOP?.toLowerCase().includes("hyprland") ||
-  process.env.XDG_SESSION_DESKTOP?.toLowerCase().includes("hyprland"),
-);
+function readArgFlag(prefix: string): string | undefined {
+  const match = process.argv.find((arg) => arg.startsWith(prefix));
+  return match ? match.slice(prefix.length) : undefined;
+}
+
+const isHyprland =
+  readArgFlag("--offy-hyprland=") === "1" ||
+  Boolean(
+    process.env?.HYPRLAND_INSTANCE_SIGNATURE ||
+    process.env?.XDG_CURRENT_DESKTOP?.toLowerCase().includes("hyprland") ||
+    process.env?.XDG_SESSION_DESKTOP?.toLowerCase().includes("hyprland"),
+  );
 
 const api: OffyElectronApi = {
   platform: process.platform,
@@ -353,9 +340,6 @@ const api: OffyElectronApi = {
     ipcRenderer.invoke("signer:sign-monitor-request", input),
   syncServerTime: (dateHeaderOrMs) =>
     ipcRenderer.invoke("signer:sync-time", dateHeaderOrMs),
-  setEdgeKey: (key) => {
-    ipcRenderer.send("edge:set-key", key);
-  },
   getServerTimeOffset: () => ipcRenderer.invoke("signer:get-time-offset"),
   signCoverUrl: (payload) =>
     ipcRenderer.invoke("signer:sign-cover-url", payload),
@@ -363,6 +347,8 @@ const api: OffyElectronApi = {
     ipcRenderer.invoke("signer:sign-raw-payload", payload),
   authSession: {
     get: () => ipcRenderer.sendSync("auth:get-session") ?? null,
+    getAsync: () => ipcRenderer.invoke("auth:get-session-async"),
+    isEphemeral: () => ipcRenderer.invoke("auth:is-ephemeral"),
     set: (next) => ipcRenderer.invoke("auth:set-session", next),
     refresh: (input) => ipcRenderer.invoke("auth:refresh", input),
     onChange: (cb) => {
@@ -376,6 +362,7 @@ const api: OffyElectronApi = {
   },
   youtubeAuthSession: {
     get: () => ipcRenderer.sendSync("youtube-auth:get-session") ?? null,
+    getAsync: () => ipcRenderer.invoke("youtube-auth:get-session-async"),
     set: (next) => ipcRenderer.invoke("youtube-auth:set-session", next),
   },
   diagnoseNetwork: (hosts) => ipcRenderer.invoke("net:diagnose", hosts),
@@ -425,41 +412,17 @@ const api: OffyElectronApi = {
       ipcRenderer.removeListener("updater:error", listener);
     };
   },
-  // OTA Frontend Bundle Updater
-  bundleCheck: () => ipcRenderer.invoke("bundle:check"),
-  bundleDownloadAndInstall: (manifest) =>
-    ipcRenderer.invoke("bundle:download-and-install", manifest),
-  bundleHotSwap: () => ipcRenderer.invoke("bundle:hot-swap"),
-  bundleRollback: () => ipcRenderer.invoke("bundle:rollback"),
-  bundleGetStatus: () => ipcRenderer.invoke("bundle:get-status"),
-  onBundleAvailable: (cb) => {
-    const listener = (_event: unknown, manifest: any) => cb(manifest);
-    ipcRenderer.on("bundle:available", listener);
-    return () => {
-      ipcRenderer.removeListener("bundle:available", listener);
-    };
-  },
-  onBundleDownloadProgress: (cb) => {
-    const listener = (_event: unknown, progress: any) => cb(progress);
-    ipcRenderer.on("bundle:download-progress", listener);
-    return () => {
-      ipcRenderer.removeListener("bundle:download-progress", listener);
-    };
-  },
-  onBundleReady: (cb) => {
-    const listener = (_event: unknown, state: any) => cb(state);
-    ipcRenderer.on("bundle:ready", listener);
-    return () => {
-      ipcRenderer.removeListener("bundle:ready", listener);
-    };
-  },
-  onBundleStamp: (cb) => {
-    const listener = (_event: unknown, line: string) => cb(line);
-    ipcRenderer.on("bundle:stamp", listener);
-    return () => {
-      ipcRenderer.removeListener("bundle:stamp", listener);
-    };
-  },
+  audioCacheListIds: () => ipcRenderer.invoke("audio-cache:list-ids"),
+  audioCacheHas: (trackId) => ipcRenderer.invoke("audio-cache:has", trackId),
+  audioCachePut: (input) => ipcRenderer.invoke("audio-cache:put", input),
+  audioCacheTouch: (trackId) =>
+    ipcRenderer.invoke("audio-cache:touch", trackId),
+  audioCacheRemove: (trackId) =>
+    ipcRenderer.invoke("audio-cache:remove", trackId),
+  audioCacheClear: () => ipcRenderer.invoke("audio-cache:clear"),
+  audioCacheTotalBytes: () => ipcRenderer.invoke("audio-cache:total-bytes"),
+  audioCacheEnforceLimit: (limitBytes) =>
+    ipcRenderer.invoke("audio-cache:enforce-limit", limitBytes),
   onDeeplink: (cb) => {
     const listener = (_event: unknown, target: DeeplinkTarget) => cb(target);
     ipcRenderer.on("deeplink:open", listener);
@@ -471,26 +434,17 @@ const api: OffyElectronApi = {
       ipcRenderer.removeListener("deeplink:open", listener);
     };
   },
+  playbackUpdateState: (state) => {
+    ipcRenderer.send("playback:state-changed", state);
+  },
   touchbarUpdateState: (state) => {
-    ipcRenderer.send("touchbar:update-state", state);
+    ipcRenderer.send("playback:state-changed", state);
   },
   onTouchBarAction: (cb) => {
     const listener = (_event: unknown, action: any) => cb(action);
     ipcRenderer.on("touchbar:action", listener);
     return () => {
       ipcRenderer.removeListener("touchbar:action", listener);
-    };
-  },
-  sendTouchBarAction: (action) => {
-    ipcRenderer.send("touchbar:send-action", action);
-  },
-  getTouchBarInitialState: () =>
-    ipcRenderer.invoke("touchbar:get-initial-state"),
-  onTouchBarRequestSync: (cb) => {
-    const listener = () => cb();
-    ipcRenderer.on("touchbar:request-sync", listener);
-    return () => {
-      ipcRenderer.removeListener("touchbar:request-sync", listener);
     };
   },
   overlayReady: () => {
@@ -600,27 +554,30 @@ const api: OffyElectronApi = {
 
 const isAllowedAppOrigin = (() => {
   if (location.protocol === "file:") {
-    const href = location.href.replace(/\\/g, "/").toLowerCase();
+    const pathname = location.pathname.replace(/\\/g, "/").toLowerCase();
     return (
-      href.includes("/dist/") ||
-      href.includes("/bundles/") ||
-      href.includes("/app.asar/")
+      pathname.endsWith("/dist/index.html") ||
+      pathname.endsWith("/app.asar/dist/index.html")
     );
   }
-  const devUrl = process.env.VITE_DEV_SERVER_URL;
-  if (devUrl) {
-    try {
-      return location.origin === new URL(devUrl).origin;
-    } catch {
-      return false;
-    }
+  const devOrigin =
+    readArgFlag("--offy-dev-origin=") ??
+    (() => {
+      const devUrl = process.env?.VITE_DEV_SERVER_URL;
+      if (!devUrl) return undefined;
+      try {
+        return new URL(devUrl).origin;
+      } catch {
+        return undefined;
+      }
+    })();
+  if (devOrigin) {
+    return location.origin === devOrigin;
   }
   return false;
 })();
 
-if (location.hostname === "www.youtube.com") {
-  startPoTokenWorker();
-} else if (isAllowedAppOrigin) {
+if (isAllowedAppOrigin) {
   contextBridge.exposeInMainWorld("offyElectron", api);
   contextBridge.exposeInMainWorld("linerElectron", api);
 }

@@ -15,10 +15,7 @@ import LoginBrandPanel from "./LoginBrandPanel";
 import LegalModal from "./LegalModal";
 import { ProviderSignInButtons } from "./ProviderSignInButtons";
 import { useWindowState } from "@/features/navigation/hooks/useWindowState";
-import {
-  getAuthErrorCode,
-  useAuthStore,
-} from "../store/authStore";
+import { getAuthErrorCode, useAuthStore } from "../store/authStore";
 import { useTranslation } from "@/languages";
 import { cn } from "@/shared/lib";
 import { api } from "@/shared/api";
@@ -106,19 +103,16 @@ export default function LoginPage() {
     if (code === "username_taken") return t("login.errors.username_taken");
     if (code === "email_domain_not_allowed")
       return t("login.errors.email_domain_not_allowed");
-    if (code === "account_disabled")
-      return t("login.errors.account_disabled");
+    if (code === "account_disabled") return t("login.errors.account_disabled");
     if (code === "invalid_username") return t("login.errors.username_invalid");
     if (code === "invalid_input")
       return t("login.errors.display_name_required");
     if (code === "human_check_cancelled")
       return t("login.errors.human_check_cancelled");
-    if (code === "update_required")
-      return t("login.errors.update_required");
+    if (code === "update_required") return t("login.errors.update_required");
     if (code === "human_check_failed")
       return t("login.errors.human_check_failed");
     if (code === "rate_limited") return t("common.error_too_many");
-    if (code === "update_required") return t("login.errors.update_required");
     return t("common.error_something_wrong");
   };
 
@@ -403,7 +397,9 @@ export default function LoginPage() {
                                   inputMode="numeric"
                                   autoComplete="one-time-code"
                                   maxLength={6}
-                                  placeholder={t("login.reset_code_placeholder")}
+                                  placeholder={t(
+                                    "login.reset_code_placeholder",
+                                  )}
                                   value={resetCode}
                                   hasError={Boolean(error)}
                                   onChange={(event) => {

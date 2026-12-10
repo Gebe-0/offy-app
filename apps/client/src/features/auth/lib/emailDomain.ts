@@ -29,6 +29,9 @@ export const ALLOWED_EMAIL_DOMAINS = new Set([
 export function isAllowedEmailDomain(email: string): boolean {
   const at = email.lastIndexOf("@");
   if (at <= 0) return false;
-  const domain = email.slice(at + 1).trim().toLowerCase();
+  const domain = email
+    .slice(at + 1)
+    .trim()
+    .toLowerCase();
   return ALLOWED_EMAIL_DOMAINS.has(domain);
 }

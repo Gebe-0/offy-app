@@ -4,22 +4,20 @@ import {
   BrowserWindow,
   globalShortcut,
   ipcMain,
-  shell,
   screen,
   session,
   nativeImage,
   powerSaveBlocker,
 } from "electron";
-import type { Display, IpcMainInvokeEvent, Rectangle } from "electron";
-import { autoUpdater } from "electron-updater";
-import { verifyReleaseInstaller } from "./release-verify.js";
+import type {
+  Display,
+  IpcMainEvent,
+  IpcMainInvokeEvent,
+  Rectangle,
+} from "electron";
 import path from "node:path";
 import fs from "node:fs";
 import os from "node:os";
-import dns from "node:dns";
-import net from "node:net";
-import tls from "node:tls";
-import https from "node:https";
 import {
   execFile as nodeExecFile,
   type ChildProcess,
@@ -41,22 +39,12 @@ import {
   parseDeeplink,
   type DeeplinkTarget,
 } from "./deeplink.js";
-import {
-  MAIN_NET_HOST_RE,
-  MAIN_NET_MAX_HOSTS,
-  MAIN_NET_TRACE_MAX_HOPS,
-  maskIp,
-  parseTraceOutput,
-  type MainNetResult,
-} from "./netdiag.js";
-import { TouchBarManager } from "./touchbar.js";
+import { TouchBarManager, type TouchBarStatePayload } from "./touchbar.js";
 import { registerAuthSessionIpc } from "./auth-session-ipc.js";
 import { registerSpotifyIpc } from "./spotify-ipc.js";
 import { ThumbarController } from "./thumbar.js";
 import { OverlayManager } from "./overlay.js";
 import { detectCompositor } from "./compositor/index.js";
-import { BundleManager } from "./bundle-manager.js";
-import { createBundleErrorStamp } from "./bundle-stamp.js";
 import { createSleepBlocker } from "./sleep-blocker.js";
 import { keepsOwnCors, needsOpenCors, withOpenCors } from "./cors.js";
 import { createShutdown } from "./shutdown.js";
@@ -79,6 +67,11 @@ import {
   createSavedTrackLibrary,
   setupSavedTracks,
 } from "./saved-tracks/ipc.js";
+import { createDiskAudioCache } from "./audio-cache/store.js";
+import { setupAudioCacheIpc } from "./audio-cache/ipc.js";
+import { registerStorageIpc } from "./storage-ipc.js";
+import { registerNetDiagIpc } from "./netdiag-ipc.js";
+import { registerUpdaterIpc } from "./updater-ipc.js";
 import { setupNetProbe } from "./netprobe/ipc.js";
 import {
   installNetSimulation,
@@ -86,7 +79,7 @@ import {
 } from "./netsim/install.js";
 import { registerLocalTrackScheme } from "./local-tracks/protocol.js";
 import { attachZoomControls } from "./zoom.js";
-import { handleTrusted } from "./ipc-guard.js";
+import { confineToApp, handleTrusted, onTrusted } from "./ipc-guard.js";
 import {
   getDeviceFingerprint,
   warmupDeviceFingerprint,
@@ -95,23 +88,37 @@ import {
   YOUTUBE_REQUEST_URLS,
   youtubeOriginFor,
 } from "./youtube/request-origin.js";
+import { contentSecurityPolicy } from "../vite.csp.js";
 
-// root error handling for main process
+let fatalExitTriggered = false;
 process.on("uncaughtException", (error) => {
   console.error("\x1b[41;37m main error \x1b[0m uncaught exception:", error);
+  if (!fatalExitTriggered) {
+    fatalExitTriggered = true;
+    setTimeout(() => app.exit(1), 500).unref();
+    try {
+      shutdown.quit();
+    } catch {
+      app.exit(1);
+    }
+  }
 });
 
 process.on("unhandledRejection", (reason) => {
   console.error("\x1b[41;37m main error \x1b[0m unhandled rejection:", reason);
 });
 
-// gpu & performance switches (keeps cpu low inside vms / budget laptops)
-app.commandLine.appendSwitch("enable-gpu-rasterization");
-app.commandLine.appendSwitch("enable-zero-copy");
-app.commandLine.appendSwitch("ignore-gpu-blocklist");
-app.commandLine.appendSwitch("enable-native-gpu-memory-buffers");
-// forces resilient http/1.1 to prevent chromium err_http2_ping_failed on dropped network frames
-app.commandLine.appendSwitch("disable-http2");
+// Gate aggressive GPU switches behind a crash sentinel so blocklisted GPUs self-heal on restart.
+const GPU_SAFE_MODE_FLAG = path.join(
+  app.getPath("userData"),
+  "gpu-safe-mode.flag",
+);
+if (!fs.existsSync(GPU_SAFE_MODE_FLAG)) {
+  app.commandLine.appendSwitch("enable-gpu-rasterization");
+  app.commandLine.appendSwitch("enable-zero-copy");
+  app.commandLine.appendSwitch("ignore-gpu-blocklist");
+  app.commandLine.appendSwitch("enable-native-gpu-memory-buffers");
+}
 if (detectCompositor() !== "none") {
   app.commandLine.appendSwitch("enable-features", "GlobalShortcutsPortal");
 }
@@ -132,11 +139,18 @@ let mainWindow: BrowserWindow | null = null;
 let touchBarManager: TouchBarManager | null = null;
 let overlayManager: OverlayManager | null = null;
 let thumbar: ThumbarController | null = null;
-let bundleManager: BundleManager | null = null;
 let discordRpcManager: DiscordRpcManager | null = null;
 let poTokenService: PoTokenService | null = null;
-let bundleCheckInterval: ReturnType<typeof setInterval> | null = null;
-let initialUpdateCheckTimer: ReturnType<typeof setTimeout> | null = null;
+let updaterController: {
+  startBackgroundCheck: () => void;
+  stop: () => void;
+} | null = null;
+
+const isHyprlandEnv = Boolean(
+  process.env.HYPRLAND_INSTANCE_SIGNATURE ||
+  process.env.XDG_CURRENT_DESKTOP?.toLowerCase().includes("hyprland") ||
+  process.env.XDG_SESSION_DESKTOP?.toLowerCase().includes("hyprland"),
+);
 
 function sendToMain(channel: string, ...args: unknown[]): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -155,7 +169,6 @@ const execFile = ((...args: Parameters<typeof nodeExecFile>) => {
   return child;
 }) as typeof nodeExecFile;
 
-// single owner of "the app is going away": releases the overlay, shortcuts,
 // translucent "drop to maximize" preview shown while dragging to the top edge
 let snapPreview: BaseWindow | null = null;
 // compositor-driven preview (native add-on); preferred over snapPreview when built
@@ -197,7 +210,6 @@ function unmaximizeWindow() {
 // helper processes and every window, then quits and force-exits if that stalls
 const shutdown = createShutdown({
   cleanup: [
-    () => touchBarManager?.unregisterShortcut(),
     () => overlayManager?.dispose(),
     () => {
       // drop the discord ipc socket so presence clears and nothing keeps the process alive
@@ -211,14 +223,8 @@ const shutdown = createShutdown({
       nativeSnap = null;
     },
     () => {
-      if (initialUpdateCheckTimer) {
-        clearTimeout(initialUpdateCheckTimer);
-        initialUpdateCheckTimer = null;
-      }
-      if (bundleCheckInterval) {
-        clearInterval(bundleCheckInterval);
-        bundleCheckInterval = null;
-      }
+      updaterController?.stop();
+      updaterController = null;
       poTokenService?.destroy();
       poTokenService = null;
     },
@@ -232,7 +238,8 @@ const shutdown = createShutdown({
       spawnedChildren.clear();
     },
     () => {
-      if (mainWindow && !mainWindow.isDestroyed()) persistWindowBounds(mainWindow);
+      if (mainWindow && !mainWindow.isDestroyed())
+        persistWindowBounds(mainWindow);
       // destroy() skips close handlers, so a hidden or stuck window cannot veto the quit
       for (const win of BrowserWindow.getAllWindows()) {
         if (!win.isDestroyed()) win.destroy();
@@ -290,10 +297,16 @@ function getWindowBoundsPreference(): WindowBoundsPreference {
     const saved = JSON.parse(fs.readFileSync(windowBoundsPath(), "utf8"));
     if (saved?.enabled === true) {
       const bounds = saved.bounds;
-      const valid = bounds &&
-        [bounds.x, bounds.y, bounds.width, bounds.height].every(Number.isSafeInteger) &&
-        bounds.width > 0 && bounds.height > 0;
-      return (windowBoundsPreference = valid ? { enabled: true, bounds } : { enabled: true });
+      const valid =
+        bounds &&
+        [bounds.x, bounds.y, bounds.width, bounds.height].every(
+          Number.isSafeInteger,
+        ) &&
+        bounds.width > 0 &&
+        bounds.height > 0;
+      return (windowBoundsPreference = valid
+        ? { enabled: true, bounds }
+        : { enabled: true });
     }
   } catch {
     // Missing or unreadable state falls back to the default window geometry.
@@ -302,7 +315,9 @@ function getWindowBoundsPreference(): WindowBoundsPreference {
 }
 
 function saveWindowBoundsPreference(enabled: boolean, win: BrowserWindow) {
-  const next = enabled ? { enabled, bounds: win.getNormalBounds() } : { enabled };
+  const next = enabled
+    ? { enabled, bounds: win.getNormalBounds() }
+    : { enabled };
   const target = windowBoundsPath();
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(`${target}.tmp`, JSON.stringify(next));
@@ -319,19 +334,25 @@ function persistWindowBounds(win: BrowserWindow) {
   }
 }
 
-function isMainWindowFrame(event: IpcMainInvokeEvent): boolean {
+function isMainWindowFrame(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
   const win = mainWindow;
-  return Boolean(win && !win.isDestroyed() && event.sender === win.webContents &&
-    event.senderFrame === win.webContents.mainFrame);
+  return Boolean(
+    win &&
+    !win.isDestroyed() &&
+    event.sender === win.webContents &&
+    event.senderFrame === win.webContents.mainFrame,
+  );
 }
 
 function createWindow() {
   const saved = getWindowBoundsPreference().bounds;
   const area = saved && screen.getDisplayMatching(saved).workArea;
-  const min = area && minimumSizeFor(
-    { width: MIN_WINDOW_WIDTH, height: MIN_WINDOW_HEIGHT },
-    area,
-  );
+  const min =
+    area &&
+    minimumSizeFor(
+      { width: MIN_WINDOW_WIDTH, height: MIN_WINDOW_HEIGHT },
+      area,
+    );
   let bounds: Rectangle | undefined;
   if (saved && area && min) {
     const width = Math.min(area.width, Math.max(min.width, saved.width));
@@ -343,12 +364,23 @@ function createWindow() {
       y: Math.max(area.y, Math.min(saved.y, area.y + area.height - height)),
     };
   }
+  const devOrigin = (() => {
+    const devUrl = process.env.VITE_DEV_SERVER_URL;
+    if (!devUrl) return undefined;
+    try {
+      return new URL(devUrl).origin;
+    } catch {
+      return undefined;
+    }
+  })();
+
   mainWindow = new BrowserWindow({
     title: "OFFY",
     icon: path.join(process.env.VITE_PUBLIC!, "icon.png"),
+    show: false,
     width: DEFAULT_WINDOW_WIDTH,
     height: DEFAULT_WINDOW_HEIGHT,
-    ...(bounds || {}),
+    ...bounds,
     minWidth: min ? min.width : MIN_WINDOW_WIDTH,
     minHeight: min ? min.height : MIN_WINDOW_HEIGHT,
     frame: false,
@@ -360,7 +392,11 @@ function createWindow() {
       preload: path.join(__dirname, "preload.cjs"),
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
+      additionalArguments: [
+        ...(isHyprlandEnv ? ["--offy-hyprland=1"] : []),
+        ...(devOrigin ? [`--offy-dev-origin=${devOrigin}`] : []),
+      ],
       devTools: !app.isPackaged,
       backgroundThrottling: false, // keeps audio timer and playback ticks running when app is in background or another workspace
       webSecurity: true,
@@ -397,7 +433,11 @@ function createWindow() {
     onMaximizeStateChanged();
     // On Windows with frameless windows, when leaving fullscreen after being maximized,
     // ensure the window bounds re-dock strictly to the display's workArea so the taskbar is visible.
-    if (process.platform === "win32" && mainWindow && !mainWindow.isDestroyed()) {
+    if (
+      process.platform === "win32" &&
+      mainWindow &&
+      !mainWindow.isDestroyed()
+    ) {
       if (mainWindow.isMaximized()) {
         const display = screen.getDisplayMatching(mainWindow.getBounds());
         const bounds = mainWindow.getBounds();
@@ -470,50 +510,34 @@ function createWindow() {
   mainWindow.on("hide", broadcastWindowState);
   mainWindow.on("show", broadcastWindowState);
 
-  const isAllowedAppUrl = (targetUrl: string): boolean => {
-    if (
-      process.env.VITE_DEV_SERVER_URL &&
-      targetUrl.startsWith(process.env.VITE_DEV_SERVER_URL)
-    ) {
-      return true;
-    }
-    if (targetUrl.startsWith("file:")) {
-      try {
-        const resolved = path.resolve(fileURLToPath(targetUrl));
-        const allowedRoots = [
-          path.resolve(RENDERER_DIST),
-          path.resolve(app.getPath("userData"), "bundles"),
-        ];
-        return allowedRoots.some(
-          (root) => resolved === root || resolved.startsWith(root + path.sep),
-        );
-      } catch {
-        return false;
-      }
-    }
-    return false;
-  };
+  confineToApp(mainWindow.webContents);
 
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("https:")) {
-      void shell.openExternal(url);
-    }
-    return { action: "deny" };
-  });
-
-  mainWindow.webContents.on("will-navigate", (event, targetUrl) => {
-    if (!isAllowedAppUrl(targetUrl)) {
-      event.preventDefault();
-      if (targetUrl.startsWith("https:")) {
-        void shell.openExternal(targetUrl);
-      }
-    }
-  });
-
+  const rendererCrashTimestamps: number[] = [];
   mainWindow.webContents.on("render-process-gone", (_event, details) => {
     console.error(
       `\x1b[41;37m crash \x1b[0m renderer process gone (reason: ${details.reason}, exitCode: ${details.exitCode})`,
     );
+    if (details.reason === "clean-exit" || shutdown.isQuitting()) return;
+    if (details.reason === "crashed" || details.reason === "oom") {
+      try {
+        fs.writeFileSync(GPU_SAFE_MODE_FLAG, `${Date.now()}\n`, "utf8");
+      } catch {}
+    }
+    const now = Date.now();
+    rendererCrashTimestamps.push(now);
+    while (
+      rendererCrashTimestamps.length > 0 &&
+      now - rendererCrashTimestamps[0]! > 60_000
+    ) {
+      rendererCrashTimestamps.shift();
+    }
+    if (
+      rendererCrashTimestamps.length <= 2 &&
+      mainWindow &&
+      !mainWindow.isDestroyed()
+    ) {
+      mainWindow.webContents.reload();
+    }
   });
 
   mainWindow.webContents.on("unresponsive", () => {
@@ -527,16 +551,7 @@ function createWindow() {
   });
 
   mainWindow.webContents.on("console-message", (_event, level, message) => {
-    // clean devtools format directives for terminal readability
     const cleanMsg = message.replace(/%c/g, "").trim();
-    if (!app.isPackaged) {
-      try {
-        fs.appendFileSync(
-          path.join(process.cwd(), "renderer.log"),
-          `[${level}] ${cleanMsg}\n`,
-        );
-      } catch {}
-    }
     if (level >= 3) {
       console.error(`\x1b[41;37m renderer error \x1b[0m ${cleanMsg}`);
     } else if (level === 2) {
@@ -545,26 +560,6 @@ function createWindow() {
       console.log(`\x1b[44;37m renderer \x1b[0m ${cleanMsg}`);
     }
   });
-
-  const bundleErrorStamp = createBundleErrorStamp(
-    {
-      getVersionInfo: () => {
-        const active = bundleManager?.getActiveState();
-        return {
-          version: active?.bundleVersion || app.getVersion(),
-          isOta: Boolean(active),
-          sha256: active?.sha256 || null,
-        };
-      },
-      peekUpdate: async () =>
-        bundleManager ? bundleManager.peekUpdate() : { kind: "inactive" },
-    },
-    { emit: (line) => sendToMain("bundle:stamp", line) },
-  );
-  mainWindow.webContents.on("console-message", (_event, level) => {
-    if (level >= 3) bundleErrorStamp.onRendererError();
-  });
-  mainWindow.on("closed", () => bundleErrorStamp.dispose());
 
   mainWindow.webContents.on("before-input-event", (_event, input) => {
     if (!app.isPackaged && input.type === "keyDown") {
@@ -581,19 +576,9 @@ function createWindow() {
   attachZoomControls(mainWindow, MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT);
 
   if (process.env.VITE_DEV_SERVER_URL) {
-    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
+    void mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
   } else {
-    bundleManager = new BundleManager({
-      defaultRendererDist: RENDERER_DIST,
-    });
-    bundleManager.setMainWindow(mainWindow);
-    const manager = bundleManager;
-    const win = mainWindow;
-    void (async () => {
-      if (app.isPackaged)
-        await manager.updateBeforeLaunch().catch(() => undefined);
-      if (!win.isDestroyed()) win.loadFile(manager.getEffectiveIndexPath());
-    })();
+    void mainWindow.loadFile(path.join(RENDERER_DIST, "index.html"));
   }
 
   mainWindow.once("ready-to-show", () => {
@@ -644,9 +629,11 @@ if (!gotTheLock) {
       // this process is on its way out and can no longer show a window; the new
       // launch already handed over to us and exited, so start a fresh instance
       // once we are gone instead of swallowing the launch
-      app.relaunch({
-        args: process.argv.slice(1).filter((a) => !a.startsWith("--inspect")),
-      });
+      const relaunchArgs = process.argv
+        .slice(1)
+        .filter((a) => !a.startsWith("--inspect"));
+      if (raw && !relaunchArgs.includes(raw)) relaunchArgs.push(raw);
+      app.relaunch({ args: relaunchArgs });
       app.exit(0);
       return;
     }
@@ -684,15 +671,17 @@ if (!gotTheLock) {
       app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME);
     }
     const savedTracks = createSavedTrackLibrary();
-    setupLocalTracks(savedTracks);
+    const diskAudioCache = createDiskAudioCache(
+      path.join(app.getPath("userData"), "audio-cache"),
+    );
+    setupLocalTracks(savedTracks, diskAudioCache, isMainWindowFrame);
     setupSavedTracks(savedTracks, isMainWindowFrame);
+    setupAudioCacheIpc(diskAudioCache, isMainWindowFrame);
     installNetSimulation(session.defaultSession);
     setupNetProbe();
-    touchBarManager = new TouchBarManager(
-      path.join(__dirname, "preload.cjs"),
-      RENDERER_DIST,
-    );
-    touchBarManager.registerShortcut();
+    if (process.platform === "darwin") {
+      touchBarManager = new TouchBarManager();
+    }
 
     const updateSleepBlocker = createSleepBlocker(powerSaveBlocker);
     thumbar = new ThumbarController(
@@ -702,22 +691,30 @@ if (!gotTheLock) {
           mainWindow.webContents.send("overlay:action", { type });
       },
     );
-    ipcMain.on(
+    const handlePlaybackState = (state: TouchBarStatePayload) => {
+      updateSleepBlocker(state.status);
+      thumbar?.update(state);
+      touchBarManager?.updateState(state);
+      poTokenService?.setPlaybackActive(
+        state.status === "playing" ||
+          state.status === "loading" ||
+          state.status === "buffering",
+      );
+    };
+    onTrusted(
+      "playback:state-changed",
+      (_event, state: TouchBarStatePayload) => handlePlaybackState(state),
+      isMainWindowFrame,
+    );
+    onTrusted(
       "touchbar:update-state",
-      (_event, state: { status: string; track?: unknown }) => {
-        updateSleepBlocker(state.status);
-        thumbar?.update(state);
-      },
+      (_event, state: TouchBarStatePayload) => handlePlaybackState(state),
+      isMainWindowFrame,
     );
 
     overlayManager = new OverlayManager(
       path.join(__dirname, "preload.cjs"),
       RENDERER_DIST,
-    );
-    overlayManager.setIndexPathResolver(
-      () =>
-        bundleManager?.getEffectiveIndexPath() ??
-        path.join(RENDERER_DIST, "index.html"),
     );
     overlayManager.setMainWindow(mainWindow);
     // F in the overlay: the window grows back out of the pill (windows 11 + add-on)
@@ -746,89 +743,114 @@ if (!gotTheLock) {
     overlayManager.registerMediaShortcuts();
 
     discordRpcManager = new DiscordRpcManager();
-    poTokenService = new PoTokenService(path.join(__dirname, "preload.cjs"));
-
-    const isHyprland = Boolean(
-      process.env.HYPRLAND_INSTANCE_SIGNATURE ||
-      process.env.XDG_CURRENT_DESKTOP?.toLowerCase().includes("hyprland") ||
-      process.env.XDG_SESSION_DESKTOP?.toLowerCase().includes("hyprland"),
+    poTokenService = new PoTokenService(
+      path.join(__dirname, "potoken-preload.cjs"),
     );
 
-    // window controls
-    ipcMain.handle("window:minimize", () => {
-      // cannot minimize a native fullscreen window or under hyprland tiling wm
-      if (
-        !mainWindow ||
-        mainWindow.isDestroyed() ||
-        mainWindow.isFullScreen() ||
-        isHyprland
-      )
-        return;
-      // windows 11 + add-on: the window flies into the overlay pill it is about to become
-      if (
-        nativeSnap &&
-        overlayManager?.willShowOnMinimize() &&
-        overlayManager.isReadyForTransition()
-      ) {
-        const overlay = overlayManager;
-        void nativeSnap.toOverlay(
-          (beforeShow) => overlay.openForTransition(beforeShow),
-          () => {
-            if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
-          },
-        );
-        return;
-      }
-      mainWindow.minimize();
-    });
-
-    ipcMain.handle("window:toggle-maximize", () => {
-      if (!mainWindow || mainWindow.isDestroyed()) return;
-      // on macos, frameless windows enter native fullscreen mode
-      if (process.platform === "darwin") {
-        mainWindow.setFullScreen(!mainWindow.isFullScreen());
-      } else {
-        if (isWindowFullScreen || mainWindow.isFullScreen()) {
-          isWindowFullScreen = false;
-          mainWindow.setFullScreen(false);
-        } else if (mainWindow.isMaximized()) {
-          unmaximizeWindow();
-        } else {
-          maximizeWindow();
+    // window controls (all guarded to trusted app senders)
+    handleTrusted(
+      "window:minimize",
+      () => {
+        // cannot minimize a native fullscreen window or under hyprland tiling wm
+        if (
+          !mainWindow ||
+          mainWindow.isDestroyed() ||
+          mainWindow.isFullScreen() ||
+          isHyprlandEnv
+        )
+          return;
+        // windows 11 + add-on: the window flies into the overlay pill it is about to become
+        if (
+          nativeSnap &&
+          overlayManager?.willShowOnMinimize() &&
+          overlayManager.isReadyForTransition()
+        ) {
+          const overlay = overlayManager;
+          void nativeSnap.toOverlay(
+            (beforeShow) => overlay.openForTransition(beforeShow),
+            () => {
+              if (mainWindow && !mainWindow.isDestroyed())
+                mainWindow.minimize();
+            },
+          );
+          return;
         }
-      }
-    });
+        mainWindow.minimize();
+      },
+      isMainWindowFrame,
+    );
 
-    ipcMain.handle("window:toggle-fullscreen", () => {
-      if (!mainWindow || mainWindow.isDestroyed()) return;
-      isWindowFullScreen = !isWindowFullScreen;
-      mainWindow.setFullScreen(isWindowFullScreen);
-    });
+    handleTrusted(
+      "window:toggle-maximize",
+      () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        // on macos, frameless windows enter native fullscreen mode
+        if (process.platform === "darwin") {
+          mainWindow.setFullScreen(!mainWindow.isFullScreen());
+        } else {
+          if (isWindowFullScreen || mainWindow.isFullScreen()) {
+            isWindowFullScreen = false;
+            mainWindow.setFullScreen(false);
+          } else if (mainWindow.isMaximized()) {
+            unmaximizeWindow();
+          } else {
+            maximizeWindow();
+          }
+        }
+      },
+      isMainWindowFrame,
+    );
 
-    ipcMain.handle("window:set-fullscreen", (_event, flag: boolean) => {
-      if (!mainWindow || mainWindow.isDestroyed()) return;
-      if (typeof flag === "boolean") {
-        isWindowFullScreen = flag;
-        mainWindow.setFullScreen(flag);
-      } else {
+    handleTrusted(
+      "window:toggle-fullscreen",
+      () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
         isWindowFullScreen = !isWindowFullScreen;
         mainWindow.setFullScreen(isWindowFullScreen);
-      }
-    });
+      },
+      isMainWindowFrame,
+    );
 
-    ipcMain.handle("window:close", () => {
-      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
-    });
+    handleTrusted(
+      "window:set-fullscreen",
+      (_event, flag: boolean) => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        if (typeof flag === "boolean") {
+          isWindowFullScreen = flag;
+          mainWindow.setFullScreen(flag);
+        } else {
+          isWindowFullScreen = !isWindowFullScreen;
+          mainWindow.setFullScreen(isWindowFullScreen);
+        }
+      },
+      isMainWindowFrame,
+    );
 
-    ipcMain.handle("window:is-maximized", () => {
-      if (!mainWindow || mainWindow.isDestroyed()) return false;
-      return mainWindow.isMaximized();
-    });
+    handleTrusted(
+      "window:close",
+      () => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+      },
+      isMainWindowFrame,
+    );
 
-    ipcMain.handle("window:is-fullscreen", () => {
-      if (!mainWindow || mainWindow.isDestroyed()) return false;
-      return isWindowFullScreen || mainWindow.isFullScreen();
-    });
+    handleTrusted(
+      "window:is-maximized",
+      () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return false;
+        return mainWindow.isMaximized();
+      },
+      isMainWindowFrame,
+    );
+
+    handleTrusted(
+      "window:is-fullscreen",
+      () => {
+        if (!mainWindow || mainWindow.isDestroyed()) return false;
+        return isWindowFullScreen || mainWindow.isFullScreen();
+      },
+      isMainWindowFrame,
+    );
 
     handleTrusted(
       "window:get-remember-bounds",
@@ -847,9 +869,7 @@ if (!gotTheLock) {
       isMainWindowFrame,
     );
 
-    ipcMain.handle("app:get-version", () => {
-      return app.getVersion();
-    });
+    handleTrusted("app:get-version", () => app.getVersion());
 
     handleTrusted(
       "device:get-fingerprint",
@@ -961,7 +981,7 @@ if (!gotTheLock) {
       if (removedAny) refreshLinuxIconCaches();
     };
 
-    ipcMain.handle(
+    handleTrusted(
       "app:set-icon",
       async (_event, dataUrl: string, options?: { isDefault?: boolean }) => {
         if (!mainWindow || !dataUrl) return;
@@ -1011,7 +1031,28 @@ if (!gotTheLock) {
           console.error("\x1b[41;37m icon \x1b[0m set-icon error:", err);
         }
       },
+      isMainWindowFrame,
     );
+
+    const isAppWebContents = (webContentsId?: number): boolean => {
+      if (webContentsId == null) return false;
+      if (
+        mainWindow &&
+        !mainWindow.isDestroyed() &&
+        webContentsId === mainWindow.webContents.id
+      ) {
+        return true;
+      }
+      const overlayWin = overlayManager?.getWindow();
+      if (
+        overlayWin &&
+        !overlayWin.isDestroyed() &&
+        webContentsId === overlayWin.webContents.id
+      ) {
+        return true;
+      }
+      return false;
+    };
 
     session.defaultSession.webRequest.onBeforeSendHeaders(
       {
@@ -1022,6 +1063,10 @@ if (!gotTheLock) {
         ],
       },
       (details, callback) => {
+        if (!isAppWebContents(details.webContentsId)) {
+          callback({ requestHeaders: details.requestHeaders });
+          return;
+        }
         const requestHeaders: Record<string, string> = {};
         let userAgentOverride: string | undefined;
         for (const [name, value] of Object.entries(details.requestHeaders)) {
@@ -1048,25 +1093,42 @@ if (!gotTheLock) {
       },
     );
 
-    // other hosts keep their own cors headers. dev builds also talk to a
-    // local api (see .env.example)
+    // Scope CORS relaxation strictly to trusted app windows and enforce CSP on app documents.
+    const appCspHeader = contentSecurityPolicy(!app.isPackaged);
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-      const cors = needsOpenCors(details.url, !app.isPackaged)
-        ? withOpenCors(
-            details.responseHeaders,
-            details.method,
-            keepsOwnCors(details.url, !app.isPackaged),
-          )
-        : {};
+      if (!isAppWebContents(details.webContentsId)) {
+        callback({});
+        return;
+      }
+      const cors: { responseHeaders?: Record<string, string[]> } =
+        needsOpenCors(details.url, !app.isPackaged)
+          ? withOpenCors(
+              details.responseHeaders,
+              details.method,
+              keepsOwnCors(details.url, !app.isPackaged),
+            )
+          : {};
       const statusLine = simulatedResponseStatus(details.url, details.method);
+      const isAppDoc =
+        details.resourceType === "mainFrame" &&
+        (details.url.startsWith("file:") ||
+          (process.env.VITE_DEV_SERVER_URL &&
+            details.url.startsWith(process.env.VITE_DEV_SERVER_URL)));
+      const responseHeaders = isAppDoc
+        ? {
+            ...(cors.responseHeaders ?? details.responseHeaders),
+            "Content-Security-Policy": [appCspHeader],
+          }
+        : cors.responseHeaders;
       callback(
         statusLine
           ? {
-              responseHeaders: details.responseHeaders,
-              ...cors,
+              responseHeaders: responseHeaders ?? details.responseHeaders,
               statusLine,
             }
-          : cors,
+          : responseHeaders
+            ? { responseHeaders }
+            : {},
       );
     });
 
@@ -1080,260 +1142,7 @@ if (!gotTheLock) {
       });
     });
 
-    const isFromTrustedApp = (event: Electron.IpcMainInvokeEvent): boolean => {
-      const url = event.senderFrame?.url;
-      if (!url) return false;
-      if (
-        process.env.VITE_DEV_SERVER_URL &&
-        url.startsWith(process.env.VITE_DEV_SERVER_URL)
-      ) {
-        return true;
-      }
-      if (url.startsWith("file:")) {
-        try {
-          const resolved = path.resolve(fileURLToPath(url));
-          const allowedRoots = [
-            path.resolve(RENDERER_DIST),
-            path.resolve(app.getPath("userData"), "bundles"),
-          ];
-          return allowedRoots.some(
-            (root) => resolved === root || resolved.startsWith(root + path.sep),
-          );
-        } catch {
-          return false;
-        }
-      }
-      return false;
-    };
-
-    const openFolderOrItem = async () => {
-      try {
-        const downloadsPath = path.resolve(app.getPath("downloads"));
-        if (lastSavedExportPath && fs.existsSync(lastSavedExportPath)) {
-          const resolved = path.resolve(lastSavedExportPath);
-          const stat = fs.statSync(resolved);
-          if (stat.isFile()) {
-            shell.showItemInFolder(resolved);
-            return true;
-          }
-          if (stat.isDirectory()) {
-            await shell.openPath(resolved);
-            return true;
-          }
-        }
-        await shell.openPath(downloadsPath);
-        return true;
-      } catch (err) {
-        console.error(
-          "\x1b[41;37m shell \x1b[0m open-export-folder error:",
-          err,
-        );
-        return false;
-      }
-    };
-
-    ipcMain.handle("shell:open-downloads", async (event) => {
-      if (!isFromTrustedApp(event)) return false;
-      return openFolderOrItem();
-    });
-
-    ipcMain.handle("shell:open-export-folder", async (event) => {
-      if (!isFromTrustedApp(event)) return false;
-      return openFolderOrItem();
-    });
-
-    // locates provider path where cache is collected
-    const getCacheDirectory = () => {
-      const userData = app.getPath("userData");
-      const subCache = path.join(userData, "Cache");
-      if (fs.existsSync(subCache)) return subCache;
-      return userData;
-    };
-
-    // recursively sums folder size in bytes safely
-    const getDirectorySizeSafe = async (dirPath: string): Promise<number> => {
-      let total = 0;
-      try {
-        if (!fs.existsSync(dirPath)) return 0;
-        const entries = await fs.promises.readdir(dirPath, {
-          withFileTypes: true,
-        });
-        for (const entry of entries) {
-          const full = path.join(dirPath, entry.name);
-          if (entry.isDirectory()) {
-            total += await getDirectorySizeSafe(full);
-          } else if (entry.isFile()) {
-            const s = await fs.promises.stat(full);
-            total += s.size;
-          }
-        }
-      } catch {}
-      return total;
-    };
-
-    // recursively deletes all files and subdirectories inside dirPath safely
-    const clearDirectoryContentsSafe = async (
-      dirPath: string,
-    ): Promise<void> => {
-      try {
-        if (!fs.existsSync(dirPath)) return;
-        const entries = await fs.promises.readdir(dirPath, {
-          withFileTypes: true,
-        });
-        for (const entry of entries) {
-          const full = path.join(dirPath, entry.name);
-          try {
-            await fs.promises.rm(full, { recursive: true, force: true });
-          } catch {}
-        }
-      } catch {}
-    };
-
-    // recursively clears all *.indexeddb.blob directories within IndexedDB folder
-    const clearIndexedDbBlobsSafe = async (idbDir: string): Promise<void> => {
-      try {
-        if (!fs.existsSync(idbDir)) return;
-        const entries = await fs.promises.readdir(idbDir, {
-          withFileTypes: true,
-        });
-        for (const entry of entries) {
-          if (entry.isDirectory() && entry.name.endsWith(".indexeddb.blob")) {
-            await clearDirectoryContentsSafe(path.join(idbDir, entry.name));
-            try {
-              await fs.promises.rm(path.join(idbDir, entry.name), {
-                recursive: true,
-                force: true,
-              });
-            } catch {}
-          }
-        }
-      } catch {}
-    };
-
-    ipcMain.handle("storage:get-cache-stats", async () => {
-      try {
-        const userData = app.getPath("userData");
-        const cachePath = getCacheDirectory();
-
-        const [
-          sessionCache,
-          diskHttpCache,
-          diskCodeCache,
-          swCache,
-          idbCache,
-          lsCache,
-          blobCache,
-        ] = await Promise.all([
-          session.defaultSession.getCacheSize().catch(() => 0),
-          getDirectorySizeSafe(path.join(userData, "Cache")),
-          getDirectorySizeSafe(path.join(userData, "Code Cache")),
-          getDirectorySizeSafe(path.join(userData, "Service Worker")),
-          getDirectorySizeSafe(path.join(userData, "IndexedDB")),
-          getDirectorySizeSafe(path.join(userData, "Local Storage")),
-          getDirectorySizeSafe(path.join(userData, "blob_storage")),
-        ]);
-
-        const httpCacheSize = Math.max(sessionCache, diskHttpCache);
-
-        return {
-          cacheSize: httpCacheSize + diskCodeCache,
-          httpCacheSize,
-          codeCacheSize: diskCodeCache,
-          serviceWorkerSize: swCache,
-          indexedDbSize: idbCache,
-          localStorageSize: lsCache,
-          blobStorageSize: blobCache,
-          cachePath,
-        };
-      } catch (err) {
-        console.error(
-          "\x1b[41;37m storage \x1b[0m get-cache-stats error:",
-          err,
-        );
-        return {
-          cacheSize: 0,
-          httpCacheSize: 0,
-          codeCacheSize: 0,
-          serviceWorkerSize: 0,
-          indexedDbSize: 0,
-          localStorageSize: 0,
-          blobStorageSize: 0,
-          cachePath: app.getPath("userData"),
-        };
-      }
-    });
-
-    ipcMain.handle("shell:open-cache-folder", async () => {
-      try {
-        const cachePath = getCacheDirectory();
-        await shell.openPath(cachePath);
-        return true;
-      } catch (err) {
-        console.error(
-          "\x1b[41;37m shell \x1b[0m open-cache-folder error:",
-          err,
-        );
-        return false;
-      }
-    });
-
-    ipcMain.handle("storage:clear-covers-cache", async () => {
-      try {
-        await session.defaultSession.clearStorageData({
-          storages: ["serviceworkers", "cachestorage"],
-        });
-        const userData = app.getPath("userData");
-        await clearDirectoryContentsSafe(path.join(userData, "Service Worker"));
-        return true;
-      } catch (err) {
-        console.error(
-          "\x1b[41;37m storage \x1b[0m clear-covers-cache error:",
-          err,
-        );
-        return false;
-      }
-    });
-
-    ipcMain.handle(
-      "storage:clear-audio-cache",
-      async (_event, clearEntireDb?: boolean) => {
-        try {
-          if (clearEntireDb) {
-            await session.defaultSession
-              .clearStorageData({
-                storages: ["indexdb"],
-              })
-              .catch(() => {});
-          }
-          await session.defaultSession.clearCache().catch(() => {});
-          return true;
-        } catch (err) {
-          console.error(
-            "\x1b[41;37m storage \x1b[0m clear-audio-cache error:",
-            err,
-          );
-          return false;
-        }
-      },
-    );
-
-    // clears chromium http and v8 code cache
-    ipcMain.handle("storage:clear-http-cache", async () => {
-      try {
-        await session.defaultSession.clearCache();
-        await session.defaultSession.clearCodeCaches({});
-        const userData = app.getPath("userData");
-        await clearDirectoryContentsSafe(path.join(userData, "Cache"));
-        await clearDirectoryContentsSafe(path.join(userData, "Code Cache"));
-        return true;
-      } catch (err) {
-        console.error(
-          "\x1b[41;37m storage \x1b[0m clear-http-cache error:",
-          err,
-        );
-        return false;
-      }
-    });
+    registerStorageIpc(isMainWindowFrame, () => lastSavedExportPath);
 
     // manual window move for windows/macos, anchored on the system cursor.
     // linux uses css app-region instead (see useWindowDrag): wayland ignores setPosition.
@@ -1673,21 +1482,23 @@ if (!gotTheLock) {
       if (snapEnabled) trackSnap(cursor);
     });
 
-    // signing ipc handlers
-    ipcMain.handle("signer:sign-cover-url", (event, payload: string) => {
-      if (!isFromTrustedApp(event)) return payload;
-      try {
-        return signCoverUrl(payload);
-      } catch (err: any) {
-        console.error("\x1b[41;37m signer \x1b[0m signCoverUrl error:", err);
-        return payload;
-      }
-    });
+    // signing ipc handlers (confined strictly to mainWindow main frame)
+    handleTrusted(
+      "signer:sign-cover-url",
+      (_event, payload: string) => {
+        try {
+          return signCoverUrl(payload);
+        } catch (err: any) {
+          console.error("\x1b[41;37m signer \x1b[0m signCoverUrl error:", err);
+          return payload;
+        }
+      },
+      isMainWindowFrame,
+    );
 
-    ipcMain.handle(
+    handleTrusted(
       "signer:sign-request",
-      (event, request: SignRequestInput) => {
-        if (!isFromTrustedApp(event)) return { error: "Unauthorized" };
+      (_event, request: SignRequestInput) => {
         try {
           return signRequest(request);
         } catch (err: any) {
@@ -1695,12 +1506,12 @@ if (!gotTheLock) {
           return { error: String(err?.message || err) };
         }
       },
+      isMainWindowFrame,
     );
 
-    ipcMain.handle(
+    handleTrusted(
       "signer:sign-monitor-request",
-      (event, request: SignRequestInput) => {
-        if (!isFromTrustedApp(event)) return { error: "Unauthorized" };
+      (_event, request: SignRequestInput) => {
         try {
           return signMonitorRequest(request);
         } catch (err: any) {
@@ -1711,12 +1522,12 @@ if (!gotTheLock) {
           return { error: String(err?.message || err) };
         }
       },
+      isMainWindowFrame,
     );
 
-    ipcMain.handle(
+    handleTrusted(
       "signer:sign-raw-payload",
-      (event, payload: number[] | Uint8Array) => {
-        if (!isFromTrustedApp(event)) return "";
+      (_event, payload: number[] | Uint8Array) => {
         try {
           const buf = Buffer.from(payload);
           return signRawPayload(buf);
@@ -1728,12 +1539,12 @@ if (!gotTheLock) {
           return "";
         }
       },
+      isMainWindowFrame,
     );
 
-    ipcMain.handle(
+    handleTrusted(
       "signer:sync-time",
-      (event, dateHeaderOrMs: string | number) => {
-        if (!isFromTrustedApp(event)) return 0;
+      (_event, dateHeaderOrMs: string | number) => {
         try {
           return syncServerTime(dateHeaderOrMs);
         } catch (err) {
@@ -1744,14 +1555,16 @@ if (!gotTheLock) {
           return 0;
         }
       },
+      isMainWindowFrame,
     );
 
-    ipcMain.handle("signer:get-time-offset", (event) => {
-      if (!isFromTrustedApp(event)) return 0;
-      return getServerTimeOffset();
-    });
+    handleTrusted(
+      "signer:get-time-offset",
+      () => getServerTimeOffset(),
+      isMainWindowFrame,
+    );
 
-    const authSessions = registerAuthSessionIpc();
+    const authSessions = registerAuthSessionIpc(isMainWindowFrame);
     registerSpotifyIpc();
     overlayManager?.bindAuthSource(
       () => Boolean(authSessions.get()),
@@ -1760,619 +1573,9 @@ if (!gotTheLock) {
 
     createWindow();
 
-    // offline-dump diagnostics: real dns + tcp from the user machine.
-    // hosts come from the renderer but are re-validated here.
-    ipcMain.handle(
-      "net:diagnose",
-      async (event, hosts: unknown): Promise<MainNetResult> => {
-        if (!isFromTrustedApp(event)) {
-          throw new Error("Unauthorized");
-        }
-        const list = (
-          Array.isArray(hosts)
-            ? hosts.filter(
-                (h): h is string =>
-                  typeof h === "string" && MAIN_NET_HOST_RE.test(h),
-              )
-            : []
-        ).slice(0, MAIN_NET_MAX_HOSTS);
-
-        const timed = async <T>(
-          fn: () => Promise<T>,
-        ): Promise<{ ok: boolean; ms: number; value?: T; error?: string }> => {
-          const start = Date.now();
-          try {
-            return { ok: true, ms: Date.now() - start, value: await fn() };
-          } catch (err: any) {
-            return {
-              ok: false,
-              ms: Date.now() - start,
-              error: String(err?.code || err?.message || err).slice(0, 120),
-            };
-          }
-        };
-
-        const dnsChecks = await Promise.all(
-          list.map(async (host) => {
-            const r = await timed(() => dns.promises.lookup(host));
-            return {
-              host,
-              ok: r.ok,
-              ...(r.value ? { addresses: [r.value.address] } : {}),
-              ms: r.ms,
-              ...(!r.ok ? { error: r.error } : {}),
-            };
-          }),
-        );
-
-        const tcpChecks = await Promise.all(
-          list.map(
-            (host) =>
-              new Promise<{
-                host: string;
-                port: number;
-                ok: boolean;
-                ms: number;
-                error?: string;
-              }>((resolve) => {
-                const start = Date.now();
-                const done = (ok: boolean, error?: string) =>
-                  resolve({
-                    host,
-                    port: 443,
-                    ok,
-                    ms: Date.now() - start,
-                    ...(error ? { error } : {}),
-                  });
-                const sock = new net.Socket();
-                sock.setTimeout(5000);
-                sock.once("connect", () => {
-                  sock.destroy();
-                  done(true);
-                });
-                sock.once("timeout", () => {
-                  sock.destroy();
-                  done(false, "timed out");
-                });
-                sock.once("error", (err) => {
-                  sock.destroy();
-                  done(
-                    false,
-                    String((err as any)?.code || err.message).slice(0, 120),
-                  );
-                });
-                sock.connect(443, host);
-              }),
-          ),
-        );
-
-        // tls handshake with verification off on purpose: a portal or proxy
-        // still answers, and its (untrusted) cert + failed authorized flag
-        // is exactly the evidence support needs.
-        const tlsChecks = await Promise.all(
-          list.map(
-            (host) =>
-              new Promise<{
-                host: string;
-                ok: boolean;
-                protocol?: string;
-                authorized?: boolean;
-                subject?: string;
-                issuer?: string;
-                ms: number;
-                error?: string;
-              }>((resolve) => {
-                const start = Date.now();
-                const done = (patch: Record<string, unknown>) =>
-                  resolve({ host, ms: Date.now() - start, ...patch } as any);
-                let sock: tls.TLSSocket;
-                try {
-                  sock = tls.connect(
-                    {
-                      host,
-                      port: 443,
-                      servername: host,
-                      rejectUnauthorized: false,
-                      timeout: 5000,
-                    },
-                    () => {
-                      const cert = sock.getPeerCertificate() as any;
-                      const subject =
-                        cert?.subject?.CN ||
-                        JSON.stringify(cert?.subject || {}).slice(0, 120) ||
-                        undefined;
-                      const issuer =
-                        cert?.issuer?.O ||
-                        cert?.issuer?.CN ||
-                        JSON.stringify(cert?.issuer || {}).slice(0, 120) ||
-                        undefined;
-                      const protocol = sock.getProtocol() || undefined;
-                      const authorized = sock.authorized;
-                      sock.destroy();
-                      done({
-                        ok: true,
-                        protocol,
-                        authorized,
-                        ...(subject ? { subject } : {}),
-                        ...(issuer ? { issuer } : {}),
-                      });
-                    },
-                  );
-                } catch (err: any) {
-                  done({
-                    ok: false,
-                    error: String(err?.message || err).slice(0, 120),
-                  });
-                  return;
-                }
-                sock!.once("error", (err) => {
-                  sock.destroy();
-                  done({
-                    ok: false,
-                    error: String((err as any)?.code || err.message).slice(
-                      0,
-                      120,
-                    ),
-                  });
-                });
-                sock!.once("timeout", () => {
-                  sock.destroy();
-                  done({ ok: false, error: "timed out" });
-                });
-              }),
-          ),
-        );
-
-        // control endpoints outside our infra: if these pass but ours fail,
-        // the break is past the user's lan, not on their machine.
-        const fetchControl = (
-          name: string,
-          url: string,
-          pick?: (body: string) => string | undefined,
-        ): Promise<{
-          name: string;
-          ok: boolean;
-          status?: number;
-          detail?: string;
-          ms: number;
-          error?: string;
-        }> =>
-          new Promise((resolve) => {
-            const start = Date.now();
-            const done = (patch: Record<string, unknown>) =>
-              resolve({ name, ms: Date.now() - start, ...patch } as any);
-            let req: ReturnType<typeof https.get>;
-            try {
-              req = https.get(
-                url,
-                {
-                  timeout: 6000,
-                  headers: { "user-agent": "offy-connectivity/1.0" },
-                },
-                (res) => {
-                  let body = "";
-                  res.on("data", (chunk) => {
-                    if (body.length < 2048)
-                      body += chunk.toString().slice(0, 2048 - body.length);
-                  });
-                  res.on("end", () => {
-                    const detail = pick?.(body);
-                    done({
-                      ok: (res.statusCode ?? 0) < 400,
-                      status: res.statusCode,
-                      ...(detail ? { detail } : {}),
-                    });
-                  });
-                },
-              );
-            } catch (err: any) {
-              done({
-                ok: false,
-                error: String(err?.message || err).slice(0, 120),
-              });
-              return;
-            }
-            req!.once("timeout", () => {
-              req.destroy(new Error("timed out"));
-            });
-            req!.once("error", (err) => {
-              done({
-                ok: false,
-                error: String((err as any)?.code || err.message).slice(0, 120),
-              });
-            });
-          });
-
-        const controls = await Promise.all([
-          fetchControl("google", "https://www.google.com/generate_204"),
-          fetchControl(
-            "cloudflare",
-            "https://cloudflare.com/cdn-cgi/trace",
-            (body) => {
-              // egress fingerprint for support: masked exit ip + colo, nothing else
-              const ip = /^ip=(.+)$/m.exec(body)?.[1]?.trim();
-              const loc = /^loc=(.+)$/m.exec(body)?.[1]?.trim();
-              return ip
-                ? `ip ${maskIp(ip)}${loc ? ` · ${loc}` : ""}`
-                : loc
-                  ? loc
-                  : undefined;
-            },
-          ),
-        ]);
-
-        // best-effort system traceroute to the api host, shows the dying hop.
-        // unprivileged udp mode, skipped quietly when the tool is missing.
-        const traceHost = list[0];
-        let trace: MainNetResult["trace"] = null;
-        if (traceHost) {
-          const start = Date.now();
-          const isWin = process.platform === "win32";
-          const cmd = isWin ? "tracert" : "traceroute";
-          const args = isWin
-            ? [
-                "-d",
-                "-w",
-                "1000",
-                "-h",
-                String(MAIN_NET_TRACE_MAX_HOPS),
-                traceHost,
-              ]
-            : [
-                "-n",
-                "-w",
-                "1",
-                "-q",
-                "1",
-                "-m",
-                String(MAIN_NET_TRACE_MAX_HOPS),
-                traceHost,
-              ];
-          trace = await new Promise((resolve) => {
-            execFile(
-              cmd,
-              args,
-              { timeout: 30000, maxBuffer: 16 * 1024 },
-              (err, stdout) => {
-                const hops = parseTraceOutput(String(stdout || ""));
-                if (err && (err as any)?.code === "ENOENT") {
-                  resolve({
-                    host: traceHost,
-                    ok: false,
-                    hops: [],
-                    ms: Date.now() - start,
-                    error: "traceroute not installed",
-                  });
-                } else {
-                  resolve({
-                    host: traceHost,
-                    ok: hops.length > 0,
-                    hops,
-                    ms: Date.now() - start,
-                    ...(!err
-                      ? {}
-                      : {
-                          error: String(
-                            (err as any)?.code || err.message,
-                          ).slice(0, 120),
-                        }),
-                  });
-                }
-              },
-            );
-          });
-        }
-
-        let resolvers: string[] | undefined;
-        try {
-          resolvers = dns.getServers();
-        } catch {
-          resolvers = undefined;
-        }
-
-        return {
-          dns: dnsChecks.map((d) => ({
-            ...d,
-            ...(resolvers ? { resolvers } : {}),
-          })),
-          tcp: tcpChecks,
-          tls: tlsChecks,
-          controls,
-          trace,
-          platform: `${process.platform} ${process.arch}`,
-        };
-      },
-    );
-
-    // updater config: self-hosted Oracle VPS releases, signature verification kept enabled
-    autoUpdater.autoDownload = false;
-    autoUpdater.autoInstallOnAppQuit = false;
-    autoUpdater.allowPrerelease = false;
-    autoUpdater.allowDowngrade = false;
-    try {
-      autoUpdater.setFeedURL({
-        provider: "generic",
-        url: "https://api.cloudfy.shop/releases",
-      });
-    } catch {
-      // Ignored if custom feed URL fails
-    }
-
-    autoUpdater.on("update-available", (info) => {
-      sendToMain("updater:update-available", {
-        version: info.version,
-        releaseDate: info.releaseDate,
-        releaseNotes:
-          typeof info.releaseNotes === "string" ? info.releaseNotes : undefined,
-      });
-    });
-
-    autoUpdater.on("download-progress", (progressObj) => {
-      sendToMain("updater:download-progress", {
-        percent: Math.round(progressObj.percent * 10) / 10,
-        transferred: progressObj.transferred,
-        total: progressObj.total,
-        bytesPerSecond: progressObj.bytesPerSecond,
-      });
-    });
-
-    let downloadedUpdateInfo: { version: string; filePath: string } | null = null;
-
-    autoUpdater.on("update-downloaded", (info) => {
-      if (info?.version && (info as any)?.downloadedFile) {
-        downloadedUpdateInfo = {
-          version: info.version,
-          filePath: String((info as any).downloadedFile),
-        };
-      }
-      sendToMain("updater:update-downloaded", {
-        version: info.version,
-      });
-    });
-
-    autoUpdater.on("error", (err) => {
-      console.error(
-        "\x1b[31m updater \x1b[0m autoUpdater error:",
-        err?.message || err,
-      );
-      const msg = err?.message || "";
-      if (
-        msg.includes("app-update.yml") ||
-        msg.includes("latest.yml") ||
-        msg.includes("404") ||
-        msg.includes("HttpError") ||
-        (err as any)?.code === "ENOENT" ||
-        msg.includes("ENOENT")
-      ) {
-        return; // Silently ignore missing update configuration / 404s; GitHub API check handles it
-      }
-
-      sendToMain("updater:error", {
-        message: msg || "Update check failed",
-      });
-    });
-
-    const isNewerSemver = (remote: string, current: string): boolean => {
-      const r = remote.replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0);
-      const c = current.replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0);
-      for (let i = 0; i < Math.max(r.length, c.length); i++) {
-        const rv = r[i] ?? 0;
-        const cv = c[i] ?? 0;
-        if (rv > cv) return true;
-        if (rv < cv) return false;
-      }
-      return false;
-    };
-
-    ipcMain.handle("updater:check-for-updates", async () => {
-      // 1. Tentar autoUpdater oficial se o app estiver empacotado e configurado
-      if (app.isPackaged) {
-        try {
-          const result = await autoUpdater.checkForUpdates();
-          if (result?.updateInfo?.version) {
-            return {
-              available: isNewerSemver(result.updateInfo.version, app.getVersion()),
-              version: result.updateInfo.version,
-              releaseNotes:
-                typeof result.updateInfo.releaseNotes === "string"
-                  ? result.updateInfo.releaseNotes
-                  : undefined,
-            };
-          }
-        } catch (err: any) {
-          console.warn(
-            "\x1b[33m updater \x1b[0m autoUpdater check failed, fallback to GitHub API:",
-            err?.message || err,
-          );
-        }
-      }
-
-      // 2. Fallback direto para a API pública do GitHub (Gebe-0/offy-app)
-      try {
-        const res = await fetch(
-          "https://api.github.com/repos/Gebe-0/offy-app/releases/latest",
-          {
-            headers: {
-              "User-Agent": "OFFY-Desktop-Client",
-              Accept: "application/vnd.github.v3+json",
-            },
-          },
-        );
-
-        if (res.status === 404) {
-          return { available: false };
-        }
-
-        if (!res.ok) {
-          return { available: false, error: `GitHub API error: ${res.status}` };
-        }
-
-        const data = (await res.json()) as {
-          tag_name?: string;
-          body?: string;
-          html_url?: string;
-        };
-
-        const rawTag = data?.tag_name || "";
-        const cleanLatest = rawTag.replace(/^v/, "").trim();
-        const currentVersion = app.getVersion().replace(/^v/, "").trim();
-
-        if (!cleanLatest) {
-          return { available: false };
-        }
-
-        const isNewer = (latest: string, current: string) => {
-          const p1 = latest.split(".").map(Number);
-          const p2 = current.split(".").map(Number);
-          for (let i = 0; i < Math.max(p1.length, p2.length); i++) {
-            const a = p1[i] || 0;
-            const b = p2[i] || 0;
-            if (a > b) return true;
-            if (a < b) return false;
-          }
-          return false;
-        };
-
-        const available = isNewer(cleanLatest, currentVersion);
-
-        return {
-          available,
-          version: cleanLatest,
-          releaseNotes: data?.body || undefined,
-        };
-      } catch (err: any) {
-        return {
-          available: false,
-          error: err?.message || "Failed to check for updates on GitHub",
-        };
-      }
-    });
-
-    ipcMain.handle("updater:download-update", async (event) => {
-      if (!isFromTrustedApp(event)) {
-        return { success: false, error: "Unauthorized" };
-      }
-      if (!app.isPackaged) {
-        return { success: false, error: "Updater is disabled in dev mode" };
-      }
-      try {
-        await autoUpdater.checkForUpdates();
-        await autoUpdater.downloadUpdate();
-        return { success: true };
-      } catch (err: any) {
-        console.error(
-          "\x1b[31m updater \x1b[0m Verified update download failed:",
-          err?.message || err,
-        );
-        return {
-          success: false,
-          error: err?.message || "Verified update download failed",
-        };
-      }
-    });
-
-    ipcMain.handle("updater:quit-and-install", async (event) => {
-      if (!isFromTrustedApp(event)) return false;
-      if (!downloadedUpdateInfo?.filePath) {
-        const msg = "Instalador da atualização não encontrado para verificação.";
-        console.error("\x1b[31m updater \x1b[0m", msg);
-        sendToMain("updater:error", { message: msg });
-        return false;
-      }
-      try {
-        const verification = await verifyReleaseInstaller(
-          downloadedUpdateInfo.version,
-          downloadedUpdateInfo.filePath,
-        );
-        if (!verification.ok) {
-          console.error(
-            "\x1b[31m updater \x1b[0m Ed25519 verification failed:",
-            verification.error,
-          );
-          sendToMain("updater:error", {
-            message: verification.error,
-          });
-          return false;
-        }
-      } catch (err: any) {
-        const msg = err?.message || "Falha ao verificar assinatura da atualização.";
-        console.error("\x1b[31m updater \x1b[0m Ed25519 verification threw:", msg);
-        sendToMain("updater:error", { message: msg });
-        return false;
-      }
-      setImmediate(() => {
-        autoUpdater.quitAndInstall(false, true);
-      });
-      return true;
-    });
-
-    // OTA bundle updater IPC handlers
-    ipcMain.handle("bundle:check", async (event) => {
-      if (!isFromTrustedApp(event)) {
-        return { available: false, error: "Unauthorized" };
-      }
-      if (!bundleManager) {
-        return {
-          available: false,
-          error: "Bundle updater inactive (dev mode)",
-        };
-      }
-      return await bundleManager.checkForUpdates();
-    });
-
-    ipcMain.handle("bundle:download-and-install", async (event, manifest) => {
-      if (!isFromTrustedApp(event)) {
-        return { success: false, error: "Unauthorized" };
-      }
-      if (!bundleManager) {
-        return { success: false, error: "Bundle updater inactive (dev mode)" };
-      }
-      return await bundleManager.downloadAndInstall(manifest);
-    });
-
-    ipcMain.handle("bundle:hot-swap", (event) => {
-      if (!isFromTrustedApp(event) || !bundleManager) return false;
-      return bundleManager.hotSwap();
-    });
-
-    ipcMain.handle("bundle:rollback", (event) => {
-      if (!isFromTrustedApp(event) || !bundleManager) return false;
-      return bundleManager.rollback();
-    });
-
-    ipcMain.handle("bundle:get-status", () => {
-      const activeState = bundleManager?.getActiveState?.() || null;
-      return {
-        appVersion: app.getVersion(),
-        bundleVersion: activeState?.bundleVersion || app.getVersion(),
-        isOta: Boolean(activeState),
-        sha256: activeState?.sha256 || null,
-        effectivePath: bundleManager
-          ? bundleManager.getEffectiveIndexPath()
-          : RENDERER_DIST,
-      };
-    });
-
-    // automatic update check after window initialization (packaged app only)
-    if (app.isPackaged) {
-      initialUpdateCheckTimer = setTimeout(() => {
-        initialUpdateCheckTimer = null;
-        autoUpdater.checkForUpdates().catch((err) => {
-          console.error(
-            "\x1b[31m updater \x1b[0m background check error:",
-            err?.message || err,
-          );
-        });
-      }, 4000);
-
-      // check for OTA bundles every 15 minutes silently in background
-      bundleCheckInterval = setInterval(
-        () => {
-          bundleManager?.checkForUpdates().catch(() => {});
-        },
-        15 * 60 * 1000,
-      );
-    }
+    registerNetDiagIpc(execFile, isMainWindowFrame);
+    updaterController = registerUpdaterIpc(sendToMain, isMainWindowFrame);
+    updaterController.startBackgroundCheck();
 
     app.on("activate", () => {
       if (

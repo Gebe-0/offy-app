@@ -149,7 +149,7 @@ export const playlistsApi = {
       typeof trackOrId === "string"
         ? getKnownContractTrack(trackId)
         : "coverUrl" in trackOrId
-          ? toContractTrack(trackOrId) ?? getKnownContractTrack(trackId)
+          ? (toContractTrack(trackOrId) ?? getKnownContractTrack(trackId))
           : trackOrId;
     return addItems(playlistId, [
       (snapshot ? { ...snapshot, id: trackId } : { id: trackId }) as any,
@@ -174,7 +174,7 @@ export const playlistsApi = {
         const id = entry.id;
         const snap =
           "coverUrl" in entry
-            ? toContractTrack(entry) ?? getKnownContractTrack(id)
+            ? (toContractTrack(entry) ?? getKnownContractTrack(id))
             : entry;
         return (snap ? { ...snap, id } : { id }) as any;
       });

@@ -9,33 +9,16 @@ export function useAboutAppVersion() {
   const { toast } = useToast();
 
   const [appVersion, setAppVersion] = useState(APP_VERSION);
-  const [bundleInfo, setBundleInfo] = useState<{
-    bundleVersion: string;
-    isOta: boolean;
-    sha256: string | null;
-  } | null>(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [lastCheckedTime, setLastCheckedTime] = useState<string | null>(null);
 
   useEffect(() => {
-    if (window.linerElectron) {
-      window.linerElectron
+    const bridge = window.offyElectron ?? window.linerElectron;
+    if (bridge) {
+      bridge
         .getAppVersion?.()
         .then((ver) => {
           if (ver) setAppVersion(ver);
-        })
-        .catch(() => {});
-
-      window.linerElectron
-        .bundleGetStatus?.()
-        .then((status) => {
-          if (status) {
-            setBundleInfo({
-              bundleVersion: status.bundleVersion,
-              isOta: status.isOta,
-              sha256: status.sha256,
-            });
-          }
         })
         .catch(() => {});
     }
@@ -74,7 +57,11 @@ export function useAboutAppVersion() {
 
   return {
     appVersion,
-    bundleInfo,
+    bundleInfo: null as {
+      bundleVersion: string;
+      isOta: boolean;
+      sha256: string | null;
+    } | null,
     checkingUpdate,
     lastCheckedTime,
     handleCheckUpdates,

@@ -243,23 +243,18 @@ describe("OverlayManager", () => {
     expect(overlays().filter((w) => !w.isDestroyed())).toHaveLength(1);
   });
 
-  it("allows only the loaded bundle as a local navigation target", () => {
+  it("allows only the loaded app dist entry as a local navigation target", () => {
     vi.stubEnv("VITE_DEV_SERVER_URL", undefined);
     const { manager, overlays } = setup();
-    const index = path.join(
-      electron.userDataDir,
-      "bundles",
-      "v42",
-      "dist",
-      "index.html",
-    );
+    const index = path.join(electron.appPathDir, "dist", "index.html");
     manager.setIndexPathResolver(() => index);
     manager.showOverlay();
     const contents = overlays()[0].webContents;
     const allow = vi.fn();
     const block = vi.fn();
     contents.emit("will-frame-navigate", {
-      url: `${pathToFileURL(index).href}#/overlay`, preventDefault: allow,
+      url: `${pathToFileURL(index).href}#/overlay`,
+      preventDefault: allow,
     });
     contents.emit("will-redirect", {
       url: pathToFileURL(path.join(electron.userDataDir, "other.html")).href,
@@ -277,10 +272,12 @@ describe("OverlayManager", () => {
     const allowed = vi.fn();
     const blocked = vi.fn();
     contents.emit("will-frame-navigate", {
-      url: "http://localhost:5173/#/overlay", preventDefault: allowed,
+      url: "http://localhost:5173/#/overlay",
+      preventDefault: allowed,
     });
     contents.emit("will-frame-navigate", {
-      url: "http://localhost:5174/#/overlay", preventDefault: blocked,
+      url: "http://localhost:5174/#/overlay",
+      preventDefault: blocked,
     });
     expect(allowed).not.toHaveBeenCalled();
     expect(blocked).toHaveBeenCalledOnce();
@@ -354,10 +351,10 @@ describe("OverlayManager", () => {
     const { overlays, ready } = setup();
     await vi.advanceTimersByTimeAsync(600);
     const [overlay] = overlays();
-    electron.ipcOn.get("overlay:update-settings")?.(
-      trustedEvent(),
-      { alwaysOnTop: true, position: "top-right" },
-    );
+    electron.ipcOn.get("overlay:update-settings")?.(trustedEvent(), {
+      alwaysOnTop: true,
+      position: "top-right",
+    });
     ready(overlay);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(overlay.moveTop).not.toHaveBeenCalled();
@@ -414,37 +411,40 @@ describe("OverlayManager", () => {
 
     expect(hiddenForwards).toBe(0);
     expect(onShow).toHaveLength(1);
-    expect(onShow[0][1]).toEqual({ status: "playing", track, positionMs: 9_750 });
+    expect(onShow[0][1]).toEqual({
+      status: "playing",
+      track,
+      positionMs: 9_750,
+    });
     expect(visibleForwards).toBe(1);
     expect(stateSends()).toHaveLength(0);
     expect(
-      await electron.handlers.get("overlay:get-initial-state")?.(trustedEvent()),
+      await electron.handlers.get("overlay:get-initial-state")?.(
+        trustedEvent(),
+      ),
     ).toEqual({ status: "playing", track, positionMs: 13_000, visible: false });
   });
 
   it("does not keep a hidden overlay warm when auto-show on minimize is off", async () => {
     const { overlays } = setup();
-    electron.ipcOn.get("overlay:update-settings")?.(
-      trustedEvent(),
-      { autoShowOnMinimize: false },
-    );
+    electron.ipcOn.get("overlay:update-settings")?.(trustedEvent(), {
+      autoShowOnMinimize: false,
+    });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(overlays()).toHaveLength(0);
 
-    electron.ipcOn.get("overlay:update-settings")?.(
-      trustedEvent(),
-      { autoShowOnMinimize: true },
-    );
+    electron.ipcOn.get("overlay:update-settings")?.(trustedEvent(), {
+      autoShowOnMinimize: true,
+    });
     await vi.advanceTimersByTimeAsync(600);
     expect(overlays()).toHaveLength(1);
   });
 
   it("drops an idle hidden overlay after a few minutes unless it is kept warm", async () => {
     const { manager, overlays, ready } = setup();
-    electron.ipcOn.get("overlay:update-settings")?.(
-      trustedEvent(),
-      { autoShowOnMinimize: false },
-    );
+    electron.ipcOn.get("overlay:update-settings")?.(trustedEvent(), {
+      autoShowOnMinimize: false,
+    });
     manager.showOverlay();
     const [overlay] = overlays();
     ready(overlay);

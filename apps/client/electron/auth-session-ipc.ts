@@ -1,20 +1,20 @@
 import {
   app,
   BrowserWindow,
-  ipcMain,
   net,
   safeStorage,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import {
   AuthSessionStore,
   type AuthSessionStoreDeps,
   type SessionCipher,
+  type StoredAuthSession,
 } from "./auth-session-store.js";
 import { signRequest, syncServerTime } from "./crypto.js";
+import { handleTrusted, isAppUrl, onTrusted } from "./ipc-guard.js";
 
 function signedRequestHeaders(
   method: string,
@@ -37,38 +37,33 @@ function signedRequestHeaders(
   }
 }
 
-function isAppUrl(url: string | undefined): boolean {
-  if (!url) return false;
-  if (url.startsWith("file:")) {
-    try {
-      const resolved = path.resolve(fileURLToPath(url));
-      const allowedRoots = [
-        path.resolve(app.getAppPath(), "dist"),
-        path.resolve(app.getPath("userData"), "bundles"),
-      ];
-      return allowedRoots.some(
-        (root) => resolved === root || resolved.startsWith(root + path.sep),
-      );
-    } catch {
-      return false;
-    }
+export function isRealKeyringAvailable(): boolean {
+  if (!safeStorage.isEncryptionAvailable()) return false;
+  if (
+    process.platform === "linux" &&
+    typeof safeStorage.getSelectedStorageBackend === "function"
+  ) {
+    return safeStorage.getSelectedStorageBackend() !== "basic_text";
   }
-  const devServer = process.env.VITE_DEV_SERVER_URL;
-  if (!devServer) return false;
-  try {
-    return new URL(url).origin === new URL(devServer).origin;
-  } catch {
-    return false;
-  }
+  return true;
 }
 
-function fromApp(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
-  return isAppUrl(event.senderFrame?.url);
+// Keep raw refreshToken strictly inside the main process when broadcasting or returning to renderer.
+function toRendererSession(
+  session: StoredAuthSession | null,
+): StoredAuthSession | null {
+  if (!session) return null;
+  return {
+    ...session,
+    refreshToken: "",
+  };
 }
 
-export function registerAuthSessionIpc(): AuthSessionStore {
+export function registerAuthSessionIpc(
+  isAllowed: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean = () => true,
+): AuthSessionStore {
   const cipher: SessionCipher = {
-    available: () => safeStorage.isEncryptionAvailable(),
+    available: isRealKeyringAvailable,
     encrypt: (plain) => safeStorage.encryptString(plain),
     decrypt: (data) => safeStorage.decryptString(data),
   };
@@ -92,48 +87,86 @@ export function registerAuthSessionIpc(): AuthSessionStore {
   );
 
   store.onChange((session, origin) => {
+    const safeSession = toRendererSession(session);
     for (const win of BrowserWindow.getAllWindows()) {
       if (win.isDestroyed()) continue;
       const contents = win.webContents;
       if (contents.id === origin || !isAppUrl(contents.getURL())) continue;
-      contents.send("auth:session-changed", session);
+      contents.send("auth:session-changed", safeSession);
     }
   });
 
-  ipcMain.on("auth:get-session", (event) => {
-    event.returnValue = fromApp(event) ? store.get() : null;
-  });
+  onTrusted(
+    "auth:get-session",
+    (event) => {
+      event.returnValue = toRendererSession(store.get());
+    },
+    isAllowed,
+  );
 
-  ipcMain.handle("auth:set-session", (event, next: unknown) => {
-    if (!fromApp(event)) return null;
-    return store.set(next, event.sender.id);
-  });
+  handleTrusted(
+    "auth:get-session-async",
+    () => toRendererSession(store.get()),
+    isAllowed,
+  );
 
-  ipcMain.handle(
+  handleTrusted(
+    "auth:is-ephemeral",
+    () => !isRealKeyringAvailable(),
+    isAllowed,
+  );
+
+  handleTrusted(
+    "auth:set-session",
+    (event, next: unknown) =>
+      toRendererSession(store.set(next, event.sender.id)),
+    isAllowed,
+  );
+
+  handleTrusted(
     "auth:refresh",
-    (
+    async (
       event,
       input: { apiBaseUrl?: unknown; refreshToken?: unknown } | undefined,
     ) => {
-      if (!fromApp(event)) return { outcome: "no_session", session: null };
       const apiBaseUrl =
         typeof input?.apiBaseUrl === "string" ? input.apiBaseUrl : "";
       const refreshToken =
-        typeof input?.refreshToken === "string"
+        typeof input?.refreshToken === "string" && input.refreshToken.length > 0
           ? input.refreshToken
           : undefined;
-      return store.refresh(apiBaseUrl, refreshToken, event.sender.id);
+      const result = await store.refresh(
+        apiBaseUrl,
+        refreshToken,
+        event.sender.id,
+      );
+      return {
+        ...result,
+        session: toRendererSession(result.session),
+      };
     },
+    isAllowed,
   );
 
-  ipcMain.on("youtube-auth:get-session", (event) => {
-    event.returnValue = fromApp(event) ? youtubeStore.get() : null;
-  });
+  onTrusted(
+    "youtube-auth:get-session",
+    (event) => {
+      event.returnValue = youtubeStore.get();
+    },
+    isAllowed,
+  );
 
-  ipcMain.handle("youtube-auth:set-session", (event, next: unknown) => {
-    if (!fromApp(event)) return null;
-    return youtubeStore.set(next);
-  });
+  handleTrusted(
+    "youtube-auth:get-session-async",
+    () => youtubeStore.get(),
+    isAllowed,
+  );
+
+  handleTrusted(
+    "youtube-auth:set-session",
+    (_event, next: unknown) => youtubeStore.set(next),
+    isAllowed,
+  );
 
   return store;
 }

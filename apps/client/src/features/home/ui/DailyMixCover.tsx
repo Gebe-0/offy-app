@@ -202,7 +202,10 @@ function DailyMixCover({
       <span
         aria-hidden="true"
         className="absolute top-[12px] left-[12px] size-[22px] pointer-events-none transition-colors duration-500"
-        style={{ backgroundColor: logoColor, mask: `url("${logo}") center / contain no-repeat` }}
+        style={{
+          backgroundColor: logoColor,
+          mask: `url("${logo}") center / contain no-repeat`,
+        }}
       />
 
       <div

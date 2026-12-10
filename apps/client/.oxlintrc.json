@@ -13,5 +13,31 @@
     "react/globals": "off",
     "react/incompatible-library": "off",
     "react/preserve-manual-memoization": "off"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/shared/**/*.ts", "src/shared/**/*.tsx"],
+      "excludeFiles": ["src/shared/**/*.test.ts", "src/shared/**/*.test.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@/features/*",
+                  "@/features",
+                  "@/widgets/*",
+                  "@/widgets",
+                  "@/app/*",
+                  "@/app"
+                ],
+                "message": "FSD boundary violation: src/shared must not import upward from features, widgets, or app."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

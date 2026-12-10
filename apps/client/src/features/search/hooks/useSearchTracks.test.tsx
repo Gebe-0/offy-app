@@ -3,10 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api";
-import {
-  useSearchTracks,
-  type UseSearchTracksResult,
-} from "./useSearchTracks";
+import { useSearchTracks, type UseSearchTracksResult } from "./useSearchTracks";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 

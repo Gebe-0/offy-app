@@ -1,6 +1,9 @@
 import { create } from "zustand";
 import { runAllChecks, type DiagnosticsResult } from "../lib/diagnostics";
-import { isPlaybackPath } from "../lib/failureKind";
+import {
+  isPlaybackPath,
+  registerConnectivityFailureReporter,
+} from "@/shared/api/http/failure";
 
 export const TRIP_COUNT = 2;
 export const TRIP_WINDOW_MS = 60_000;
@@ -117,3 +120,5 @@ export function recordConnectivityFailure(
     useConnectivityStore.getState().recordFailure(entry);
   } catch {}
 }
+
+registerConnectivityFailureReporter(recordConnectivityFailure);

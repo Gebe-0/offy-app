@@ -101,7 +101,9 @@ export function useDiscordConnection(): DiscordConnectionState {
             if (attemptStatus?.status === "failed") {
               attemptIdRef.current = null;
               setWaiting(false);
-              setError(attemptStatus.reason === "expired" ? "timeout" : "failed");
+              setError(
+                attemptStatus.reason === "expired" ? "timeout" : "failed",
+              );
               return;
             }
           }

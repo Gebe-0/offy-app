@@ -42,8 +42,7 @@ const PATHFINDER_HASHES = {
     "08ffb4730af3746e04a8301396f20875dbbce10c75243803091a9274eacc8ac0",
   accountAttributes:
     "be4ce359daee01463ddb8e77536220e108e3d28105e12199f244d7a5954e9d14",
-  libraryV3:
-    "390c78e5b951029bad359785e69b07b536a509c581cbcd0aded5e5067f187455",
+  libraryV3: "390c78e5b951029bad359785e69b07b536a509c581cbcd0aded5e5067f187455",
   fetchPlaylistContents:
     "21ea11a6ac75a5f3e01fd365d29c18e0a4a8b7dc09f89bbb5d73910190c6acaf",
   fetchLibraryTracks:
@@ -275,6 +274,9 @@ export function registerSpotifyIpc(): {
   async function refreshBearerViaHeadlessWeb(): Promise<string | null> {
     if (activeLoginWindow && !activeLoginWindow.isDestroyed()) return null;
 
+    // Clear any previously captured (potentially expired) Bearer token before spawning headless web player
+    capturedBearerToken = null;
+
     return new Promise((resolve) => {
       let resolved = false;
       let timeout: ReturnType<typeof setTimeout> | null = null;
@@ -344,7 +346,9 @@ export function registerSpotifyIpc(): {
       const cookieSpDc = cookies[0]?.value;
       if (!cookieSpDc) return null;
 
-      console.log("[spotify] resurrecting session from persistent cookie jar...");
+      console.log(
+        "[spotify] resurrecting session from persistent cookie jar...",
+      );
       const tokenData = await fetchTokenWithSpDc(cookieSpDc);
       const token = tokenData?.accessToken || capturedBearerToken;
       if (token) {
@@ -608,7 +612,12 @@ export function registerSpotifyIpc(): {
     let token = await getValidToken(false);
     if (!token) return null;
 
-    let res = await queryPathfinder(token, operationName, sha256Hash, variables);
+    let res = await queryPathfinder(
+      token,
+      operationName,
+      sha256Hash,
+      variables,
+    );
     const hasAuthError =
       res.status === 401 ||
       res.status === 403 ||
@@ -625,7 +634,12 @@ export function registerSpotifyIpc(): {
     if (hasAuthError) {
       token = await getValidToken(true);
       if (token) {
-        res = await queryPathfinder(token, operationName, sha256Hash, variables);
+        res = await queryPathfinder(
+          token,
+          operationName,
+          sha256Hash,
+          variables,
+        );
       }
     }
     return res.data;
@@ -708,10 +722,15 @@ export function registerSpotifyIpc(): {
         offset += items.length;
         if (total > 0 ? offset >= total : items.length < limit) break;
       }
-      if (offset < total) throw new Error("Spotify returned an incomplete liked tracks collection.");
+      if (offset < total)
+        throw new Error(
+          "Spotify returned an incomplete liked tracks collection.",
+        );
       return { tracks: allTracks, total: total || allTracks.length };
     } catch {
-      throw new Error("Could not load your Spotify liked songs. Try reconnecting your Spotify account.");
+      throw new Error(
+        "Could not load your Spotify liked songs. Try reconnecting your Spotify account.",
+      );
     }
   }
 
@@ -834,7 +853,8 @@ export function registerSpotifyIpc(): {
         const currentUrl = authWindow.webContents.getURL();
         let isSpotifyOrigin = false;
         try {
-          isSpotifyOrigin = new URL(currentUrl).origin === "https://open.spotify.com";
+          isSpotifyOrigin =
+            new URL(currentUrl).origin === "https://open.spotify.com";
         } catch {
           isSpotifyOrigin = false;
         }
@@ -880,7 +900,8 @@ export function registerSpotifyIpc(): {
 
           if (userName === "Spotify" && !authWindow.isDestroyed()) {
             const pageData = await authWindow.webContents
-              .executeJavaScript(`
+              .executeJavaScript(
+                `
                 (() => {
                   let id = null;
                   for (let i = 0; i < localStorage.length; i++) {
@@ -908,7 +929,8 @@ export function registerSpotifyIpc(): {
 
                   return { id, displayName, photoUrl };
                 })()
-              `)
+              `,
+              )
               .catch(() => null);
 
             if (pageData?.id && userId === "spotify-user") userId = pageData.id;
@@ -945,7 +967,9 @@ export function registerSpotifyIpc(): {
           commitSpotifySession(finalSession);
           finish({
             success: true,
-            session: toPublicSpotifySession(finalSession) as unknown as StoredSpotifySession,
+            session: toPublicSpotifySession(
+              finalSession,
+            ) as unknown as StoredSpotifySession,
           });
         } catch (err) {
           console.error("[spotify] session extraction failed:", err);

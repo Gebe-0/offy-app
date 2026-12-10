@@ -131,45 +131,49 @@ export type CatalogPlaylistDetails = {
   tracks: Track[];
 };
 
-export type CatalogSearchItem = {
-  type: "track";
-  /** youtube video id or sc:<soundcloud id> */
-  id: string;
-  title: string;
-  artists: {
-    id: string | null;
-    name: string;
-  }[];
-  durationMs: number | null;
-  album?: {
-    id: string;
-    title: string;
-  };
-  cover?: Cover;
-  explicit?: boolean;
-  audioVariant?: "music-video" | "premium-only";
-} | {
-  type: "artist";
-  id: string;
-  name: string;
-  cover?: Cover;
-} | {
-  type: "album";
-  id: string;
-  title: string;
-  artists: {
-    id: string | null;
-    name: string;
-  }[];
-  year?: number;
-  cover?: Cover;
-} | {
-  type: "playlist";
-  id: string;
-  title: string;
-  author?: string;
-  cover?: Cover;
-};
+export type CatalogSearchItem =
+  | {
+      type: "track";
+      /** youtube video id or sc:<soundcloud id> */
+      id: string;
+      title: string;
+      artists: {
+        id: string | null;
+        name: string;
+      }[];
+      durationMs: number | null;
+      album?: {
+        id: string;
+        title: string;
+      };
+      cover?: Cover;
+      explicit?: boolean;
+      audioVariant?: "music-video" | "premium-only";
+    }
+  | {
+      type: "artist";
+      id: string;
+      name: string;
+      cover?: Cover;
+    }
+  | {
+      type: "album";
+      id: string;
+      title: string;
+      artists: {
+        id: string | null;
+        name: string;
+      }[];
+      year?: number;
+      cover?: Cover;
+    }
+  | {
+      type: "playlist";
+      id: string;
+      title: string;
+      author?: string;
+      cover?: Cover;
+    };
 
 export type CatalogSearchResponse = {
   items: CatalogSearchItem[];
@@ -221,7 +225,13 @@ export type ClientPlan = {
   retryAfterSeconds: number | null;
 };
 
-export type ClientReason = "unsupported_provider" | "not_cached" | "budget_exhausted" | "daily_cap" | "ip_cap" | "unavailable";
+export type ClientReason =
+  | "unsupported_provider"
+  | "not_cached"
+  | "budget_exhausted"
+  | "daily_cap"
+  | "ip_cap"
+  | "unavailable";
 
 export type CollectionKind = "album" | "playlist";
 
@@ -319,9 +329,11 @@ export type FriendRequest = {
 
 export type FriendRequestDirection = "incoming" | "outgoing";
 
-export type FriendRequestResult = {
-  status: "sent";
-} | Friendship;
+export type FriendRequestResult =
+  | {
+      status: "sent";
+    }
+  | Friendship;
 
 export type FriendRequestsPage = {
   items: FriendRequest[];
@@ -345,7 +357,8 @@ export type Notification = {
   createdAt: string;
 };
 
-export type NotificationKind = "friend_request" | "friend_accepted" | "jam_invite";
+export type NotificationKind =
+  "friend_request" | "friend_accepted" | "jam_invite";
 
 export type NotificationsPage = {
   items: Notification[];
@@ -428,46 +441,52 @@ export type HistoryResponse = {
   items: HistoryEntry[];
 };
 
-export type IngestState = "queued" | "waiting_demand" | "unfindable" | "skipped";
+export type IngestState =
+  "queued" | "waiting_demand" | "unfindable" | "skipped";
 
-export type LayoutModule = {
-  id: string;
-  type: "top_tracks";
-  visibility: "everyone" | "friends";
-  settings: {
-    range: "week" | "month" | "all";
-    limit: number;
-  };
-} | {
-  id: string;
-  type: "top_artists";
-  visibility: "everyone" | "friends";
-  settings: {
-    range: "week" | "month" | "all";
-    limit: number;
-  };
-} | {
-  id: string;
-  type: "recent_tracks";
-  visibility: "everyone" | "friends";
-  settings: {
-    limit: number;
-  };
-} | {
-  id: string;
-  type: "pinned_playlists";
-  visibility: "everyone" | "friends";
-  settings: {
-    playlistIds: string[];
-  };
-} | {
-  id: string;
-  type: "saved_albums";
-  visibility: "everyone" | "friends";
-  settings: {
-    albumIds: string[];
-  };
-};
+export type LayoutModule =
+  | {
+      id: string;
+      type: "top_tracks";
+      visibility: "everyone" | "friends";
+      settings: {
+        range: "week" | "month" | "all";
+        limit: number;
+      };
+    }
+  | {
+      id: string;
+      type: "top_artists";
+      visibility: "everyone" | "friends";
+      settings: {
+        range: "week" | "month" | "all";
+        limit: number;
+      };
+    }
+  | {
+      id: string;
+      type: "recent_tracks";
+      visibility: "everyone" | "friends";
+      settings: {
+        limit: number;
+      };
+    }
+  | {
+      id: string;
+      type: "pinned_playlists";
+      visibility: "everyone" | "friends";
+      settings: {
+        playlistIds: string[];
+      };
+    }
+  | {
+      id: string;
+      type: "saved_albums";
+      visibility: "everyone" | "friends";
+      settings: {
+        albumIds: string[];
+      };
+    };
 
 export type LikedTrack = {
   track: Track;
@@ -503,7 +522,12 @@ export type MediaUpload = {
   expiresAt: string;
 };
 
-export type ModuleType = "top_tracks" | "top_artists" | "recent_tracks" | "pinned_playlists" | "saved_albums";
+export type ModuleType =
+  | "top_tracks"
+  | "top_artists"
+  | "recent_tracks"
+  | "pinned_playlists"
+  | "saved_albums";
 
 export type MostSaved = {
   items: MostSavedItem[];
@@ -530,7 +554,14 @@ export type MyProfile = {
   incomingFriendRequests: number;
 };
 
-export type NameFont = "medeo" | "medeo-pixel" | "pixelify" | "playfair" | "barcode" | "broken-fax" | "comic";
+export type NameFont =
+  | "medeo"
+  | "medeo-pixel"
+  | "pixelify"
+  | "playfair"
+  | "barcode"
+  | "broken-fax"
+  | "comic";
 
 export type PlaybackContext = {
   type: string;
@@ -647,13 +678,17 @@ export type ProfileFriends = {
   preview: FriendUser[];
 };
 
-export type ProfileFriendship = {
-  status: "none";
-} | {
-  status: "sent";
-} | {
-  status: "received";
-} | Friendship;
+export type ProfileFriendship =
+  | {
+      status: "none";
+    }
+  | {
+      status: "sent";
+    }
+  | {
+      status: "received";
+    }
+  | Friendship;
 
 export type ProfileFriendsPage = {
   items: ProfileFriend[];
@@ -674,71 +709,77 @@ export type ProfileLayout = {
   hidden: LayoutModule[][];
 };
 
-export type ProfileModule = {
-  id: string;
-  visibility?: "everyone" | "friends";
-  type: "top_tracks";
-  state: "ready";
-  data: {
-    range: "week" | "month" | "all";
-    listenedMs: number;
-    items: {
-      track: Track;
-      plays: number;
-    }[];
-  };
-} | {
-  id: string;
-  visibility?: "everyone" | "friends";
-  type: "top_artists";
-  state: "ready";
-  data: {
-    range: "week" | "month" | "all";
-    items: {
-      artist: {
-        id: string;
-        name: string;
-      };
-      plays: number;
-      cover: Cover | null;
-    }[];
-  };
-} | {
-  id: string;
-  visibility?: "everyone" | "friends";
-  type: "recent_tracks";
-  state: "ready";
-  data: {
-    items: {
-      track: Track;
-      /** ISO 8601 time */
-      playedAt: string;
-    }[];
-  };
-} | {
-  id: string;
-  visibility?: "everyone" | "friends";
-  type: "pinned_playlists";
-  state: "ready";
-  data: PlaylistList;
-} | {
-  id: string;
-  visibility?: "everyone" | "friends";
-  type: "saved_albums";
-  state: "ready";
-  data: {
-    total: number;
-    items: {
+export type ProfileModule =
+  | {
       id: string;
-      album: CollectionSnapshot;
-    }[];
-  };
-} | {
-  id: string;
-  visibility?: "everyone" | "friends";
-  type: ModuleType;
-  state: "empty" | "unavailable";
-};
+      visibility?: "everyone" | "friends";
+      type: "top_tracks";
+      state: "ready";
+      data: {
+        range: "week" | "month" | "all";
+        listenedMs: number;
+        items: {
+          track: Track;
+          plays: number;
+        }[];
+      };
+    }
+  | {
+      id: string;
+      visibility?: "everyone" | "friends";
+      type: "top_artists";
+      state: "ready";
+      data: {
+        range: "week" | "month" | "all";
+        items: {
+          artist: {
+            id: string;
+            name: string;
+          };
+          plays: number;
+          cover: Cover | null;
+        }[];
+      };
+    }
+  | {
+      id: string;
+      visibility?: "everyone" | "friends";
+      type: "recent_tracks";
+      state: "ready";
+      data: {
+        items: {
+          track: Track;
+          /** ISO 8601 time */
+          playedAt: string;
+        }[];
+      };
+    }
+  | {
+      id: string;
+      visibility?: "everyone" | "friends";
+      type: "pinned_playlists";
+      state: "ready";
+      data: PlaylistList;
+    }
+  | {
+      id: string;
+      visibility?: "everyone" | "friends";
+      type: "saved_albums";
+      state: "ready";
+      data: {
+        total: number;
+        items: {
+          id: string;
+          album: CollectionSnapshot;
+        }[];
+      };
+    }
+  | {
+      id: string;
+      visibility?: "everyone" | "friends";
+      type: ModuleType;
+      state: "empty" | "unavailable";
+    };
 
 export type ProfileModuleCatalogue = {
   items: ProfileModuleInfo[];
@@ -750,28 +791,33 @@ export type ProfileModuleInfo = {
   needsSetup: boolean;
   activity: "listeningHistory" | null;
   viewerDependent: boolean;
-  settings: ({
-    name: "range";
-    kind: "range";
-    values: ("week" | "month" | "all")[];
-    default: "week" | "month" | "all";
-  } | {
-    name: "limit";
-    kind: "count";
-    min: number;
-    max: number;
-    default: number;
-  } | {
-    name: "playlistIds";
-    kind: "playlists";
-    max: number;
-    default: string[];
-  } | {
-    name: "albumIds";
-    kind: "albums";
-    max: number;
-    default: string[];
-  })[];
+  settings: (
+    | {
+        name: "range";
+        kind: "range";
+        values: ("week" | "month" | "all")[];
+        default: "week" | "month" | "all";
+      }
+    | {
+        name: "limit";
+        kind: "count";
+        min: number;
+        max: number;
+        default: number;
+      }
+    | {
+        name: "playlistIds";
+        kind: "playlists";
+        max: number;
+        default: string[];
+      }
+    | {
+        name: "albumIds";
+        kind: "albums";
+        max: number;
+        default: string[];
+      }
+  )[];
 };
 
 export type ProfileUser = {
@@ -891,7 +937,8 @@ export type SessionDevice = {
 };
 
 export type SignInAttempt = {
-  status: "pending" | "signed_in" | "failed" | "link_required" | "email_required";
+  status:
+    "pending" | "signed_in" | "failed" | "link_required" | "email_required";
   reason: "cancelled" | "expired" | "failed" | null;
   tokens: AuthTokens | null;
   emailHint: string | null;
@@ -1949,82 +1996,94 @@ export interface ApiRoutes {
     query: never;
     body: {
       revision: number;
-      columns: ({
-        id?: string;
-        type: "top_tracks";
-        visibility?: "everyone" | "friends";
-        settings?: {
-          range?: "week" | "month" | "all";
-          limit?: number;
-        };
-      } | {
-        id?: string;
-        type: "top_artists";
-        visibility?: "everyone" | "friends";
-        settings?: {
-          range?: "week" | "month" | "all";
-          limit?: number;
-        };
-      } | {
-        id?: string;
-        type: "recent_tracks";
-        visibility?: "everyone" | "friends";
-        settings?: {
-          limit?: number;
-        };
-      } | {
-        id?: string;
-        type: "pinned_playlists";
-        visibility?: "everyone" | "friends";
-        settings?: {
-          playlistIds?: string[];
-        };
-      } | {
-        id?: string;
-        type: "saved_albums";
-        visibility?: "everyone" | "friends";
-        settings?: {
-          albumIds?: string[];
-        };
-      })[][];
-      hidden: ({
-        id?: string;
-        type: "top_tracks";
-        visibility?: "everyone" | "friends";
-        settings?: {
-          range?: "week" | "month" | "all";
-          limit?: number;
-        };
-      } | {
-        id?: string;
-        type: "top_artists";
-        visibility?: "everyone" | "friends";
-        settings?: {
-          range?: "week" | "month" | "all";
-          limit?: number;
-        };
-      } | {
-        id?: string;
-        type: "recent_tracks";
-        visibility?: "everyone" | "friends";
-        settings?: {
-          limit?: number;
-        };
-      } | {
-        id?: string;
-        type: "pinned_playlists";
-        visibility?: "everyone" | "friends";
-        settings?: {
-          playlistIds?: string[];
-        };
-      } | {
-        id?: string;
-        type: "saved_albums";
-        visibility?: "everyone" | "friends";
-        settings?: {
-          albumIds?: string[];
-        };
-      })[][];
+      columns: (
+        | {
+            id?: string;
+            type: "top_tracks";
+            visibility?: "everyone" | "friends";
+            settings?: {
+              range?: "week" | "month" | "all";
+              limit?: number;
+            };
+          }
+        | {
+            id?: string;
+            type: "top_artists";
+            visibility?: "everyone" | "friends";
+            settings?: {
+              range?: "week" | "month" | "all";
+              limit?: number;
+            };
+          }
+        | {
+            id?: string;
+            type: "recent_tracks";
+            visibility?: "everyone" | "friends";
+            settings?: {
+              limit?: number;
+            };
+          }
+        | {
+            id?: string;
+            type: "pinned_playlists";
+            visibility?: "everyone" | "friends";
+            settings?: {
+              playlistIds?: string[];
+            };
+          }
+        | {
+            id?: string;
+            type: "saved_albums";
+            visibility?: "everyone" | "friends";
+            settings?: {
+              albumIds?: string[];
+            };
+          }
+      )[][];
+      hidden: (
+        | {
+            id?: string;
+            type: "top_tracks";
+            visibility?: "everyone" | "friends";
+            settings?: {
+              range?: "week" | "month" | "all";
+              limit?: number;
+            };
+          }
+        | {
+            id?: string;
+            type: "top_artists";
+            visibility?: "everyone" | "friends";
+            settings?: {
+              range?: "week" | "month" | "all";
+              limit?: number;
+            };
+          }
+        | {
+            id?: string;
+            type: "recent_tracks";
+            visibility?: "everyone" | "friends";
+            settings?: {
+              limit?: number;
+            };
+          }
+        | {
+            id?: string;
+            type: "pinned_playlists";
+            visibility?: "everyone" | "friends";
+            settings?: {
+              playlistIds?: string[];
+            };
+          }
+        | {
+            id?: string;
+            type: "saved_albums";
+            visibility?: "everyone" | "friends";
+            settings?: {
+              albumIds?: string[];
+            };
+          }
+      )[][];
     };
     responses: {
       200: MyProfile;
@@ -2854,5 +2913,6 @@ export type ApiBody<R extends ApiRoute> = ApiRoutes[R]["body"];
 /** The answer of a route for one status (200 by default). */
 export type ApiResponse<
   R extends ApiRoute,
-  S extends keyof ApiRoutes[R]["responses"] = 200 & keyof ApiRoutes[R]["responses"],
+  S extends keyof ApiRoutes[R]["responses"] = 200 &
+    keyof ApiRoutes[R]["responses"],
 > = ApiRoutes[R]["responses"][S];

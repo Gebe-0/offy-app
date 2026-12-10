@@ -13,7 +13,7 @@ import { useAppIconSync, useHiddenStore } from "@/features/player";
 import { I18nProvider } from "@/languages";
 import { AuthLock, useAuthStore } from "@/features/auth";
 import { CoverSwRegistrar } from "@/features/covers";
-import { useRealtimeSync } from "@/shared/realtime";
+import { useRealtimeSync } from "./useRealtimeSync";
 import { NotificationToastBridge } from "@/features/notifications";
 import { useTouchBarSync } from "@/features/touchbar";
 import { useOverlaySync } from "@/features/overlay";

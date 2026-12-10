@@ -115,11 +115,17 @@ export default function Dialog({
         const first = focusables[0]!;
         const last = focusables[focusables.length - 1]!;
         if (e.shiftKey) {
-          if (document.activeElement === first || !panel.contains(document.activeElement)) {
+          if (
+            document.activeElement === first ||
+            !panel.contains(document.activeElement)
+          ) {
             e.preventDefault();
             last.focus();
           }
-        } else if (document.activeElement === last || !panel.contains(document.activeElement)) {
+        } else if (
+          document.activeElement === last ||
+          !panel.contains(document.activeElement)
+        ) {
           e.preventDefault();
           first.focus();
         }

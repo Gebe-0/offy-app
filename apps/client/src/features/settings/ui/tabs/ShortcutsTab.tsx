@@ -167,16 +167,12 @@ export function ShortcutsTab({
     const { global, mainApp, miniplayer } = useShortcutsStore.getState();
     const previous = { global, mainApp, miniplayer };
     resetAll();
-    toast(
-      t("settings.shortcuts.reset_all_success"),
-      "info",
-      {
-        action: {
-          label: t("common.undo") || "Undo",
-          onClick: () => restoreAll(previous),
-        },
+    toast(t("settings.shortcuts.reset_all_success"), "info", {
+      action: {
+        label: t("common.undo") || "Undo",
+        onClick: () => restoreAll(previous),
       },
-    );
+    });
   }, [resetAll, restoreAll, toast, t]);
 
   // Labels for Global Actions

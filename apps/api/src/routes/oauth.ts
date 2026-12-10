@@ -290,7 +290,7 @@ async function exchangeCodeForProfile(
   };
   if (!data.id) throw new Error("discord userinfo missing id");
   const avatarUrl = data.avatar
-    ? `https://cdn.discordapp.com/avatars/${data.id}/${data.avatar}.png?size=256`
+    ? `https://cdn.discordapp.com/avatars/${data.id}/${data.avatar}.webp?size=256`
     : null;
   const displayName = (data.global_name || data.username || "").trim().slice(0, 64) || null;
   return {

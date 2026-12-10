@@ -206,7 +206,13 @@ export class KawarpEngine {
   private animationId: number | null = null;
   private readonly stopWatchingVisibility = onWindowVisibilityChange(
     (visible) => {
-      if (this.disposed || !visible || !this.isPlaying || this.animationId !== null) return;
+      if (
+        this.disposed ||
+        !visible ||
+        !this.isPlaying ||
+        this.animationId !== null
+      )
+        return;
       this.lastFrameTime = performance.now();
       this.animationId = requestAnimationFrame(this.renderLoop);
     },

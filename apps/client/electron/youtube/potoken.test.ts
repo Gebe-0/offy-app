@@ -10,6 +10,7 @@ const electron = vi.hoisted(() => {
   class FakeContents extends EventEmitter {
     send = vi.fn();
     setAudioMuted = vi.fn();
+    setWindowOpenHandler = vi.fn();
   }
 
   class FakeWindow extends EventEmitter {

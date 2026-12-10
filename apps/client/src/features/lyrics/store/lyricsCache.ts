@@ -3,6 +3,8 @@ import type {
   LyricsSyncLevel,
 } from "@/shared/contracts/lyrics";
 import type { LyricsProviderOption } from "./lyricsStore";
+import { registerLyricsStoragePolicy } from "@/shared/storage/linerDb";
+import { registerStorageFeatureHooks } from "@/shared/utils/cacheManager";
 import { parseRawLyrics } from "../engine/lyricsParser";
 
 export interface CachedLyricsItem {
@@ -449,3 +451,15 @@ class LyricsCache {
 }
 
 export const lyricsCache = new LyricsCache();
+
+registerLyricsStoragePolicy({
+  shouldCache: shouldCacheLyricsCandidate,
+  compare: compareLyricsCandidates,
+  merge: mergeLyricsProvider,
+});
+
+registerStorageFeatureHooks({
+  getLyricsStats: () => lyricsCache.getStats(),
+  clearLyricsCache: () => lyricsCache.clear(),
+  deleteLyricsCacheTrack: (trackId) => lyricsCache.delete(trackId),
+});

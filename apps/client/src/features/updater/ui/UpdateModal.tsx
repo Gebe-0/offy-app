@@ -50,9 +50,7 @@ export default function UpdateModal() {
           }
           description={
             status === "error" ? (
-              <span>
-                {error || t("updater.error_desc")}
-              </span>
+              <span>{error || t("updater.error_desc")}</span>
             ) : status === "downloading" ? (
               downloadProgress && downloadProgress.total > 0 ? (
                 <span>

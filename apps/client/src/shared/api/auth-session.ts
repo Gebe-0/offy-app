@@ -166,13 +166,13 @@ export function refreshAuthSession(): Promise<AuthTokens | null> {
   }
 
   const current = getAuthSession();
-  if (!current?.refreshToken) {
+  const bridge = mainBridge();
+  if (!current || (!bridge && !current.refreshToken)) {
     return Promise.resolve(null);
   }
 
   refreshPromise = (async () => {
     try {
-      const bridge = mainBridge();
       return bridge
         ? await refreshInMain(bridge, current)
         : await refreshHere(current);
@@ -193,7 +193,7 @@ async function refreshInMain(
 ): Promise<AuthTokens | null> {
   const result = await bridge.refresh({
     apiBaseUrl: getApiBaseUrl(),
-    refreshToken: current.refreshToken,
+    ...(current.refreshToken ? { refreshToken: current.refreshToken } : {}),
   });
   adopt(result.session as AuthTokens | null);
   if (result.outcome === "signed_out") {

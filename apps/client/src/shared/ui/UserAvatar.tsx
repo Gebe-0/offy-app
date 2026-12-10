@@ -67,7 +67,9 @@ export function UserAvatar({
           <img
             ref={imgRef}
             src={avatarUrl!}
-            alt={user?.displayName || user?.username || t("profile.edit.avatar")}
+            alt={
+              user?.displayName || user?.username || t("profile.edit.avatar")
+            }
             className={cn(
               "w-full h-full object-cover transition-opacity duration-300 ease-out",
               isLoaded ? "opacity-100" : "opacity-0",

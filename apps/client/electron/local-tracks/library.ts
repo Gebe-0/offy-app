@@ -41,7 +41,10 @@ export class LocalTrackLibrary {
   }
 
   private isSafeFilename(name: string | undefined): name is string {
-    return typeof name === "string" && /^[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,8}$/.test(name);
+    return (
+      typeof name === "string" &&
+      /^[A-Za-z0-9_-]+\.[A-Za-z0-9]{1,8}$/.test(name)
+    );
   }
 
   private serialized<T>(task: () => Promise<T>): Promise<T> {
@@ -115,7 +118,9 @@ export class LocalTrackLibrary {
       await this.save(records.filter((record) => !removing.has(record.id)));
       for (const record of gone) {
         if (this.isSafeFilename(record.audioFile)) {
-          await fsp.rm(this.filePath("audio", record.audioFile), { force: true });
+          await fsp.rm(this.filePath("audio", record.audioFile), {
+            force: true,
+          });
         }
         if (this.isSafeFilename(record.coverFile)) {
           await fsp.rm(this.filePath("covers", record.coverFile), {

@@ -196,7 +196,9 @@ export default function SharedProfileModal({
   const shareProfile = async () => {
     if (!shareUsername) return;
     try {
-      await navigator.clipboard.writeText(buildShareUrl("profile", shareUsername));
+      await navigator.clipboard.writeText(
+        buildShareUrl("profile", shareUsername),
+      );
       showToast(t("common.link_copied"), "checkmark");
     } catch {
       showToast(t("profile.share_failed"), "error");

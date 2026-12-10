@@ -36,6 +36,13 @@ export interface LyricsCandidate extends RawLyricsCandidate {
   quality: LyricsQuality;
 }
 
+export interface LyricsProviderOption {
+  provider: string;
+  syncLevel: LyricsSyncLevel;
+  quality: number;
+  candidate: LyricsCandidate;
+}
+
 export interface LyricsSearchResult {
   provider?: string;
   cached: boolean;

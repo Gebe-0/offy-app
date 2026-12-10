@@ -1,14 +1,50 @@
 import type { Track, TrackArtist } from "@/shared/types";
 import type {
   LyricsCandidate,
+  LyricsProviderOption,
   LyricsSyncLevel,
 } from "@/shared/contracts/lyrics";
-import type { LyricsProviderOption } from "@/features/lyrics/store/lyricsStore";
-import {
-  shouldCacheLyricsCandidate,
-  compareLyricsCandidates,
-  mergeLyricsProvider,
-} from "@/features/lyrics";
+
+export interface LyricsStoragePolicy {
+  shouldCache: (candidate?: LyricsCandidate | null) => boolean;
+  compare: (a: LyricsCandidate, b: LyricsCandidate) => number;
+  merge: (
+    providers: Record<string, LyricsCandidate>,
+    candidate: LyricsCandidate,
+  ) => void;
+}
+
+const DEFAULT_SYNC_RANK: Record<LyricsSyncLevel, number> = {
+  plain: 0,
+  line_level: 1,
+  syllable_level: 2,
+  word_level: 3,
+};
+
+let lyricsStoragePolicy: LyricsStoragePolicy = {
+  shouldCache(candidate) {
+    return (
+      typeof candidate?.lyrics?.content === "string" &&
+      candidate.lyrics.content.trim().length > 0
+    );
+  },
+  compare(a, b) {
+    if (a.topPriority !== b.topPriority) return a.topPriority ? -1 : 1;
+    const rankA = DEFAULT_SYNC_RANK[a.syncLevel] ?? 0;
+    const rankB = DEFAULT_SYNC_RANK[b.syncLevel] ?? 0;
+    if (rankA !== rankB) return rankB - rankA;
+    return b.quality.total - a.quality.total;
+  },
+  merge(providers, candidate) {
+    if (!lyricsStoragePolicy.shouldCache(candidate)) return;
+    const key = (candidate.provider || "").trim().toLowerCase();
+    providers[key] = candidate;
+  },
+};
+
+export function registerLyricsStoragePolicy(policy: LyricsStoragePolicy): void {
+  lyricsStoragePolicy = policy;
+}
 
 export interface CachedTrackRecord {
   id: string;
@@ -550,16 +586,17 @@ class LinerDb {
       ...record.providers,
     };
 
-    if (record.candidate) mergeLyricsProvider(providers, record.candidate);
+    if (record.candidate)
+      lyricsStoragePolicy.merge(providers, record.candidate);
 
     if (record.availableProviders) {
       for (const opt of record.availableProviders) {
-        if (opt.candidate) mergeLyricsProvider(providers, opt.candidate);
+        if (opt.candidate) lyricsStoragePolicy.merge(providers, opt.candidate);
       }
     }
 
-    const validCandidates = Object.values(providers).filter(
-      shouldCacheLyricsCandidate,
+    const validCandidates = Object.values(providers).filter((c) =>
+      lyricsStoragePolicy.shouldCache(c),
     );
     if (validCandidates.length === 0) {
       return;
@@ -572,10 +609,10 @@ class LinerDb {
         quality: c.quality.total,
         candidate: c,
       }))
-      .sort((a, b) => compareLyricsCandidates(a.candidate, b.candidate));
+      .sort((a, b) => lyricsStoragePolicy.compare(a.candidate, b.candidate));
 
     const primaryCandidate =
-      record.candidate && shouldCacheLyricsCandidate(record.candidate)
+      record.candidate && lyricsStoragePolicy.shouldCache(record.candidate)
         ? record.candidate
         : validOptions[0].candidate;
 

@@ -1,8 +1,20 @@
 import React from "react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
-import { toClientTrack } from "./track";
+import { clearKnownClientTracks, toClientTrack } from "./track";
+import { clearResolvedArtistIds } from "../../features/artist/lib/artistResolver";
+
+const mockApiSearch = vi.fn();
+
+vi.mock("@/shared/api", () => ({
+  api: {
+    search: (...args: unknown[]) => mockApiSearch(...args),
+  },
+}));
 
 beforeEach(() => {
+  clearKnownClientTracks();
+  clearResolvedArtistIds();
+  mockApiSearch.mockReset();
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -88,7 +100,7 @@ describe("toClientTrack", () => {
     const { createRoot } = await import("react-dom/client");
     const { default: ArtistLink } =
       await import("../../features/artist/ui/ArtistLink");
-    const { MemoryRouter } = await import("react-router-dom");
+    const { MemoryRouter, useLocation } = await import("react-router-dom");
     const { act } = await import("react");
 
     const container = document.createElement("div");
@@ -97,7 +109,7 @@ describe("toClientTrack", () => {
 
     let currentLocation = "";
     function LocationProbe() {
-      const location = (require("react-router-dom") as any).useLocation();
+      const location = useLocation();
       currentLocation = location.pathname + location.search;
       return null;
     }
@@ -124,6 +136,7 @@ describe("toClientTrack", () => {
 
     await act(async () => {
       button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await Promise.resolve();
     });
 
     expect(currentLocation).toBe("/artist?id=UCECJhbsxgI5hWFz8EU0TY-g");
@@ -132,14 +145,13 @@ describe("toClientTrack", () => {
       root.unmount();
     });
     document.body.removeChild(container);
-    // the first test pays for the cold import of the artist link graph
-  }, 20_000);
+  });
 
   async function renderArtistLink(name: string) {
     const { createRoot } = await import("react-dom/client");
     const { default: ArtistLink } =
       await import("../../features/artist/ui/ArtistLink");
-    const { MemoryRouter } = await import("react-router-dom");
+    const { MemoryRouter, useLocation } = await import("react-router-dom");
     const { act } = await import("react");
 
     const container = document.createElement("div");
@@ -147,7 +159,7 @@ describe("toClientTrack", () => {
     const root = createRoot(container);
     const location = { current: "" };
     function LocationProbe() {
-      const current = (require("react-router-dom") as any).useLocation();
+      const current = useLocation();
       location.current = current.pathname + current.search;
       return null;
     }
@@ -167,6 +179,7 @@ describe("toClientTrack", () => {
       const button = container.querySelector("[role='button']") as HTMLElement;
       await act(async () => {
         button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
       });
     };
     const cleanup = async () => {
@@ -179,8 +192,7 @@ describe("toClientTrack", () => {
   }
 
   it("resolves the artist by name when artistId is absent", async () => {
-    const { api } = await import("./api");
-    const search = vi.spyOn(api, "search").mockResolvedValue({
+    mockApiSearch.mockResolvedValue({
       items: [
         { type: "artist", id: "UCtribute", name: "The Beatles Tribute" },
         { type: "artist", id: "UCbeatles", name: "the beatles" },
@@ -194,15 +206,13 @@ describe("toClientTrack", () => {
 
     await view.click();
 
-    expect(search).toHaveBeenCalledWith("The Beatles", "artist");
+    expect(mockApiSearch).toHaveBeenCalledWith("The Beatles", "artist");
     expect(view.location.current).toBe("/artist?id=UCbeatles");
     await view.cleanup();
-    search.mockRestore();
   });
 
   it("falls back to plain text when no artist matches the name", async () => {
-    const { api } = await import("./api");
-    const search = vi.spyOn(api, "search").mockResolvedValue({ items: [] });
+    mockApiSearch.mockResolvedValue({ items: [] });
 
     const view = await renderArtistLink("Nobody Known");
     await view.click();
@@ -211,6 +221,5 @@ describe("toClientTrack", () => {
     expect(view.container.querySelector("[role='button']")).toBeNull();
     expect(view.container.textContent).toBe("Nobody Known");
     await view.cleanup();
-    search.mockRestore();
   });
 });

@@ -96,7 +96,8 @@ describe("jamStore", () => {
     vi.stubGlobal("EventSource", eventSource);
     vi.stubGlobal(
       "fetch",
-      vi.fn()
+      vi
+        .fn()
         .mockResolvedValueOnce({
           ok: true,
           json: async () => ({ room: { code: "TEST99", participants: [] } }),
@@ -145,7 +146,11 @@ describe("jamStore", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(useJamStore.getState().allowGuestControl).toBe(false);
     await useJamStore.getState().leaveJam();
-    useJamStore.setState({ code: "OTHER9", isHost: true, allowGuestControl: false });
+    useJamStore.setState({
+      code: "OTHER9",
+      isHost: true,
+      allowGuestControl: false,
+    });
     response.reject(new Error("late failure"));
     await update;
 
@@ -154,7 +159,8 @@ describe("jamStore", () => {
 
   it("does not interrupt a loading guest track when window focus polls a playing room", async () => {
     const { playerRuntime } = await import("@/features/player");
-    const { usePlayerStore } = await import("@/features/player/store/playerStore");
+    const { usePlayerStore } =
+      await import("@/features/player/store/playerStore");
     const track = {
       id: "track-1",
       title: "Song",

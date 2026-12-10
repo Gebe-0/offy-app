@@ -30,7 +30,9 @@ describe("Spotify Integration", () => {
   it("propagates a failed Spotify likes request instead of reporting an empty library", async () => {
     const failure = new Error("Spotify likes synchronization failed");
     vi.stubGlobal("window", {
-      offyElectron: { spotifyAuth: { getLikedTracks: vi.fn().mockRejectedValue(failure) } },
+      offyElectron: {
+        spotifyAuth: { getLikedTracks: vi.fn().mockRejectedValue(failure) },
+      },
     });
     try {
       await expect(fetchUserSpotifyLikedTracks()).rejects.toBe(failure);

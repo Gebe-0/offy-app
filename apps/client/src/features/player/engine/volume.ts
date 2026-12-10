@@ -38,6 +38,14 @@ export function toVolumeGain(
   return clamped;
 }
 
-export function stepVolumeGain(gain: number, direction: 1 | -1, step: number, max = 1): number {
-  return toVolumeGain(stepVolumeLevel(toVolumeLevel(gain, max), direction, step, max), max);
+export function stepVolumeGain(
+  gain: number,
+  direction: 1 | -1,
+  step: number,
+  max = 1,
+): number {
+  return toVolumeGain(
+    stepVolumeLevel(toVolumeLevel(gain, max), direction, step, max),
+    max,
+  );
 }

@@ -3,12 +3,10 @@ import { findDeeplinkArg, parseDeeplink } from "./deeplink";
 
 describe("parseDeeplink", () => {
   it("accepts real share targets", () => {
-    expect(parseDeeplink("offy://artist?id=UCGtGpOIGHfRu1KYL9pi-mNQ")).toEqual(
-      {
-        type: "artist",
-        id: "UCGtGpOIGHfRu1KYL9pi-mNQ",
-      },
-    );
+    expect(parseDeeplink("offy://artist?id=UCGtGpOIGHfRu1KYL9pi-mNQ")).toEqual({
+      type: "artist",
+      id: "UCGtGpOIGHfRu1KYL9pi-mNQ",
+    });
     expect(parseDeeplink("offy://album?id=MPREb_xCxkOKReFZv")).toEqual({
       type: "album",
       id: "MPREb_xCxkOKReFZv",
@@ -68,7 +66,10 @@ describe("parseDeeplink", () => {
       id: "music_fan",
     });
     const id = "12345678-1234-1234-1234-123456789abc";
-    expect(parseDeeplink(`offy://profile/${id}`)).toEqual({ type: "profile", id });
+    expect(parseDeeplink(`offy://profile/${id}`)).toEqual({
+      type: "profile",
+      id,
+    });
     expect(parseDeeplink("offy://profile?id=music%2Ffan")).toBeNull();
     expect(parseDeeplink("offy://profile?id=music_fan%0A")).toBeNull();
   });

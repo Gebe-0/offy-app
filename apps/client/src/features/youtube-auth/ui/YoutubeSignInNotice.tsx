@@ -61,9 +61,7 @@ export default function YoutubeSignInNotice() {
                   failed ? "hover:bg-text-primary/90" : "cursor-default",
                 )}
               >
-                {failed
-                  ? t("youtube_auth.retry")
-                  : t("youtube_auth.waiting")}
+                {failed ? t("youtube_auth.retry") : t("youtube_auth.waiting")}
               </button>
               <button
                 type="button"

@@ -6,14 +6,14 @@ tokens instead of raw hex, shared primitives from `@/shared/ui`.
 
 ## Principles
 
-1. **Content is the colour.** The cover art drives the colour of the screen through the
+1. **Content is the color.** The cover art drives the color of the screen through the
    page backdrop and the fullscreen Kawarp background. The chrome stays neutral: white or
    black at low alpha on top of whatever the cover gives.
-2. **Glass, not boxes.** Surfaces are translucent tints with blur, not opaque grey panels.
-   You should still feel the page under a menu, a toast or an overlay.
-3. **The target is the thing.** When the user does something to a place, make that place
-   respond. Do not draw a small box that says "here". The drag-and-drop overlay below is
-   the reference example.
+2. **Glass, not boxes.** Surfaces are translucent tints with blur, not opaque gray panels.
+   You should still feel the page under a menu, a toast, or an overlay.
+3. **Animate the target directly.** Provide visual feedback on the target surface itself
+   rather than drawing a separate callout box. The drag-and-drop overlay below is the
+   reference example.
 4. **Calm motion.** Short fades, soft springs, one easing curve. Loops are slow and quiet.
 5. **Nothing new for one call site.** Reuse the hero, the glass button, the dropdown, the
    toast. If a pattern is missing, add it to `@/shared/ui` and use it everywhere.
@@ -29,8 +29,8 @@ Use the theme tokens from `src/app/globals.css`. They switch with the theme.
 | Hairlines and quiet fills          | `border-alpha-14`, `border-alpha-33` (as `bg-`, `text-` or `border-`) |
 | Accent                             | `accent-primary` (liked heart, active state)                          |
 
-Quiet fills for things sitting inside a surface (inputs, rows, segmented controls,
-secondary buttons, panels). One class covers both themes:
+Subtle fills for nested controls and panels (inputs, rows, segmented controls, secondary
+buttons). One class covers both themes:
 
 | Class            | Light     | Dark      | Use                        |
 | ---------------- | --------- | --------- | -------------------------- |
@@ -65,22 +65,22 @@ as one surface):
 
 ## Shape
 
-- Radius scale: `rounded-control` 8px (small controls, chips), `rounded-item` 12px
-  (fields, rows, cards, dialog buttons), `rounded-panel` 20px (dialogs, top-level
-  containers). Older code still has `rounded-xs` 4, `rounded-lg` 10, `rounded-2xl` 14, `rounded-3xl` 16 and a few `rounded-[Npx]`; new code uses the scale.
+- Radius scale: `rounded-control` (8px — small controls, chips, hero buttons, dropdown
+  items), `rounded-item` (12px — fields, rows, cards, dialog buttons, toasts, window
+  corners), `rounded-panel` (20px — dialogs, top-level containers). Legacy code still uses
+  `rounded-xs` (4px), `rounded-lg` (10px), `rounded-2xl` (14px), and `rounded-3xl` (16px);
+  new code must stick to the 3-step semantic scale.
 - The scales are registered with tailwind-merge in `src/shared/lib/utils.ts`. A new step
-  has to be added there too, or `cn()` reads it as a colour and drops it.
-- Buttons and chips in a hero: 9px. Dropdown menu: 11px with 8px items. Toast: 12px.
-  Cover in a hero: 10px. Library tiles: `rounded-md`. Big floating art: 16px.
-- The app window itself is rounded 12px and goes square when maximised
-  (`isEdgeToEdge`). Full-window effects follow the window shape, not the screen.
+  must be added there too, or `cn()` treats it as a color and drops it.
+- The app window itself is rounded 12px and goes square when maximized (`isEdgeToEdge`).
+  Full-window effects follow the window shape, not the screen.
 
 ## Motion
 
 - Default easing: `[0.22, 1, 0.36, 1]`. Use it for enter and exit.
 - Fades: 0.1 to 0.2s. Page and list transitions: about 0.2s with a 4 to 6px slide and
   a light blur (`filter: blur(4px)` to `0`).
-- Springs for things that "land": stiffness about 260 to 320, damping about 20 to 22.
+- Spring physics for settling elements: stiffness about 260 to 320, damping about 20 to 22.
 - Idle loops (breathing, floating): 1.8 to 2.4s, `easeInOut`, small amplitude
   (opacity 0.55 to 1, or a 6px float).
 - Pause anything continuous when the window is hidden (`isWindowVisible()`), and keep
@@ -95,15 +95,15 @@ as one surface):
   nest glass in glass.
 - **Settings**: `SettingSection`, `SettingRow` and `SettingBlock` from
   `src/features/settings/ui/controls.tsx`. A section is a fill panel of rows.
-
 - **Entity page** (playlist, album, local files): `EntityHero` with a 168px cover, title,
   subtitle, a meta chip (`HERO_CHIP_CLASS`: count · duration), primary "Play all", a
   glass shuffle button, then search, sort and secondary actions on the right. Under it,
-  the glass list panel with virtualised `SongCardWithMenu` rows of 64px.
+  the glass list panel with virtualized `SongCardWithMenu` rows of 64px.
 - **Menus**: `DropdownMenu` from `@/shared/ui`. One line per item, icon on the left,
   `danger` for destructive items, `active` for the current one.
 - **Toasts**: `showToast(message, variant, { description })`. Keep the message short; put
-  the name of the thing in the description. Toasts size to their content.
+  the entity name (track, playlist, or artist) in the description. Toasts size to their
+  content.
 - **Generated covers** (Liked Songs, On this device): 1000×1000 SVG in `src/assets/`.
   Dark radial gradient, three large blurred glow shapes at 30% opacity, a 20% black
   shade, and one white glyph at 70% opacity in the middle. Each virtual collection gets
@@ -120,7 +120,7 @@ the window.
   55% and 100% opacity.
 - Behind it the app is frosted (`bg-black/45 backdrop-blur-2xl backdrop-saturate-150`)
   rather than hidden, so the user keeps their place.
-- In the centre is the cover of the destination, not a generic icon: it springs in from
+- In the center is the cover of the destination, not a generic icon: it springs in from
   a slight tilt and floats. Dragging several files fans out more cards behind it, so the
   count is visible before the text is read.
 - Text is white on the frost: a 22px / 600 title, a 13.5px subtitle at 60%, and a glass
@@ -131,5 +131,6 @@ edge respond, and put the destination's own artwork in the middle.
 
 ## Icons
 
-`@mingcute/react` first, then `@solar-icons/react` and `@ai0x0/keyline-icons`. Do not add
-another icon library. Use the Fill variant on artwork and active states, Line elsewhere.
+Prefer `@mingcute/react`, then `@solar-icons/react` or `@iconify-json/keyline-icons` for
+new UI. Do not add another icon library. Use the Fill variant on artwork and active
+states, Line elsewhere.

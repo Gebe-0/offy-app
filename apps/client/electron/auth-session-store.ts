@@ -295,13 +295,19 @@ export class AuthSessionStore {
         fs.rmSync(this.filePath, { force: true });
         return;
       }
+      if (!this.cipher.available()) {
+        // Never silently persist credentials in plaintext when OS keyring encryption is unavailable.
+        // The session remains active in memory for the current app run only.
+        fs.rmSync(this.filePath, { force: true });
+        return;
+      }
       const json = JSON.stringify(next);
-      const encrypted = this.cipher.available();
-      const data = (
-        encrypted ? this.cipher.encrypt(json) : Buffer.from(json, "utf8")
-      ).toString("base64");
-      const contents = JSON.stringify({ version: 1, encrypted, data });
-      fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+      const data = this.cipher.encrypt(json).toString("base64");
+      const contents = JSON.stringify({ version: 1, encrypted: true, data });
+      fs.mkdirSync(path.dirname(this.filePath), {
+        recursive: true,
+        mode: 0o700,
+      });
       const tempPath = `${this.filePath}.${process.pid}.tmp`;
       const fd = fs.openSync(tempPath, "w", 0o600);
       try {

@@ -114,6 +114,20 @@ export function requestBody(
   return WRITE_METHODS.has(method.toUpperCase()) ? "{}" : undefined;
 }
 
+const DEVICE_FINGERPRINT_PATH_PREFIXES = [
+  "/v1/auth/",
+  "/v1/billing/",
+  "/v1/subscriptions",
+  "/v1/trial",
+  "/v1/keys",
+];
+
+function needsDeviceFingerprint(path: string): boolean {
+  return DEVICE_FINGERPRINT_PATH_PREFIXES.some((prefix) =>
+    path.startsWith(prefix),
+  );
+}
+
 async function send(
   input: RequestInput,
   trace: RequestTrace,
@@ -122,7 +136,9 @@ async function send(
   const body = requestBody(input.method, input.body);
   const [signed, deviceFingerprint] = await Promise.all([
     signApiRequest(input.method, input.path, body ?? null),
-    getDeviceFingerprint(),
+    needsDeviceFingerprint(input.path)
+      ? getDeviceFingerprint()
+      : Promise.resolve(null),
   ]);
   const { Authorization: _ignored, ...extra } = input.headers ?? {};
   try {

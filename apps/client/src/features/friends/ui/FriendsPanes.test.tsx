@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoot, type Root } from "react-dom/client";
 import { api } from "@/shared/api";
 import { showToast } from "@/shared/ui";
-import type { FriendEntry, RequestEntry, VisitorFriendEntry } from "../model/types";
+import type {
+  FriendEntry,
+  RequestEntry,
+  VisitorFriendEntry,
+} from "../model/types";
 import { VisitorFriendsModal } from "./VisitorFriendsModal";
 import { PersonList } from "./PersonList";
 import { FriendRow } from "./PersonRows";
@@ -60,8 +64,13 @@ vi.mock("@/shared/ui", async (importOriginal) => ({
 }));
 
 vi.mock("./FriendsModalShell", () => ({
-  FriendsModalShell: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
-    open ? children : null,
+  FriendsModalShell: ({
+    open,
+    children,
+  }: {
+    open: boolean;
+    children: React.ReactNode;
+  }) => (open ? children : null),
 }));
 
 const person = (id: string) => ({ id, username: id, displayName: id });
@@ -80,7 +89,9 @@ function page(
   friendship: VisitorFriendEntry["friendship"] = "none",
 ) {
   return {
-    items: [{ ...friend(id), user: { ...person(id), avatarUrl: null }, friendship }],
+    items: [
+      { ...friend(id), user: { ...person(id), avatarUrl: null }, friendship },
+    ],
     total: 1,
     nextCursor,
   };
@@ -239,14 +250,17 @@ describe("friends panes", () => {
   it("does not append an old page or unlock the current pagination", async () => {
     const previous = deferred<ReturnType<typeof page>>();
     const current = deferred<ReturnType<typeof page>>();
-    const list = vi.mocked(api.listProfileFriends)
+    const list = vi
+      .mocked(api.listProfileFriends)
       .mockReset()
       .mockResolvedValueOnce(page("previous-first", "previous-next"))
       .mockReturnValueOnce(previous.promise)
       .mockResolvedValueOnce(page("current-first", "current-next"))
       .mockReturnValueOnce(current.promise);
     const scrollToEnd = () => {
-      const scroller = container.querySelector("input")?.closest("label")?.nextElementSibling;
+      const scroller = container
+        .querySelector("input")
+        ?.closest("label")?.nextElementSibling;
       expect(scroller).toBeTruthy();
       act(() => scroller?.dispatchEvent(new Event("scroll")));
     };
@@ -270,8 +284,11 @@ describe("friends panes", () => {
   });
 
   it("ignores a mutation failure from a closed instance of the same profile", async () => {
-    const pending = deferred<Awaited<ReturnType<typeof api.sendFriendRequest>>>();
-    vi.mocked(api.sendFriendRequest).mockReset().mockReturnValueOnce(pending.promise);
+    const pending =
+      deferred<Awaited<ReturnType<typeof api.sendFriendRequest>>>();
+    vi.mocked(api.sendFriendRequest)
+      .mockReset()
+      .mockReturnValueOnce(pending.promise);
     vi.mocked(showToast).mockClear();
     vi.mocked(api.listProfileFriends)
       .mockReset()
@@ -285,7 +302,9 @@ describe("friends panes", () => {
     await renderVisitor("profile");
     await act(async () => pending.reject(new Error("late failure")));
 
-    expect(container.querySelector('[aria-label="profile.friend_status"]')).not.toBeNull();
+    expect(
+      container.querySelector('[aria-label="profile.friend_status"]'),
+    ).not.toBeNull();
     expect(container.querySelector('[aria-label="common.add"]')).toBeNull();
     expect(showToast).not.toHaveBeenCalled();
   });

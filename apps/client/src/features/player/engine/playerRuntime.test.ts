@@ -31,13 +31,16 @@ const track: Track = {
 it("uses OFFY as the MediaSession album fallback without replacing a supplied title", () => {
   const mediaSession = { metadata: null };
   vi.stubGlobal("navigator", { mediaSession });
-  vi.stubGlobal("MediaMetadata", class {
-    readonly album: string | undefined;
+  vi.stubGlobal(
+    "MediaMetadata",
+    class {
+      readonly album: string | undefined;
 
-    constructor(init: MediaMetadataInit) {
-      this.album = init.album;
-    }
-  });
+      constructor(init: MediaMetadataInit) {
+        this.album = init.album;
+      }
+    },
+  );
 
   try {
     playerRuntime!.updateMediaSessionMetadata(track);
@@ -145,7 +148,9 @@ describe("PlayerRuntime — status must always match the real audio state", () =
     if (!globalThis.URL.createObjectURL) {
       globalThis.URL.createObjectURL = vi.fn(() => "blob:full-source");
     } else {
-      vi.spyOn(globalThis.URL, "createObjectURL").mockReturnValue("blob:full-source");
+      vi.spyOn(globalThis.URL, "createObjectURL").mockReturnValue(
+        "blob:full-source",
+      );
     }
     if (!globalThis.URL.revokeObjectURL) {
       globalThis.URL.revokeObjectURL = vi.fn();
@@ -168,7 +173,10 @@ describe("PlayerRuntime — status must always match the real audio state", () =
   it("waitForCanPlay cleans up listeners and resolves immediately when aborted", async () => {
     const runtime = playerRuntime as any;
     const audio: HTMLAudioElement = runtime.audio;
-    Object.defineProperty(audio, "readyState", { value: 1, configurable: true });
+    Object.defineProperty(audio, "readyState", {
+      value: 1,
+      configurable: true,
+    });
     const removeSpy = vi.spyOn(audio, "removeEventListener");
 
     try {

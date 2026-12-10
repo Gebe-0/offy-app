@@ -436,18 +436,14 @@ export default function CreatePlaylistModal() {
                       />
                     </div>
                     <Tooltip
-                      content={
-                        t("settings.spotify.my_playlists")
-                      }
+                      content={t("settings.spotify.my_playlists")}
                       side="top"
                     >
                       <button
                         type="button"
                         onClick={() => setSpotifyModalOpen(true)}
                         className="flex h-[42px] w-[42px] items-center justify-center rounded-item bg-fill hover:bg-fill-hover text-text-primary transition-colors border-none cursor-pointer shrink-0"
-                        title={
-                          t("settings.spotify.my_playlists")
-                        }
+                        title={t("settings.spotify.my_playlists")}
                       >
                         <SpotifyFill size={20} />
                       </button>

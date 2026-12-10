@@ -743,7 +743,11 @@ export class PitchShifterController {
         : 0;
     setReverbStage(this.graph, reverbWet, now);
 
-    this.graph.masterOutputGain.gain.setTargetAtTime(Math.min(2, Math.max(1, boostGain)), now, 0.02);
+    this.graph.masterOutputGain.gain.setTargetAtTime(
+      Math.min(2, Math.max(1, boostGain)),
+      now,
+      0.02,
+    );
     const eqActive = isEqActive(isEqEnabled, eqGains);
     setEqStage(this.graph, eqActive, eqActive ? eqGains : FLAT_EQ, now);
   }

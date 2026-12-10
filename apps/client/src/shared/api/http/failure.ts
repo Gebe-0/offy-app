@@ -1,17 +1,49 @@
 import { telemetry } from "@/shared/telemetry";
-import {
-  isConnectivityFailure,
-  isPlaybackPath,
-  recordConnectivityFailure,
-  statusOf,
-  stripQuery,
-} from "@/features/connectivity";
 import { ApiError } from "../apiError";
 
 export interface RequestTrace {
   method: string;
   path: string;
   startTime: number;
+}
+
+export interface ConnectivityFailureEntry {
+  method: string;
+  path: string;
+  status?: number;
+  code?: string;
+  latencyMs: number;
+}
+
+type ConnectivityFailureReporter = (entry: ConnectivityFailureEntry) => void;
+
+let reportConnectivityFailure: ConnectivityFailureReporter | null = null;
+
+export function registerConnectivityFailureReporter(
+  reporter: ConnectivityFailureReporter | null,
+): void {
+  reportConnectivityFailure = reporter;
+}
+
+export function statusOf(err: unknown): number | undefined {
+  const status = (err as { status?: unknown } | null)?.status;
+  return typeof status === "number" ? status : undefined;
+}
+
+export function isConnectivityFailure(err: unknown): boolean {
+  const status = statusOf(err);
+  return status === 0 || (status !== undefined && status >= 500);
+}
+
+export function stripQuery(path: string): string {
+  const cut = path.indexOf("?");
+  return cut === -1 ? path : path.slice(0, cut);
+}
+
+export function isPlaybackPath(path: string): boolean {
+  return /^\/v1\/tracks\/[^/]+\/(?:playback|lyrics)(?:\/|$)/.test(
+    stripQuery(path),
+  );
 }
 
 export function elapsedMs(trace: RequestTrace): number {
@@ -23,7 +55,7 @@ export function recordFailure(
   status: number,
   code?: string,
 ): void {
-  recordConnectivityFailure({
+  reportConnectivityFailure?.({
     method: trace.method,
     path: stripQuery(trace.path),
     status,

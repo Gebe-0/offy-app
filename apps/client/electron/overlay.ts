@@ -1315,7 +1315,12 @@ export class OverlayManager {
         preload: this.preloadPath,
         nodeIntegration: false,
         contextIsolation: true,
-        sandbox: false,
+        sandbox: true,
+        additionalArguments: process.env.VITE_DEV_SERVER_URL
+          ? [
+              `--offy-dev-origin=${new URL(process.env.VITE_DEV_SERVER_URL).origin}`,
+            ]
+          : [],
         devTools: !app.isPackaged,
         backgroundThrottling: false,
       },

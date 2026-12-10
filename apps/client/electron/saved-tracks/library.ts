@@ -164,14 +164,18 @@ export class SavedTrackLibrary {
       ]);
       if (previous && previous.audioFile !== audioFile) {
         // The new index is committed; cleanup must not turn the save into a failure.
-        await fsp.rm(this.filePath("audio", previous.audioFile), {
-          force: true,
-        }).catch(() => undefined);
+        await fsp
+          .rm(this.filePath("audio", previous.audioFile), {
+            force: true,
+          })
+          .catch(() => undefined);
       }
       if (previous?.coverFile && previous.coverFile !== coverFile) {
-        await fsp.rm(this.filePath("covers", previous.coverFile), {
-          force: true,
-        }).catch(() => undefined);
+        await fsp
+          .rm(this.filePath("covers", previous.coverFile), {
+            force: true,
+          })
+          .catch(() => undefined);
       }
       return record;
     });

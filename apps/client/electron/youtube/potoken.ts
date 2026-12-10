@@ -110,6 +110,7 @@ export class PoTokenService {
       width: 320,
       height: 240,
       webPreferences: {
+        partition: "potoken-ephemeral",
         preload: this.preloadPath,
         sandbox: true,
         contextIsolation: true,
@@ -118,6 +119,16 @@ export class PoTokenService {
       },
     });
     win.webContents.setAudioMuted(true);
+    win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    win.webContents.on("will-navigate", (event, url) => {
+      if (url !== BOTGUARD_PAGE) event.preventDefault();
+    });
+    win.webContents.on("will-frame-navigate", (details) => {
+      if (details.url !== BOTGUARD_PAGE) details.preventDefault();
+    });
+    win.webContents.on("will-redirect", (event, url) => {
+      if (url !== BOTGUARD_PAGE) event.preventDefault();
+    });
     this.window = win;
     const ready = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(

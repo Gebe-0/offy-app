@@ -51,10 +51,25 @@ export async function verifyReleaseInstaller(
   const tag = version.startsWith("v") ? version : `v${version}`;
   const baseUrl = "https://api.cloudfy.shop/releases";
 
-  const [sumsRes, sigRes] = await Promise.all([
-    fetch(`${baseUrl}/SHA256SUMS.txt`, { signal: AbortSignal.timeout(15_000) }),
-    fetch(`${baseUrl}/SHA256SUMS.txt.sig`, { signal: AbortSignal.timeout(15_000) }),
+  // Prefer version-scoped checksums to avoid races with newer releases; fall back to flat path if 404.
+  let [sumsRes, sigRes] = await Promise.all([
+    fetch(`${baseUrl}/${encodeURIComponent(tag)}/SHA256SUMS.txt`, {
+      signal: AbortSignal.timeout(15_000),
+    }),
+    fetch(`${baseUrl}/${encodeURIComponent(tag)}/SHA256SUMS.txt.sig`, {
+      signal: AbortSignal.timeout(15_000),
+    }),
   ]);
+  if (sumsRes.status === 404 || sigRes.status === 404) {
+    [sumsRes, sigRes] = await Promise.all([
+      fetch(`${baseUrl}/SHA256SUMS.txt`, {
+        signal: AbortSignal.timeout(15_000),
+      }),
+      fetch(`${baseUrl}/SHA256SUMS.txt.sig`, {
+        signal: AbortSignal.timeout(15_000),
+      }),
+    ]);
+  }
 
   if (!sumsRes.ok || !sigRes.ok) {
     return {
@@ -75,10 +90,9 @@ export async function verifyReleaseInstaller(
 
   const sums = parseSha256Sums(sumsBuf.toString("utf8"));
   const fileName = path.basename(downloadedFilePath).replace(/^temp-/i, "");
+  const cleanVersion = version.replace(/^v/, "");
   const expected =
-    sums.get(fileName) ??
-    sums.get(`OFFY-Setup-${version.replace(/^v/, "")}.exe`) ??
-    (sums.size === 1 ? Array.from(sums.values())[0] : undefined);
+    sums.get(fileName) ?? sums.get(`OFFY-Setup-${cleanVersion}.exe`);
 
   if (!expected) {
     return {
@@ -91,7 +105,8 @@ export async function verifyReleaseInstaller(
   if (actual !== expected) {
     return {
       ok: false,
-      error: "Hash SHA-256 do instalador baixado não confere com a assinatura Ed25519.",
+      error:
+        "Hash SHA-256 do instalador baixado não confere com a assinatura Ed25519.",
     };
   }
 

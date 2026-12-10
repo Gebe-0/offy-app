@@ -1,15 +1,34 @@
-# Security
+# Security Policy
 
-## Reporting a vulnerability
+See also: [README](./README.md) · [Privacy](./docs/PRIVACY.md)
 
-Please don't open a public issue for security problems. Report them privately through
-[GitHub security advisories](#)
-or by email to support@offy.app.
+## Supported Versions
 
-Include what you found, how to reproduce it, and which version you tested. We'll reply
-within a few days and keep you posted until it's fixed. Credit is given in the release
-notes unless you'd rather stay anonymous.
+| Version                      | Supported |
+| :--------------------------- | :-------- |
+| Latest release (`3.5.x`)     | Yes       |
+| Earlier releases (`< 3.5.0`) | No        |
 
-## Supported versions
+## Scope
 
-Only the latest release gets security fixes.
+This policy covers the OFFY desktop client (`apps/client`), including:
+
+- Electron main process, IPC trust boundaries (`electron/ipc-guard.ts`), and preload bridges
+- Renderer Content Security Policy (`vite.csp.ts`) and isolated partitions (`potoken-ephemeral`, `persist:spotify`)
+- In-memory WebAssembly request signer (`electron/crypto.ts`) and Ed25519 release verifier (`electron/release-verify.ts`)
+- Local/saved/cached audio custom protocol (`liner-local://`) and OS keychain storage (`electron/auth-session-store.ts`)
+
+## Reporting a Vulnerability
+
+Do not open a public GitHub issue for security vulnerabilities. Report them privately via:
+
+- [GitHub Security Advisories](https://github.com/Gebe-0/offy-app/security/advisories/new)
+- Email: `support@offy.app`
+
+Include reproduction steps, affected version, OS/platform, and impact assessment.
+
+### Response Targets
+
+- **Initial acknowledgment**: within 3 business days
+- **Triage & severity assessment**: within 7 business days
+- **Remediation**: critical/high issues are prioritized for the next patch release, with credit in release notes unless you prefer to stay anonymous.

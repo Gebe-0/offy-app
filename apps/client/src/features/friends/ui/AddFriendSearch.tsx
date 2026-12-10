@@ -67,7 +67,9 @@ export function AddFriendResults({
 }: Omit<AddFriendSearchProps, "onQueryChange">) {
   const { t } = useTranslation();
   const currentUserId = useAuthStore((s) => s.user?.id ?? null);
-  const currentUsername = useAuthStore((s) => s.user?.username?.toLowerCase() ?? null);
+  const currentUsername = useAuthStore(
+    (s) => s.user?.username?.toLowerCase() ?? null,
+  );
   const friends = useFriendsStore((s) => s.friends);
   const incoming = useFriendsStore((s) => s.incoming);
   const outgoing = useFriendsStore((s) => s.outgoing);
@@ -75,7 +77,9 @@ export function AddFriendResults({
   const cancel = useFriendsStore((s) => s.cancel);
 
   const [results, setResults] = useState<PublicProfileSearchItem[]>([]);
-  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
+  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "failed">(
+    "idle",
+  );
   const [sendingIds, setSendingIds] = useState<Set<string>>(() => new Set());
   const [sentIds, setSentIds] = useState<Set<string>>(() => new Set());
 
@@ -118,11 +122,7 @@ export function AddFriendResults({
   );
   const incomingIds = useMemo(
     () =>
-      new Set(
-        incoming
-          .filter((i) => !i.accepted)
-          .map((i) => i.entry.user.id),
-      ),
+      new Set(incoming.filter((i) => !i.accepted).map((i) => i.entry.user.id)),
     [incoming],
   );
   const outgoingIds = useMemo(
@@ -150,7 +150,10 @@ export function AddFriendResults({
     } catch (error) {
       if (error instanceof ApiError && error.code === "USER_NOT_FOUND") {
         showToast.error(t("friends.user_not_found"));
-      } else if (error instanceof ApiError && error.code === "CANNOT_ADD_SELF") {
+      } else if (
+        error instanceof ApiError &&
+        error.code === "CANNOT_ADD_SELF"
+      ) {
         showToast.error(t("friends.cannot_add_self"));
       } else {
         showToast.error(t("friends.action_failed"));

@@ -403,11 +403,7 @@ export class PlayerRuntime {
         const nextTrack = this.getNextTrack?.();
         if (nextTrack) {
           this.isCrossfading = true;
-          log(
-            "cyan",
-            "audio",
-            `transition fade-out (${crossfadeDuration}s)`,
-          );
+          log("cyan", "audio", `transition fade-out (${crossfadeDuration}s)`);
           this.fadeVolume(0, crossfadeDuration * 1000, () => {
             this.isCrossfading = false;
             this.onEnded?.();
@@ -901,13 +897,20 @@ export class PlayerRuntime {
     if (this.audio.src && this.audio.src !== window.location.href) {
       const epoch = this.loadEpoch;
       try {
-        if (this.audio.readyState >= 1 && this.attachedTrackId === this.currentTrackId) {
+        if (
+          this.audio.readyState >= 1 &&
+          this.attachedTrackId === this.currentTrackId
+        ) {
           this.audio.currentTime = positionMs / 1000;
         } else {
           this.audio.addEventListener(
             "loadedmetadata",
             () => {
-              if (this.loadEpoch !== epoch || this.attachedTrackId !== this.currentTrackId) return;
+              if (
+                this.loadEpoch !== epoch ||
+                this.attachedTrackId !== this.currentTrackId
+              )
+                return;
               try {
                 this.audio.currentTime = positionMs / 1000;
               } catch {}
@@ -1336,13 +1339,20 @@ export class PlayerRuntime {
     if (!this.audio.src || this.audio.src === window.location.href) return;
     const epoch = this.loadEpoch;
     try {
-      if (this.audio.readyState >= 1 && this.attachedTrackId === this.currentTrackId) {
+      if (
+        this.audio.readyState >= 1 &&
+        this.attachedTrackId === this.currentTrackId
+      ) {
         this.audio.currentTime = positionMs / 1000;
       } else {
         this.audio.addEventListener(
           "loadedmetadata",
           () => {
-            if (this.loadEpoch !== epoch || this.attachedTrackId !== this.currentTrackId) return;
+            if (
+              this.loadEpoch !== epoch ||
+              this.attachedTrackId !== this.currentTrackId
+            )
+              return;
             try {
               this.audio.currentTime = positionMs / 1000;
             } catch {}

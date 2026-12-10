@@ -176,7 +176,12 @@ export function useOverlaySync() {
             const { volumeStep } = useShortcutsStore.getState();
             const direction = action.type === "volumeUp" ? 1 : -1;
             playerEngine.setVolume(
-              stepVolumeGain(current, direction, volumeStep, usePlayerStore.getState().audioBoostEnabled ? 2 : 1),
+              stepVolumeGain(
+                current,
+                direction,
+                volumeStep,
+                usePlayerStore.getState().audioBoostEnabled ? 2 : 1,
+              ),
             );
             break;
           }

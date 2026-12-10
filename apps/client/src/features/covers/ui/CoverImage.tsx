@@ -7,6 +7,18 @@ import {
 } from "../lib/coverArt";
 import { prepareCoverFallback } from "../lib/coverSigner";
 
+const GOOGLE_WEBP_HOST_RE =
+  /^https:\/\/(?:lh\d+\.googleusercontent\.com|yt\d+\.ggpht\.com)\//i;
+
+export function preferWebpCoverUrl(url: string): string {
+  if (!url || !GOOGLE_WEBP_HOST_RE.test(url)) return url;
+  if (url.includes("-rw") || url.includes("?")) return url;
+  if (/=(?:w\d+|s\d+)(?:-[a-z0-9]+)*$/i.test(url)) {
+    return `${url}-rw`;
+  }
+  return url;
+}
+
 type CoverImageProps = Omit<ImageProps, "src" | "onError"> & {
   src: string;
   onTerminalError?: () => void;
@@ -49,9 +61,18 @@ export default function CoverImage({
     };
   }, []);
 
-  const effectiveSrc = localFallback || centralSrc || src;
+  const rawEffectiveSrc = localFallback || centralSrc || src;
+  const effectiveSrc = localFallback
+    ? rawEffectiveSrc
+    : preferWebpCoverUrl(rawEffectiveSrc);
 
   const handleError = () => {
+    // If Google WebP (-rw) failed, immediately fall back to the original URL
+    if (effectiveSrc !== rawEffectiveSrc && effectiveSrc.endsWith("-rw")) {
+      setLocalFallback(rawEffectiveSrc);
+      return;
+    }
+
     // If CORS mode failed (e.g. file:// origin in Electron or CDN lacks CORS headers),
     // immediately fallback to standard no-cors mode so artwork is never blank
     if (corsMode === "anonymous") {

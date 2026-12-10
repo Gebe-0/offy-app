@@ -264,10 +264,15 @@ class PlaybackTelemetryTracker {
       ) {
         this.earlyRecorded = true;
         const durationMs =
-          this.trackDurationMs > 0 ? this.trackDurationMs : this.playedDurationMs;
+          this.trackDurationMs > 0
+            ? this.trackDurationMs
+            : this.playedDurationMs;
         const completionRate = Math.min(
           1.0,
-          Math.max(0.0, durationMs > 0 ? this.playedDurationMs / durationMs : 0),
+          Math.max(
+            0.0,
+            durationMs > 0 ? this.playedDurationMs / durationMs : 0,
+          ),
         );
         void this.sendEvent({
           playbackSessionId: this.playbackSessionId,
@@ -340,7 +345,9 @@ class PlaybackTelemetryTracker {
         playbackSessionId: this.playbackSessionId,
         listeningSessionId: this.getOrCreateListeningSession(),
         trackId: this.activeTrackId,
-        trackSnapshot: this.activeTrack ? toContractTrack(this.activeTrack) : undefined,
+        trackSnapshot: this.activeTrack
+          ? toContractTrack(this.activeTrack)
+          : undefined,
         playedDurationMs: Math.min(
           MAX_EVENT_DURATION_MS,
           Math.round(this.playedDurationMs),

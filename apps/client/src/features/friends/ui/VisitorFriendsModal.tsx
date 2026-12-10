@@ -82,7 +82,8 @@ export function VisitorFriendsModal({
       scope.profileRef !== profileRef ||
       !scope.cursor ||
       scope.loadingMore
-    ) return;
+    )
+      return;
     scope.loadingMore = true;
     try {
       const page = await api.listProfileFriends(profileRef, {
@@ -122,7 +123,11 @@ export function VisitorFriendsModal({
       run: () => Promise<FriendRelation>,
     ) => {
       const scope = active.current;
-      if (!scope || scope.profileRef !== profileRef || scope.pending.has(userId)) {
+      if (
+        !scope ||
+        scope.profileRef !== profileRef ||
+        scope.pending.has(userId)
+      ) {
         return;
       }
       scope.pending.add(userId);

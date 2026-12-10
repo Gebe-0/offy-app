@@ -14,12 +14,24 @@ export interface SignedRequestHeaders {
   nonce: string;
 }
 
-// maintains clock delta between client and server (ms)
+// maintains clock delta between client and server (ms), clamped to +/- 24h
+const MAX_CLOCK_OFFSET_MS = 24 * 60 * 60 * 1000;
+const MAX_WASM_STR_BYTES = 16 * 1024 * 1024;
+const MAX_COVER_PAYLOAD_BYTES = 8 * 1024;
+const MAX_RAW_SIGN_BYTES = 64 * 1024;
+
 let serverTimeOffsetMs = 0;
+
+function clampClockOffset(offsetMs: number): number {
+  return Math.max(
+    -MAX_CLOCK_OFFSET_MS,
+    Math.min(MAX_CLOCK_OFFSET_MS, offsetMs),
+  );
+}
 
 export function setServerTimeOffset(offsetMs: number): void {
   if (Number.isFinite(offsetMs)) {
-    serverTimeOffsetMs = offsetMs;
+    serverTimeOffsetMs = clampClockOffset(offsetMs);
   }
 }
 
@@ -33,7 +45,7 @@ export function syncServerTime(dateHeaderOrMs: string | number | Date): number {
         : dateHeaderOrMs.getTime();
 
   if (!Number.isNaN(serverMs) && serverMs > 0) {
-    serverTimeOffsetMs = serverMs - Date.now();
+    serverTimeOffsetMs = clampClockOffset(serverMs - Date.now());
   }
   return serverTimeOffsetMs;
 }
@@ -114,15 +126,28 @@ function getWasmExports(): WasmSignerExports {
 function passStringToWasm(
   exports: WasmSignerExports,
   str: string,
+  maxBytes = MAX_WASM_STR_BYTES,
 ): { ptr: number; len: number; free: () => void } {
   const bytes = Buffer.from(str, "utf8");
+  if (bytes.length > maxBytes) {
+    throw new Error(
+      `wasm signing payload exceeds limit (${bytes.length} > ${maxBytes})`,
+    );
+  }
   const ptr = exports.liner_alloc(bytes.length);
-  const memoryView = new Uint8Array(exports.memory.buffer, ptr, bytes.length);
-  memoryView.set(bytes);
+  if (bytes.length > 0 && ptr === 0) {
+    throw new Error("wasm liner_alloc returned null pointer");
+  }
+  if (bytes.length > 0) {
+    const memoryView = new Uint8Array(exports.memory.buffer, ptr, bytes.length);
+    memoryView.set(bytes);
+  }
   return {
     ptr,
     len: bytes.length,
-    free: () => exports.liner_dealloc(ptr, bytes.length),
+    free: () => {
+      if (ptr !== 0) exports.liner_dealloc(ptr, bytes.length);
+    },
   };
 }
 
@@ -137,7 +162,7 @@ function readResultFromWasm(exports: WasmSignerExports): string {
 // signs cover url token via in-memory wasm
 export function signCoverUrl(payload: string): string {
   const wasm = getWasmExports();
-  const payloadBuf = passStringToWasm(wasm, payload);
+  const payloadBuf = passStringToWasm(wasm, payload, MAX_COVER_PAYLOAD_BYTES);
   try {
     const code = wasm.liner_sign_cover_url(payloadBuf.ptr, payloadBuf.len);
     if (code !== 0) {
@@ -251,13 +276,23 @@ export function signMonitorRequest(
   }
 }
 
-// signs raw byte buffer
+// signs raw byte buffer with strict byte ceiling and allocator bounds check
 export function signRawPayload(payload: Buffer | Uint8Array): string {
   const wasm = getWasmExports();
   const bytes = Buffer.isBuffer(payload) ? payload : Buffer.from(payload);
+  if (bytes.length > MAX_RAW_SIGN_BYTES) {
+    throw new Error(
+      `wasm raw signing payload exceeds limit (${bytes.length} > ${MAX_RAW_SIGN_BYTES})`,
+    );
+  }
   const ptr = wasm.liner_alloc(bytes.length);
-  const memoryView = new Uint8Array(wasm.memory.buffer, ptr, bytes.length);
-  memoryView.set(bytes);
+  if (bytes.length > 0 && ptr === 0) {
+    throw new Error("wasm liner_alloc returned null pointer");
+  }
+  if (bytes.length > 0) {
+    const memoryView = new Uint8Array(wasm.memory.buffer, ptr, bytes.length);
+    memoryView.set(bytes);
+  }
   try {
     const code = wasm.liner_sign_raw_payload(ptr, bytes.length);
     if (code !== 0) {
@@ -265,6 +300,6 @@ export function signRawPayload(payload: Buffer | Uint8Array): string {
     }
     return readResultFromWasm(wasm);
   } finally {
-    wasm.liner_dealloc(ptr, bytes.length);
+    if (ptr !== 0) wasm.liner_dealloc(ptr, bytes.length);
   }
 }

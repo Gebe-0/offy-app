@@ -40,12 +40,12 @@ export function storeLocale(locale: Locale): void {
 }
 
 export function getBrowserLocale(): Locale {
-  if (typeof window === "undefined") return "ru";
+  if (typeof window === "undefined") return "en";
   const langs = window.navigator.languages ?? [window.navigator.language];
   for (const language of langs) {
     const code = language.slice(0, 2).toLowerCase();
     if (isLocale(code)) return code;
     if (LANGUAGE_ALIASES[code]) return LANGUAGE_ALIASES[code];
   }
-  return "ru";
+  return "en";
 }
