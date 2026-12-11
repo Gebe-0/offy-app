@@ -1,6 +1,6 @@
 {
   "name": "@offy/client",
-  "version": "3.5.6",
+  "version": "3.5.7",
   "type": "module",
   "private": true,
   "packageManager": "pnpm@11.13.1",

@@ -106,6 +106,12 @@ function loadFromMain(bridge: MainAuthBridge): AuthTokens | null {
   return stored;
 }
 
+export function hasRefreshSession(
+  target: AuthTokens | null = getAuthSession(),
+): boolean {
+  return Boolean(target && (mainBridge() || target.refreshToken));
+}
+
 export function getAuthSession(): AuthTokens | null {
   if (session) return session;
 
@@ -391,6 +397,17 @@ async function rejectionCode(response: Response): Promise<string> {
 }
 
 export async function clearAuthSession(): Promise<void> {
+  const bridge = mainBridge();
+
+  if (bridge?.logout) {
+    session = null;
+    loadedFromMain = true;
+    dropLocal();
+    emit();
+    await bridge.logout(getApiBaseUrl()).catch(() => undefined);
+    return;
+  }
+
   let current = getAuthSession();
 
   const expiryMs = getSessionExpiryMs(current);

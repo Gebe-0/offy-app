@@ -32,7 +32,7 @@
 
 ## 1. Visão Geral e Arquitetura
 
-O **OFFY** (`v3.5.6`) é um reprodutor de música desktop construído em Electron + React + TypeScript, integrado a uma API própria em Fastify + PostgreSQL (`https://api.cloudfy.shop`). Para documentação técnica detalhada do cliente desktop em inglês, veja [apps/client/README.md](./apps/client/README.md) e os guias em [apps/client/docs/](./apps/client/docs/STORAGE.md).
+O **OFFY** (`v3.5.7`) é um reprodutor de música desktop construído em Electron + React + TypeScript, integrado a uma API própria em Fastify + PostgreSQL (`https://api.cloudfy.shop`). Para documentação técnica detalhada do cliente desktop em inglês, veja [apps/client/README.md](./apps/client/README.md) e os guias em [apps/client/docs/](./apps/client/docs/STORAGE.md).
 
 ### Estrutura do Monorepo
 
@@ -40,7 +40,7 @@ O **OFFY** (`v3.5.6`) é um reprodutor de música desktop construído em Electro
 offy-app/
 ├── apps/
 │   ├── api/            # Servidor Fastify + PostgreSQL — Auth, Catálogo, Letras, Jam, Social, Billing
-│   └── client/         # Cliente Desktop OFFY v3.5.6 (Electron + React + Vite + Tailwind CSS; workspace pnpm próprio)
+│   └── client/         # Cliente Desktop OFFY v3.5.7 (Electron + React + Vite + Tailwind CSS; workspace pnpm próprio)
 ├── packages/
 │   ├── core/           # Módulos compartilhados de resolução InnerTube, busca e streaming
 │   └── contracts/      # Contratos e tipos TypeScript compartilhados entre API e cliente
@@ -256,7 +256,7 @@ Encontrou um erro ou precisa de ajuda? Entre em contato pelo Discord ou abra uma
 > [!TIP]
 > **Ao relatar um problema, informe:**
 >
-> 1. A versão instalada do OFFY (ex.: `3.5.6`).
+> 1. A versão instalada do OFFY (ex.: `3.5.7`).
 > 2. Seu sistema operacional (ex.: Windows 11).
 > 3. O que você fez e o que aconteceu em seguida.
 

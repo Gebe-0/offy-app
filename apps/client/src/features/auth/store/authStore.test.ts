@@ -208,3 +208,79 @@ describe("signing out of offy and the youtube account", () => {
     expect(useAuthStore.getState().status).toBe("anonymous");
   });
 });
+
+describe("authStore.initialize — Electron masked session (refreshToken === '')", () => {
+  const maskedStored = {
+    accessToken: "expired-access",
+    refreshToken: "",
+    accessTokenExpiresAt: new Date(Date.now() - 10_000).toISOString(),
+    user: { id: "u1", username: "leo" },
+  } as unknown as AuthTokens;
+
+  afterEach(() => {
+    delete (window as unknown as { offyElectron?: unknown }).offyElectron;
+    vi.restoreAllMocks();
+    setAuthSession(null);
+  });
+
+  it("refreshes through main bridge on 401 even when renderer refreshToken is empty", async () => {
+    const refreshed = {
+      ...maskedStored,
+      accessToken: "fresh-access",
+      accessTokenExpiresAt: new Date(Date.now() + 1_800_000).toISOString(),
+    };
+    const bridge = {
+      get: vi.fn(() => maskedStored),
+      set: vi.fn(async (next: AuthTokens | null) => next),
+      refresh: vi.fn(async () => ({
+        outcome: "refreshed",
+        session: refreshed,
+      })),
+      logout: vi.fn(async () => undefined),
+      onChange: vi.fn(() => () => {}),
+    };
+    (window as unknown as { offyElectron: unknown }).offyElectron = {
+      authSession: bridge,
+    };
+
+    setAuthSession(maskedStored);
+    useAuthStore.setState({ status: "initializing", user: null });
+    vi.spyOn(api, "getMe")
+      .mockRejectedValueOnce(new ApiError(401, "Unauthorized"))
+      .mockResolvedValueOnce(maskedStored.user);
+
+    await useAuthStore.getState().initialize();
+
+    expect(bridge.refresh).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().status).toBe("authenticated");
+    expect(getAuthSession()?.accessToken).toBe("fresh-access");
+  });
+
+  it("keeps the user authenticated in Electron on 401 + transient refresh failure", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const bridge = {
+      get: vi.fn(() => maskedStored),
+      set: vi.fn(async (next: AuthTokens | null) => next),
+      refresh: vi.fn(async () => ({
+        outcome: "transient",
+        session: maskedStored,
+        reason: "503",
+      })),
+      logout: vi.fn(async () => undefined),
+      onChange: vi.fn(() => () => {}),
+    };
+    (window as unknown as { offyElectron: unknown }).offyElectron = {
+      authSession: bridge,
+    };
+
+    setAuthSession(maskedStored);
+    useAuthStore.setState({ status: "initializing", user: null });
+    vi.spyOn(api, "getMe").mockRejectedValue(new ApiError(401, "Unauthorized"));
+
+    await useAuthStore.getState().initialize();
+
+    expect(bridge.refresh).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState().status).toBe("authenticated");
+    expect(getAuthSession()?.accessToken).toBe("expired-access");
+  });
+});

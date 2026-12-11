@@ -8,6 +8,7 @@ vi.mock("./auth-session", () => ({
   getAuthSession: () => ({ accessToken: "token", refreshToken: "refresh" }),
   getSessionExpiryMs: () => Date.now() + 60_000,
   getValidAccessToken: async () => "token",
+  hasRefreshSession: () => true,
   refreshAuthSession: async () => null,
   setAuthSession: () => undefined,
 }));

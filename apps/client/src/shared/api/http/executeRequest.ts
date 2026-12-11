@@ -3,6 +3,7 @@ import {
   getAuthSession,
   getSessionExpiryMs,
   getValidAccessToken,
+  hasRefreshSession,
   refreshAuthSession,
 } from "../auth-session";
 import { getApiBaseUrl } from "../baseUrl";
@@ -91,10 +92,10 @@ async function retryToken(usedToken: string | null): Promise<string | null> {
   if (session?.accessToken && session.accessToken !== usedToken) {
     return session.accessToken;
   }
-  if (!session?.refreshToken) return null;
+  if (!hasRefreshSession(session)) return null;
   const refreshed = await refreshAuthSession();
   const next = refreshed?.accessToken ?? null;
-  if (!next && getAuthSession()?.refreshToken) {
+  if (!next && hasRefreshSession()) {
     throw new ApiError(
       0,
       "Failed to refresh auth session due to network issue",

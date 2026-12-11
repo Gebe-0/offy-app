@@ -238,4 +238,105 @@ describe("AuthSessionStore", () => {
     expect(isTrustedApiBase("https://evil.example")).toBe(false);
     expect(isTrustedApiBase("https://api.cloudfy.shop")).toBe(true);
   });
+
+  it("preserves refreshToken and session.json on disk when renderer sends a masked session update", () => {
+    const store = createStore();
+    store.set(session("rt_1"));
+
+    const maskedUpdate = {
+      ...session("rt_1"),
+      refreshToken: "",
+      user: { id: "u1", displayName: "Updated Name" },
+    };
+    const updated = store.set(maskedUpdate);
+
+    expect(updated?.refreshToken).toBe("rt_1");
+    expect(updated?.user).toEqual({ id: "u1", displayName: "Updated Name" });
+    expect(fs.existsSync(file)).toBe(true);
+
+    // Simulate app restart / update reading the encrypted session from disk
+    const restarted = createStore().get();
+    expect(restarted?.refreshToken).toBe("rt_1");
+    expect(restarted?.accessToken).toBe("access_rt_1");
+    expect(restarted?.user).toEqual({ id: "u1", displayName: "Updated Name" });
+  });
+
+  it("preserves newer rotated tokens when a stale masked update lands after refresh", () => {
+    const store = createStore();
+    store.set({
+      accessToken: "access_new",
+      refreshToken: "rt_new",
+      accessTokenExpiresAt: "2027-01-01T00:00:00.000Z",
+      user: { id: "u1", displayName: "Old" },
+    });
+
+    const merged = store.set({
+      accessToken: "access_stale",
+      refreshToken: "",
+      accessTokenExpiresAt: "2026-01-01T00:00:00.000Z",
+      user: { id: "u1", displayName: "Fresh Profile" },
+    });
+
+    expect(merged).toMatchObject({
+      accessToken: "access_new",
+      refreshToken: "rt_new",
+      accessTokenExpiresAt: "2027-01-01T00:00:00.000Z",
+      user: { id: "u1", displayName: "Fresh Profile" },
+    });
+    expect(createStore().get()).toMatchObject({
+      accessToken: "access_new",
+      refreshToken: "rt_new",
+      accessTokenExpiresAt: "2027-01-01T00:00:00.000Z",
+      user: { id: "u1", displayName: "Fresh Profile" },
+    });
+  });
+
+  it("does not resurrect a signed-out session when a masked update arrives after set(null)", () => {
+    const store = createStore();
+    store.set(session("rt_1"));
+    store.set(null);
+    expect(fs.existsSync(file)).toBe(false);
+
+    const res = store.set({
+      ...session("rt_1"),
+      refreshToken: "",
+      user: { id: "u1", displayName: "Late" },
+    });
+
+    expect(res).toBeNull();
+    expect(store.get()).toBeNull();
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it("revokes the real refresh token on logout and removes session.json", async () => {
+    const signHeaders = vi.fn(() => ({ "x-offy-signature": "sig_logout" }));
+    const store = new AuthSessionStore(file, xorCipher, {
+      fetch: fetchMock,
+      syncClock,
+      signHeaders,
+    });
+    store.set(session("rt_logout"));
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, {
+        status: 204,
+        headers: { date: "Tue, 21 Oct 2026 12:00:00 GMT" },
+      }),
+    );
+
+    await store.logout(API, 5);
+
+    expect(store.get()).toBeNull();
+    expect(fs.existsSync(file)).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`${API}/v1/auth/logout`);
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(JSON.stringify({ refreshToken: "rt_logout" }));
+    expect(init.headers).toMatchObject({
+      "Content-Type": "application/json",
+      Authorization: "Bearer access_rt_logout",
+      "x-offy-signature": "sig_logout",
+    });
+    expect(syncClock).toHaveBeenCalledWith("Tue, 21 Oct 2026 12:00:00 GMT");
+  });
 });

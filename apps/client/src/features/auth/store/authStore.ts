@@ -3,6 +3,7 @@ import { api, ApiError, HumanCheckCancelledError } from "@/shared/api";
 import {
   clearAuthSession,
   getAuthSession,
+  hasRefreshSession,
   setAuthSession,
   refreshAuthSession,
   runSignOutTasks,
@@ -77,7 +78,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       ) {
         // Attempt refresh before clearing session in case access token expired between sessions
         const current = getAuthSession();
-        if (current?.refreshToken) {
+        if (hasRefreshSession(current)) {
           try {
             const refreshed = await refreshAuthSession();
             if (refreshed) {
@@ -88,7 +89,7 @@ export const useAuthStore = create<AuthState>((set) => ({
               set({
                 status: "authenticated",
                 user:
-                  retryUser ?? refreshed.user ?? current.user ?? stored.user,
+                  retryUser ?? refreshed.user ?? current?.user ?? stored.user,
               });
               return;
             }
@@ -100,8 +101,11 @@ export const useAuthStore = create<AuthState>((set) => ({
         // still here = the refresh failed for a transient reason (network, 5xx), so keep the user signed in.
         // shortcut: a server answering 400/422 for a dead refresh token keeps a broken session, use logout then
         const remaining = getAuthSession();
-        if (remaining?.refreshToken) {
-          set({ status: "authenticated", user: remaining.user ?? stored.user });
+        if (hasRefreshSession(remaining)) {
+          set({
+            status: "authenticated",
+            user: remaining?.user ?? stored.user,
+          });
           return;
         }
         setAuthSession(null);

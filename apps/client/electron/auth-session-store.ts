@@ -43,6 +43,7 @@ const DEAD_REFRESH_CODES = new Set([
   "REFRESH_SESSION_EXPIRED",
 ]);
 const REFRESH_PATH = "/v1/auth/refresh";
+const LOGOUT_PATH = "/v1/auth/logout";
 const REFRESH_TIMEOUT_MS = 15_000;
 const REFRESH_ATTEMPTS = 2;
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -123,9 +124,71 @@ export class AuthSessionStore {
   }
 
   set(next: unknown, origin?: number): StoredAuthSession | null {
-    const session = isStoredAuthSession(next) ? next : null;
-    this.commit(session, origin);
-    return session;
+    if (next == null) {
+      this.commit(null, origin);
+      return null;
+    }
+    if (isStoredAuthSession(next)) {
+      this.commit(next, origin);
+      return next;
+    }
+    if (typeof next === "object") {
+      const candidate = next as Record<string, unknown>;
+      if (
+        typeof candidate.accessToken === "string" &&
+        candidate.accessToken.length > 0 &&
+        (candidate.refreshToken === undefined || candidate.refreshToken === "")
+      ) {
+        const existing = this.get();
+        if (!existing) {
+          return null;
+        }
+        const merged: StoredAuthSession =
+          candidate.accessToken === existing.accessToken
+            ? {
+                ...candidate,
+                accessToken: existing.accessToken,
+                refreshToken: existing.refreshToken,
+              }
+            : {
+                ...candidate,
+                accessToken: existing.accessToken,
+                refreshToken: existing.refreshToken,
+                ...(existing.accessTokenExpiresAt !== undefined
+                  ? { accessTokenExpiresAt: existing.accessTokenExpiresAt }
+                  : {}),
+              };
+        this.commit(merged, origin);
+        return merged;
+      }
+    }
+    this.commit(null, origin);
+    return null;
+  }
+
+  async logout(apiBaseUrl: string, origin?: number): Promise<void> {
+    const current = this.get();
+    this.commit(null, origin);
+    if (!current || !isTrustedApiBase(apiBaseUrl)) return;
+    const base = apiBaseUrl.replace(/\/+$/, "");
+    const body = JSON.stringify({ refreshToken: current.refreshToken });
+    try {
+      const response = await this.deps.fetch(`${base}${LOGOUT_PATH}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${current.accessToken}`,
+          ...this.deps.signHeaders?.("POST", LOGOUT_PATH, body),
+        },
+        body,
+        redirect: "error",
+        signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+      });
+      const dateHeader = response.headers.get("date");
+      if (dateHeader) this.deps.syncClock(dateHeader);
+    } catch {
+      // Best-effort revocation; local session is already cleared.
+    }
   }
 
   onChange(listener: AuthSessionListener): () => void {

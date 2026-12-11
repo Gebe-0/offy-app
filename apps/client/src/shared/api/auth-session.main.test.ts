@@ -240,4 +240,18 @@ describe("auth-session backed by the main process", () => {
 
     expect(changed).toHaveBeenCalledTimes(1);
   });
+
+  it("delegates clearAuthSession to bridge.logout even when refreshToken is masked", async () => {
+    const logout = vi.fn(async () => undefined);
+    const bridge = installBridge(session("", "access_masked"));
+    (bridge as unknown as { logout: typeof logout }).logout = logout;
+
+    const auth = await loadModule();
+    expect(auth.getAuthSession()?.accessToken).toBe("access_masked");
+
+    await auth.clearAuthSession();
+
+    expect(logout).toHaveBeenCalledTimes(1);
+    expect(auth.getAuthSession()).toBeNull();
+  });
 });

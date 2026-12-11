@@ -103,6 +103,7 @@ export type {
 
 export {
   getAuthSession,
+  hasRefreshSession,
   setAuthSession,
   getSessionExpiryMs,
   refreshAuthSession,

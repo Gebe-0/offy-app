@@ -148,6 +148,15 @@ export function registerAuthSessionIpc(
     isAllowed,
   );
 
+  handleTrusted(
+    "auth:logout",
+    async (event, apiBaseUrl: unknown) => {
+      const base = typeof apiBaseUrl === "string" ? apiBaseUrl : "";
+      await store.logout(base, event.sender.id);
+    },
+    isAllowed,
+  );
+
   onTrusted(
     "youtube-auth:get-session",
     (event) => {

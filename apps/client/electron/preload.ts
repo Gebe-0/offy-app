@@ -172,6 +172,7 @@ export interface OffyElectronApi {
       apiBaseUrl: string;
       refreshToken?: string;
     }) => Promise<AuthRefreshResult>;
+    logout?: (apiBaseUrl: string) => Promise<void>;
     onChange: (cb: (session: StoredAuthSession | null) => void) => () => void;
   };
   youtubeAuthSession?: {
@@ -351,6 +352,7 @@ const api: OffyElectronApi = {
     isEphemeral: () => ipcRenderer.invoke("auth:is-ephemeral"),
     set: (next) => ipcRenderer.invoke("auth:set-session", next),
     refresh: (input) => ipcRenderer.invoke("auth:refresh", input),
+    logout: (apiBaseUrl) => ipcRenderer.invoke("auth:logout", apiBaseUrl),
     onChange: (cb) => {
       const listener = (_event: unknown, session: StoredAuthSession | null) =>
         cb(session);
