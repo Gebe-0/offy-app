@@ -6,7 +6,7 @@ import { isAbortError } from "@/shared/utils/abort";
 import { log } from "@/shared/utils/logger";
 
 /** A presigned R2 url of the track's audio (`source: "r2"` plan). */
-export type LinerAudioStream = R2Plan;
+export type OffyAudioStream = R2Plan;
 
 type PlaybackPlan = ApiResponse<"POST /v1/tracks/:trackId/playback">;
 
@@ -21,7 +21,7 @@ function pause(ms: number, reason: string): void {
   log(
     "yellow",
     "playback",
-    `liner audio paused for ${Math.round(ms / 1000)}s: ${reason}`,
+    `offy audio paused for ${Math.round(ms / 1000)}s: ${reason}`,
   );
 }
 
@@ -29,10 +29,10 @@ function pause(ms: number, reason: string): void {
 // source yourself" with a reason. Budget, caps and a missing r2 come with
 // retryAfterSeconds, the time before asking again makes sense. Null means:
 // play from youtube / soundcloud
-export async function resolveLinerStream(
+export async function resolveOffyStream(
   videoId: string,
   signal?: AbortSignal,
-): Promise<LinerAudioStream | null> {
+): Promise<OffyAudioStream | null> {
   if (Date.now() < pausedUntil || !getAuthSession()?.accessToken) return null;
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
   try {
@@ -72,6 +72,6 @@ export async function resolveLinerStream(
 
 // the api answered but r2 itself is unreachable for this client (tls mitm, blocked
 // cloudflare): stop handing out r2 urls for a while so retries go to youtube
-export function markLinerStreamFailed(reason: string): void {
+export function markOffyStreamFailed(reason: string): void {
   pause(STREAM_FAILED_BACKOFF_MS, `r2 stream failed: ${reason}`);
 }

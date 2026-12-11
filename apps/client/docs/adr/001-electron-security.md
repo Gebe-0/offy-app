@@ -32,7 +32,7 @@ OFFY Desktop renders a React SPA in Electron, authenticates users against `https
    - Updates ship exclusively via `electron-updater` verified against Ed25519-signed `SHA256SUMS.txt` (`release-verify.ts`, `scripts/sign-release.mjs`), enforcing filename matching without single-entry bypasses.
 
 6. **Bounded Native / Wasm & Network Surface:**
-   - `electron/crypto.ts` clamps clock skew to ±24h, enforces payload byte caps, and checks `liner_alloc` for null pointers.
+   - `electron/crypto.ts` clamps clock skew to ±24h, enforces payload byte caps, and checks `offy_alloc` for null pointers.
    - `electron/netdiag-ipc.ts` restricts diagnostics to an explicit host allowlist with TLS verification enabled (`rejectUnauthorized: true`) and cooldown/single-flight rate limiting.
    - `X-Device-Fingerprint` is restricted in `executeRequest.ts` to auth, trial, billing, subscription, and key endpoints.
 

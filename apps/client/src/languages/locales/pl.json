@@ -1280,7 +1280,7 @@
         "title": "Synchronizuj bibliotekę",
         "description": "Pokazuj playlisty z konta YouTube w bibliotece obok playlist OFFY."
       },
-      "sign_out_with_liner": {
+      "sign_out_with_offy": {
         "title": "Wyloguj razem z OFFY",
         "description": "Wyloguj się również z YouTube podczas wylogowywania z konta OFFY."
       },

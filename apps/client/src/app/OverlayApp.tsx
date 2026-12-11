@@ -16,7 +16,7 @@ class OverlayErrorBoundary extends Component<
   }
 
   override componentDidCatch() {
-    window.linerElectron?.closeOverlay?.();
+    window.offyElectron?.closeOverlay?.();
   }
 
   override render() {
@@ -29,7 +29,7 @@ export default function OverlayApp() {
 
   useEffect(() => {
     if (!hasSession) {
-      window.linerElectron?.closeOverlay?.();
+      window.offyElectron?.closeOverlay?.();
     }
   }, [hasSession]);
 

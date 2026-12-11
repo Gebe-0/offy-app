@@ -6,8 +6,8 @@ import {
   type JsonRecord,
 } from "@/shared/utils/json";
 import type { Cover } from "@/shared/contracts";
-import { getRuns, getText } from "@liner/ytmusic";
-import { coverFromThumbnail } from "@liner/ytmusic";
+import { getRuns, getText } from "@offy/ytmusic";
+import { coverFromThumbnail } from "@offy/ytmusic";
 
 export type TvTileKind = "playlist" | "video";
 

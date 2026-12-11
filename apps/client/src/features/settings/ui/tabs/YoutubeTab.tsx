@@ -18,10 +18,8 @@ export function YoutubeTab({ searchQuery }: { searchQuery?: string }) {
   const setPromptSignIn = useYoutubePreferences((s) => s.setPromptSignIn);
   const syncLibrary = useYoutubePreferences((s) => s.syncLibrary);
   const setSyncLibrary = useYoutubePreferences((s) => s.setSyncLibrary);
-  const signOutWithLiner = useYoutubePreferences((s) => s.signOutWithLiner);
-  const setSignOutWithLiner = useYoutubePreferences(
-    (s) => s.setSignOutWithLiner,
-  );
+  const signOutWithOffy = useYoutubePreferences((s) => s.signOutWithOffy);
+  const setSignOutWithOffy = useYoutubePreferences((s) => s.setSignOutWithOffy);
 
   return (
     <div className="flex flex-col gap-[28px]">
@@ -85,21 +83,21 @@ export function YoutubeTab({ searchQuery }: { searchQuery?: string }) {
       >
         <SettingRow
           title={
-            t("settings.youtube.sign_out_with_liner.title") ||
+            t("settings.youtube.sign_out_with_offy.title") ||
             "Sign out with OFFY"
           }
           description={
-            t("settings.youtube.sign_out_with_liner.description") ||
+            t("settings.youtube.sign_out_with_offy.description") ||
             "Also sign out of YouTube when you sign out of your OFFY account."
           }
           icon={<ExitFill size={20} />}
-          titleKey="settings.youtube.sign_out_with_liner.title"
-          descKey="settings.youtube.sign_out_with_liner.description"
+          titleKey="settings.youtube.sign_out_with_offy.title"
+          descKey="settings.youtube.sign_out_with_offy.description"
           searchQuery={searchQuery}
           control={
             <ToggleSwitch
-              checked={signOutWithLiner}
-              onChange={setSignOutWithLiner}
+              checked={signOutWithOffy}
+              onChange={setSignOutWithOffy}
             />
           }
         />

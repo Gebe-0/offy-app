@@ -51,7 +51,7 @@ function setup(overrides: Partial<SavedTrackSyncDeps> = {}) {
   const saved: string[] = [];
   const removed: string[][] = [];
   let memory: SavedSyncMemory = emptySyncMemory();
-  let source: SavedAudioSource = "liner";
+  let source: SavedAudioSource = "offy";
   let failNext: FailureKind[] = [];
   let account: string | null = "u1";
   let claimsStore: { accountId: string | null; trackIds: string[] } | null =
@@ -145,7 +145,7 @@ describe("saved track sync", () => {
     expect(t.statuses.at(-1)).toMatchObject({ phase: "idle", pending: 0 });
   });
 
-  it("spaces out youtube downloads more than liner ones", async () => {
+  it("spaces out youtube downloads more than offy ones", async () => {
     const t = setup();
     t.setSource("network");
     await t.sync.resume();
@@ -186,7 +186,7 @@ describe("saved track sync", () => {
           attemptsOnA += 1;
           throw new Failure({ kind: "failed", reason: "boom" });
         }
-        return { record: record(input.id), source: "liner" };
+        return { record: record(input.id), source: "offy" };
       },
     });
     t.sync.resume();
@@ -392,7 +392,7 @@ describe("downloads across sign-out and sign-in", () => {
         await new Promise<void>((resolve) => {
           finish = resolve;
         });
-        return { record: record(input.id), source: "liner" };
+        return { record: record(input.id), source: "offy" };
       },
     });
     t.sync.resume();

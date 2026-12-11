@@ -78,7 +78,7 @@ The request signer is already compiled into `electron/signer.ts`. Normal UI or E
 ```text
 electron/            Main process, preload, IPC guard, updater, disk audio cache, signer glue
 native/snap-preview/ Windows 11 DWM Composition N-API add-on
-packages/            Local workspace packages (@liner/soundcloud, @liner/ytmusic)
+packages/            Local workspace packages (@offy/soundcloud, @offy/ytmusic)
 src/app/             App shell, routes, providers, realtime sync
 src/widgets/         Composed screen blocks
 src/features/        Product features (player, lyrics, library, jam, auth, settings, …)

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { DiscordFill, GoogleFill } from "@mingcute/react";
 import { useTranslation } from "@/languages";
 import { useDiscordConnection, useMyBadges } from "@/features/discord";
-import { LinerBadges } from "@/entities/badge";
+import { OffyBadges } from "@/entities/badge";
 import { ToggleSwitch } from "@/shared/ui";
 import type { AccountConnection } from "@/shared/api";
 import { Tile, TileRow } from "./AccountTiles";
@@ -130,7 +130,7 @@ export function DiscordMethodRow({
       title={
         <>
           <span className="truncate">Discord</span>
-          <LinerBadges badges={badges} size={16} />
+          <OffyBadges badges={badges} size={16} />
         </>
       }
       description={description}

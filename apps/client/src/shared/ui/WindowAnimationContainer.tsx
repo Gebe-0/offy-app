@@ -15,19 +15,19 @@ export const useWindowAnimationStore = create<WindowAnimationStore>(
     triggerMinimize: () => {
       // Native instant minimize: zero DOM opacity/scale manipulation.
       // Preserves the DWM taskbar preview thumbnail perfectly and restores with zero grey flash or lag.
-      void window.linerElectron?.minimize?.();
+      void window.offyElectron?.minimize?.();
     },
     triggerClose: () => {
       if (get().phase !== "idle") return;
 
       if (process.env.NODE_ENV === "test") {
-        void window.linerElectron?.close?.();
+        void window.offyElectron?.close?.();
         return;
       }
 
       set({ phase: "closing" });
       setTimeout(() => {
-        void window.linerElectron?.close?.();
+        void window.offyElectron?.close?.();
         // Reset phase in case close() minimizes to tray or is cancelled
         setTimeout(() => {
           if (get().phase === "closing") set({ phase: "idle" });

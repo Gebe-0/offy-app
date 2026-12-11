@@ -895,7 +895,7 @@
         "title": "Синхронизировать библиотеку",
         "description": "Показывать плейлисты из аккаунта YouTube в библиотеке рядом с плейлистами OFFY."
       },
-      "sign_out_with_liner": {
+      "sign_out_with_offy": {
         "title": "Выходить вместе с OFFY",
         "description": "Выходить из YouTube, когда вы выходите из аккаунта OFFY."
       },

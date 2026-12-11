@@ -27,7 +27,7 @@ function waitForAuthReady(run: (authenticated: boolean) => void): () => void {
   return unsub;
 }
 
-// opens shared entities arriving via liner:// deeplinks (main pre-validates)
+// opens shared entities arriving via offy:// deeplinks (main pre-validates)
 export default function DeeplinkHandler() {
   const navigate = useNavigate();
   // a shared profile opens as a modal over whatever page is showing, so it is not a route
@@ -37,7 +37,7 @@ export default function DeeplinkHandler() {
 
   useEffect(() => {
     const authWaits = new Set<() => void>();
-    const desktop = window.linerElectron ?? window.offyElectron;
+    const desktop = window.offyElectron;
     const off = desktop?.onDeeplink((target: DeeplinkTarget) => {
       let cancel: (() => void) | undefined;
       cancel = waitForAuthReady((authenticated) => {

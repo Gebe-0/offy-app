@@ -11,10 +11,10 @@ const BAYER_4X4 = [
 const PIXEL_SIZE = 3;
 
 /**
- * Renders Liner's signature zig-zag ribbon path onto a full-height canvas
+ * Renders OFFY's signature zig-zag ribbon path onto a full-height canvas
  * and applies 4x4 ordered Bayer dithering for a crisp 1-bit pixel texture.
  */
-export function DitheredLinerArt() {
+export function DitheredOffyArt() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const { resolvedTheme } = useTheme();
   // light pages get dark dots on the light canvas, dark ones light dots on black

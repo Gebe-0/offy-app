@@ -8,7 +8,7 @@ const electron = vi.hoisted(() => {
   const nodePath = require("node:path") as typeof import("node:path");
   const userDataDir = nodePath.join(
     require("node:os").tmpdir(),
-    "liner-overlay-test-missing",
+    "offy-overlay-test-missing",
   );
   const appPathDir = nodePath.join(userDataDir, "app");
   const ipcOn = new Map<string, (...args: unknown[]) => unknown>();

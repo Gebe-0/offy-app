@@ -29,7 +29,7 @@ describe("api base url", () => {
   });
 
   it("refuses plain http to a remote host and malformed urls", () => {
-    expect(resolveApiBaseUrl("http://edge.tryliner.fun:10518")).toBe(
+    expect(resolveApiBaseUrl("http://edge.offy.app:10518")).toBe(
       DEFAULT_PRIMARY_API,
     );
     expect(resolveApiBaseUrl("not a url")).toBe(DEFAULT_PRIMARY_API);

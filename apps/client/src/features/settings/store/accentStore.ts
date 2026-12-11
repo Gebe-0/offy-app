@@ -56,7 +56,7 @@ export const useAccentStore = create<AccentState>()(
       setAccent: (accent) => set({ accent }),
     }),
     {
-      name: "liner_accent_v1",
+      name: "offy_accent_v1",
       storage: createJSONStorage(() => debouncedStorage),
       partialize: (state) => ({ accent: state.accent }),
       merge: (persisted, current) => {

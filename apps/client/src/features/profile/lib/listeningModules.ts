@@ -1,6 +1,6 @@
 import { toClientTrack } from "@/shared/api";
 import type { ProfileModule as ApiModule, Track } from "@/shared/contracts";
-import { toSquareArtworkUrl } from "@liner/ytmusic";
+import { toSquareArtworkUrl } from "@offy/ytmusic";
 import type { ProfileModule, ProfileTrack } from "../model/types";
 
 const COVER_SIZE = 256;

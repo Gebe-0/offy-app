@@ -1,6 +1,6 @@
 {
   "name": "@offy/client",
-  "version": "3.5.4",
+  "version": "3.5.5",
   "type": "module",
   "private": true,
   "packageManager": "pnpm@11.13.1",
@@ -147,8 +147,8 @@
     "zustand": "^5.0.16"
   },
   "devDependencies": {
-    "@liner/soundcloud": "workspace:*",
-    "@liner/ytmusic": "workspace:*",
+    "@offy/soundcloud": "workspace:*",
+    "@offy/ytmusic": "workspace:*",
     "@iconify-json/akar-icons": "^1.2.7",
     "@iconify-json/ant-design": "^1.2.9",
     "@iconify-json/basil": "^1.2.4",

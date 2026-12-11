@@ -7,9 +7,9 @@ import {
 vi.mock("../lib/diagnostics", () => ({
   runAllChecks: vi.fn().mockResolvedValue({ checks: [], main: null }),
   DIAG_ENDPOINTS: {
-    api: "https://api.tryliner.fun",
-    covers: "https://covers.tryliner.fun",
-    link: "https://link.tryliner.fun",
+    api: "https://api.offy.app",
+    covers: "https://covers.offy.app",
+    link: "https://link.offy.app",
   },
 }));
 

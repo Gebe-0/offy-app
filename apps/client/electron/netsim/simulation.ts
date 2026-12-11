@@ -3,17 +3,17 @@ export type SimulatedFailure = "timeout" | "blocked";
 export interface NetSimulation {
   youtube: SimulatedFailure | null;
   refuseStreams: boolean;
-  liner: SimulatedFailure | null;
+  offy: SimulatedFailure | null;
   country: string | null;
-  linerOrigins: string[];
+  offyOrigins: string[];
 }
 
 const SCENARIOS: Record<string, Partial<NetSimulation>> = {
   "youtube-timeout": { youtube: "timeout" },
   "youtube-blocked": { youtube: "blocked" },
   "youtube-refused": { refuseStreams: true },
-  "liner-timeout": { liner: "timeout" },
-  "liner-down": { liner: "blocked" },
+  "offy-timeout": { offy: "timeout" },
+  "offy-down": { offy: "blocked" },
 };
 
 export const SIMULATION_SCENARIOS = Object.keys(SCENARIOS);
@@ -57,15 +57,15 @@ export function parseNetSimulation(env: {
   const sim: NetSimulation = {
     youtube: null,
     refuseStreams: false,
-    liner: null,
+    offy: null,
     country: null,
-    linerOrigins: [],
+    offyOrigins: [],
   };
   for (const name of names) Object.assign(sim, SCENARIOS[name]);
   const country = env.OFFY_SIMULATE_COUNTRY?.trim().toUpperCase();
   if (country && COUNTRY_RE.test(country)) sim.country = country;
   const apiOrigin = originOf(env.VITE_API_URL);
-  if (apiOrigin) sim.linerOrigins.push(apiOrigin);
+  if (apiOrigin) sim.offyOrigins.push(apiOrigin);
   return sim;
 }
 
@@ -89,11 +89,11 @@ export function simulatedFailureFor(
   if (sim.youtube && onDomain(parsed.hostname, YOUTUBE_DOMAINS))
     return sim.youtube;
   if (
-    sim.liner &&
+    sim.offy &&
     (onDomain(parsed.hostname, OFFY_DOMAINS) ||
-      sim.linerOrigins.includes(parsed.origin))
+      sim.offyOrigins.includes(parsed.origin))
   )
-    return sim.liner;
+    return sim.offy;
   return null;
 }
 
@@ -118,7 +118,7 @@ export function describeNetSimulation(sim: NetSimulation): string {
   const parts = [
     sim.youtube ? `youtube ${sim.youtube}` : null,
     sim.refuseStreams ? "youtube streams refused" : null,
-    sim.liner ? `liner ${sim.liner === "blocked" ? "down" : sim.liner}` : null,
+    sim.offy ? `offy ${sim.offy === "blocked" ? "down" : sim.offy}` : null,
     sim.country ? `country ${sim.country}` : null,
   ].filter(Boolean);
   return parts.join(", ");

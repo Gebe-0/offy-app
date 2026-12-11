@@ -43,7 +43,7 @@ export const useDiscordLinkStore = create<DiscordLinkState>()(
       reset: () => set(EMPTY),
     }),
     {
-      name: "liner_discord_link_v1",
+      name: "offy_discord_link_v1",
       storage: createJSONStorage(() => debouncedStorage),
       partialize: (state): DiscordLinkSnapshot => ({
         userId: state.userId,

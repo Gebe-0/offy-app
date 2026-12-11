@@ -42,7 +42,7 @@ export const useAccountCacheStore = create<AccountCacheState>()(
       };
     },
     {
-      name: "liner_account_cache_v1",
+      name: "offy_account_cache_v1",
       storage: createJSONStorage(() => debouncedStorage),
       partialize: (state): AccountCacheSnapshot => ({
         userId: state.userId,

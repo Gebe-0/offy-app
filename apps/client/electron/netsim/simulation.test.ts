@@ -14,18 +14,18 @@ describe("parseNetSimulation", () => {
 
   it("combines scenarios and reads the country override", () => {
     const sim = parseNetSimulation({
-      OFFY_SIMULATE: "youtube-blocked, Liner-Timeout",
+      OFFY_SIMULATE: "youtube-blocked, Offy-Timeout",
       OFFY_SIMULATE_COUNTRY: "ru",
     });
     expect(sim).toEqual({
       youtube: "blocked",
       refuseStreams: false,
-      liner: "timeout",
+      offy: "timeout",
       country: "RU",
-      linerOrigins: [],
+      offyOrigins: [],
     });
     expect(describeNetSimulation(sim!)).toBe(
-      "youtube blocked, liner timeout, country RU",
+      "youtube blocked, offy timeout, country RU",
     );
   });
 
@@ -49,8 +49,8 @@ describe("simulatedFailureFor", () => {
   const youtubeDown = parseNetSimulation({
     OFFY_SIMULATE: "youtube-timeout",
   })!;
-  const linerDown = parseNetSimulation({
-    OFFY_SIMULATE: "liner-down",
+  const offyDown = parseNetSimulation({
+    OFFY_SIMULATE: "offy-down",
     VITE_API_URL: "http://localhost:1337/",
   })!;
 
@@ -73,21 +73,21 @@ describe("simulatedFailureFor", () => {
       expect(simulatedFailureFor(url, youtubeDown)).toBeNull();
   });
 
-  it("fails liner hosts and the configured dev api, but not the dev server", () => {
-    expect(simulatedFailureFor("https://api.offy.app/v1/me", linerDown)).toBe(
+  it("fails offy hosts and the configured dev api, but not the dev server", () => {
+    expect(simulatedFailureFor("https://api.offy.app/v1/me", offyDown)).toBe(
+      "blocked",
+    );
+    expect(simulatedFailureFor("https://covers.offy.app/x.jpg", offyDown)).toBe(
       "blocked",
     );
     expect(
-      simulatedFailureFor("https://covers.offy.app/x.jpg", linerDown),
+      simulatedFailureFor("http://localhost:1337/v1/search", offyDown),
     ).toBe("blocked");
     expect(
-      simulatedFailureFor("http://localhost:1337/v1/search", linerDown),
-    ).toBe("blocked");
-    expect(
-      simulatedFailureFor("http://localhost:5173/src/main.tsx", linerDown),
+      simulatedFailureFor("http://localhost:5173/src/main.tsx", offyDown),
     ).toBeNull();
     expect(
-      simulatedFailureFor("https://www.youtube.com/generate_204", linerDown),
+      simulatedFailureFor("https://www.youtube.com/generate_204", offyDown),
     ).toBeNull();
   });
 });

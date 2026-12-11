@@ -2,7 +2,7 @@ import { useTranslation } from "@/languages";
 import { useAuthStore } from "@/features/auth";
 import { useMyBadges } from "@/features/discord";
 import { useDevProfileArt } from "@/features/profile";
-import { badgeAlignOf, LinerBadges } from "@/entities/badge";
+import { badgeAlignOf, OffyBadges } from "@/entities/badge";
 import { userDisplayName } from "@/entities/user";
 import { cn } from "@/shared/lib";
 import { UserAvatar } from "@/shared/ui";
@@ -56,7 +56,7 @@ export function AccountMiniProfile() {
           >
             {name}
           </span>
-          <LinerBadges
+          <OffyBadges
             badges={badges}
             className={cn("text-[28px]", PROFILE_NAME_FONT)}
           />

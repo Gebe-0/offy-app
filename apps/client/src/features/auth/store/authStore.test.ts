@@ -176,7 +176,7 @@ describe("signing out runs the device cleanup", () => {
   });
 });
 
-describe("signing out of liner and the youtube account", () => {
+describe("signing out of offy and the youtube account", () => {
   beforeEach(() => {
     setAuthSession(stored);
     useAuthStore.setState({ status: "authenticated", user: stored.user });
@@ -188,7 +188,7 @@ describe("signing out of liner and the youtube account", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     youtube.signOut.mockClear();
-    useYoutubePreferences.setState({ signOutWithLiner: false });
+    useYoutubePreferences.setState({ signOutWithOffy: false });
     setAuthSession(null);
   });
 
@@ -200,7 +200,7 @@ describe("signing out of liner and the youtube account", () => {
   });
 
   it("signs out of youtube too when the setting asks for it", async () => {
-    useYoutubePreferences.setState({ signOutWithLiner: true });
+    useYoutubePreferences.setState({ signOutWithOffy: true });
 
     await useAuthStore.getState().logout();
 

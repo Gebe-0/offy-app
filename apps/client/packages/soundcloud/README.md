@@ -1,12 +1,12 @@
-# @liner/soundcloud
+# @offy/soundcloud
 
 A SoundCloud client over the public api-v2 with the web player's client id: search, tracks,
 artists, sets (albums and playlists), related-track radio, soundcloud.com links and playable
-streams. Shapes match @liner/ytmusic; `playback_count` is `plays` (exact). Ids: `sc:<n>` tracks,
+streams. Shapes match @offy/ytmusic; `playback_count` is `plays` (exact). Ids: `sc:<n>` tracks,
 `sc_user_<n>` artists, `sc_playlist_<n>` sets.
 
 ```ts
-import { createSoundCloud } from "@liner/soundcloud";
+import { createSoundCloud } from "@offy/soundcloud";
 
 const soundcloud = createSoundCloud({
   // optional: fetch, clientId, downloadHls (aac / opus streams; without it only mp3 plays)

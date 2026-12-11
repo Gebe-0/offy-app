@@ -131,7 +131,7 @@ export function initConnectivity(): void {
 
   // clean up legacy offline mode flag from older builds
   try {
-    localStorage.removeItem("liner_offline_mode");
+    localStorage.removeItem("offy_offline_mode");
   } catch {}
 
   useConnectionStatusStore.subscribe((state, previous) => {

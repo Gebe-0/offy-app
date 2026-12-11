@@ -16,7 +16,7 @@ This policy covers the OFFY desktop client (`apps/client`), including:
 - Electron main process, IPC trust boundaries (`electron/ipc-guard.ts`), and preload bridges
 - Renderer Content Security Policy (`vite.csp.ts`) and isolated partitions (`potoken-ephemeral`, `persist:spotify`)
 - In-memory WebAssembly request signer (`electron/crypto.ts`) and Ed25519 release verifier (`electron/release-verify.ts`)
-- Local/saved/cached audio custom protocol (`liner-local://`) and OS keychain storage (`electron/auth-session-store.ts`)
+- Local/saved/cached audio custom protocol (`offy-local://`) and OS keychain storage (`electron/auth-session-store.ts`)
 
 ## Reporting a Vulnerability
 

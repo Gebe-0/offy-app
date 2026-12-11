@@ -1,4 +1,4 @@
-const OPEN_PROFILE_EVENT = "liner:open-profile";
+const OPEN_PROFILE_EVENT = "offy:open-profile";
 
 export function requestOpenProfile(username: string): void {
   window.dispatchEvent(

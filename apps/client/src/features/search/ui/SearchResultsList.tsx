@@ -82,7 +82,7 @@ export const SearchResultsList = memo(function SearchResultsList({
               : it.bio || (it.username ? `@${it.username}` : "")
             : isArtist && it.followers
               ? t("common.followers", { count: it.followers.toLocaleString() })
-              : it.isLinerPlaylist
+              : it.isOffyPlaylist
                 ? [
                     it.owner || "",
                     trackCount !== undefined

@@ -49,7 +49,7 @@ export function useDiscordSync() {
   } | null>(null);
 
   // Wave/radio tracks often arrive without a cover URL or with a 4:3 letterboxed
-  // i.ytimg.com thumbnail (which Liner auto-crops in CSS, but Discord RPC renders raw).
+  // i.ytimg.com thumbnail (which OFFY auto-crops in CSS, but Discord RPC renders raw).
   // Look up the square YouTube Music / SoundCloud artwork once per track for Discord RPC.
   useEffect(() => {
     const trackId = currentTrack?.id;
@@ -114,7 +114,7 @@ export function useDiscordSync() {
   // Sync settings on mount
   useEffect(() => {
     const s = useDiscordSettingsStore.getState();
-    window.linerElectron?.discordUpdateSettings?.({
+    window.offyElectron?.discordUpdateSettings?.({
       enabled: s.enabled,
       statusDisplayType: s.statusDisplayType,
       showArtwork: s.showArtwork,
@@ -131,7 +131,7 @@ export function useDiscordSync() {
     const handleAuthChange = () => {
       const session = getAuthSession();
       if (!session) {
-        window.linerElectron?.discordUpdateState?.({
+        window.offyElectron?.discordUpdateState?.({
           status: "idle",
           track: null,
           positionMs: 0,
@@ -164,7 +164,7 @@ export function useDiscordSync() {
 
   // Push updates to Electron
   useEffect(() => {
-    if (!window.linerElectron?.discordUpdateState) return;
+    if (!window.offyElectron?.discordUpdateState) return;
 
     const trackId = currentTrack?.id ?? null;
     const coverUrl = discordCoverUrl;
@@ -244,7 +244,7 @@ export function useDiscordSync() {
       artistImageUrl: artistAvatar,
     };
 
-    window.linerElectron.discordUpdateState(payload);
+    window.offyElectron.discordUpdateState(payload);
   }, [
     player.status,
     player.positionMs,

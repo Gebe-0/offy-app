@@ -1,5 +1,5 @@
 import { asArray, asRecord, type JsonRecord } from "@/shared/utils/json";
-import { getText } from "@liner/ytmusic";
+import { getText } from "@offy/ytmusic";
 
 const SEPARATOR = "•";
 const PLAYLIST_LABELS = new Set([

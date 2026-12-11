@@ -7,7 +7,7 @@ import type { LocalTrackLibrary } from "./library.js";
 import type { SavedTrackLibrary } from "../saved-tracks/library.js";
 import type { DiskAudioCache } from "../audio-cache/store.js";
 
-export const LOCAL_TRACK_SCHEME = "liner-local";
+export const LOCAL_TRACK_SCHEME = "offy-local";
 
 const IMAGE_MIME: Record<string, string> = {
   ".jpg": "image/jpeg",

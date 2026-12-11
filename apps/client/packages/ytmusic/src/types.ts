@@ -1,5 +1,5 @@
 /**
- * What the YouTube Music catalog answers. The shapes match the Liner api's `Track` on the wire
+ * What the YouTube Music catalog answers. The shapes match the OFFY api's `Track` on the wire
  * (unknown values are `null` or left out, never made up), plus what only the catalog shows:
  * play counts, monthly listeners, release types.
  */

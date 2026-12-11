@@ -1,6 +1,6 @@
 import type { ImportedTrack } from "@/shared/contracts";
 import { collectByKey } from "@/shared/utils/json";
-import { mapInnertubeTrack } from "@liner/ytmusic";
+import { mapInnertubeTrack } from "@offy/ytmusic";
 import { youtubeThumbnailUrl } from "./youtubeUrl";
 
 export interface YoutubePlaylistTrack extends ImportedTrack {

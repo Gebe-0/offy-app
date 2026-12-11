@@ -32,7 +32,7 @@
 
 ## 1. Visão Geral e Arquitetura
 
-O **OFFY** (`v3.5.4`) é um reprodutor de música desktop construído em Electron + React + TypeScript, integrado a uma API própria em Fastify + PostgreSQL (`https://api.cloudfy.shop`). Para documentação técnica detalhada do cliente desktop em inglês, veja [apps/client/README.md](./apps/client/README.md) e os guias em [apps/client/docs/](./apps/client/docs/STORAGE.md).
+O **OFFY** (`v3.5.5`) é um reprodutor de música desktop construído em Electron + React + TypeScript, integrado a uma API própria em Fastify + PostgreSQL (`https://api.cloudfy.shop`). Para documentação técnica detalhada do cliente desktop em inglês, veja [apps/client/README.md](./apps/client/README.md) e os guias em [apps/client/docs/](./apps/client/docs/STORAGE.md).
 
 ### Estrutura do Monorepo
 
@@ -40,7 +40,7 @@ O **OFFY** (`v3.5.4`) é um reprodutor de música desktop construído em Electro
 offy-app/
 ├── apps/
 │   ├── api/            # Servidor Fastify + PostgreSQL — Auth, Catálogo, Letras, Jam, Social, Billing
-│   └── client/         # Cliente Desktop OFFY v3.5.4 (Electron + React + Vite + Tailwind CSS; workspace pnpm próprio)
+│   └── client/         # Cliente Desktop OFFY v3.5.5 (Electron + React + Vite + Tailwind CSS; workspace pnpm próprio)
 ├── packages/
 │   ├── core/           # Módulos compartilhados de resolução InnerTube, busca e streaming
 │   └── contracts/      # Contratos e tipos TypeScript compartilhados entre API e cliente
@@ -68,7 +68,7 @@ flowchart TD
 ```
 
 > [!NOTE]
-> **Zero Proxy de Áudio:** O servidor da API não retransmite o fluxo de áudio. O cliente desktop negocia e reproduz o áudio diretamente das CDNs (YouTube / SoundCloud) ou do cache local em disco (`userData/audio-cache/` via `liner-local://cached-audio/`).
+> **Zero Proxy de Áudio:** O servidor da API não retransmite o fluxo de áudio. O cliente desktop negocia e reproduz o áudio diretamente das CDNs (YouTube / SoundCloud) ou do cache local em disco (`userData/audio-cache/` via `offy-local://cached-audio/`).
 
 ---
 
@@ -79,7 +79,7 @@ flowchart TD
   1. `TVHTML5` — Primeiro perfil de fallback para streams com restrição web.
   2. `WEB_REMIX` — Catálogo e metadados do YouTube Music.
   3. `VISIONOS` e `ANDROID_VR` — Perfis alternativos de áudio de alta compatibilidade.
-- **Cache temporário em disco (até 3 GB):** Faixas reproduzidas são guardadas em arquivos locais no processo principal (`userData/audio-cache/`) e servidas via `liner-local://cached-audio/<trackId>` para avanço instantâneo (*scrubbing*) sem consumir memória do IndexedDB.
+- **Cache temporário em disco (até 3 GB):** Faixas reproduzidas são guardadas em arquivos locais no processo principal (`userData/audio-cache/`) e servidas via `offy-local://cached-audio/<trackId>` para avanço instantâneo (*scrubbing*) sem consumir memória do IndexedDB.
 - **Pré-carregamento da próxima faixa:** A música seguinte da fila começa a ser preparada antes do fim da faixa atual para reduzir pausas entre músicas.
 - **Segurança no desktop:** As janelas principal e de overlay rodam com `sandbox: true`, isolamento de contexto, guard centralizado de IPC e credenciais cifradas no cofre do sistema operacional (sem gravação em texto puro quando o cofre não está disponível).
 
@@ -256,7 +256,7 @@ Encontrou um erro ou precisa de ajuda? Entre em contato pelo Discord ou abra uma
 > [!TIP]
 > **Ao relatar um problema, informe:**
 >
-> 1. A versão instalada do OFFY (ex.: `3.5.4`).
+> 1. A versão instalada do OFFY (ex.: `3.5.5`).
 > 2. Seu sistema operacional (ex.: Windows 11).
 > 3. O que você fez e o que aconteceu em seguida.
 

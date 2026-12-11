@@ -73,7 +73,7 @@ https://api.cloudfy.shop, https://cloudfy.shop {
 				}
 				request>headers>Authorization delete
 				request>headers>X-Device-Fingerprint delete
-				request>headers>X-Liner-Signature delete
+				request>headers>X-Offy-Signature delete
 			}
 		}
 	}

@@ -13,7 +13,7 @@ const mk = (id: string): Track => ({
 });
 
 const radioItems = (ids: string[]) => ({
-  source: "liner" as const,
+  source: "offy" as const,
   items: ids.map((id) => ({
     id,
     title: `Track ${id}`,

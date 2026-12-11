@@ -30,7 +30,7 @@ apps/client/
 │   ├── auth-session-store.ts    # OS keyring-backed encrypted session store (no plaintext disk fallback)
 │   ├── auth-session-ipc.ts      # Main-owned token refresh and auth IPC handlers
 │   ├── audio-cache/             # Main-process disk audio cache (userData/audio-cache/)
-│   ├── local-tracks/            # Imported local files & liner-local:// protocol
+│   ├── local-tracks/            # Imported local files & offy-local:// protocol
 │   ├── saved-tracks/            # Offline saved tracks on disk
 │   ├── youtube/                 # Ephemeral PoToken worker & YouTube fallback helpers
 │   ├── storage-ipc.ts           # Cache stats & safe session/disk cleanup IPC
@@ -41,7 +41,7 @@ apps/client/
 │   ├── crypto.ts & signer.ts    # In-memory WebAssembly request signer
 │   └── ...
 ├── native/snap-preview/         # Windows 11 DWM Composition N-API add-on
-├── packages/                    # Local workspace packages (@liner/soundcloud, @liner/ytmusic)
+├── packages/                    # Local workspace packages (@offy/soundcloud, @offy/ytmusic)
 ├── scripts/                     # Build verification, native addon check, Ed25519 signing
 ├── src/
 │   ├── app/                     # App shell, routes, providers, global styles, realtime sync

@@ -1,5 +1,5 @@
 /**
- * What the SoundCloud catalog answers, in the same shapes as @liner/ytmusic (and the Liner api's
+ * What the SoundCloud catalog answers, in the same shapes as @offy/ytmusic (and the OFFY api's
  * `Track`): ids are `sc:<n>` for tracks, `sc_user_<n>` for artists, `sc_playlist_<n>` for sets.
  */
 

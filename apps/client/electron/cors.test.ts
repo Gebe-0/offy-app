@@ -19,11 +19,11 @@ describe("withOpenCors", () => {
     expect(statusLine).toBeUndefined();
   });
 
-  it("keeps a liner host's own cors headers when it allows credentials", () => {
+  it("keeps an offy host's own cors headers when it allows credentials", () => {
     const headers = {
       "access-control-allow-origin": ["http://localhost:5173"],
       "access-control-allow-credentials": ["true"],
-      "access-control-allow-headers": ["content-type,x-liner-signature"],
+      "access-control-allow-headers": ["content-type,x-offy-signature"],
     };
     const preflight = withOpenCors(headers, "OPTIONS", true);
     expect(preflight.responseHeaders).toEqual(headers);
@@ -52,7 +52,7 @@ describe("withOpenCors", () => {
 });
 
 describe("keepsOwnCors", () => {
-  it("keeps cors only for liner hosts and the dev loopback", () => {
+  it("keeps cors only for offy hosts and the dev loopback", () => {
     expect(keepsOwnCors("https://api.offy.app/v1/auth/login")).toBe(true);
     expect(
       keepsOwnCors("https://rr4---sn-x.googlevideo.com/videoplayback"),

@@ -314,7 +314,7 @@ describe("usePlaylistsList after a failed first load", () => {
 describe("usePlaylistsList with a saved copy", () => {
   it("shows the saved playlists at once, then the server's answer", async () => {
     localStorage.setItem(
-      "liner_playlists_list_v1",
+      "offy_playlists_list_v1",
       JSON.stringify({
         userId: "u1",
         list: { playlists: [{ ...playlist, title: "Saved" }], total: 1 },
@@ -341,7 +341,7 @@ describe("usePlaylistsList with a saved copy", () => {
 
     expect(titles.at(-1)).toBe("From server");
     expect(
-      JSON.parse(localStorage.getItem("liner_playlists_list_v1") ?? "{}").list
+      JSON.parse(localStorage.getItem("offy_playlists_list_v1") ?? "{}").list
         .playlists[0].title,
     ).toBe("From server");
     act(() => root.unmount());
@@ -350,7 +350,7 @@ describe("usePlaylistsList with a saved copy", () => {
 
   it("does not show another account's saved playlists", async () => {
     localStorage.setItem(
-      "liner_playlists_list_v1",
+      "offy_playlists_list_v1",
       JSON.stringify({
         userId: "someone-else",
         list: { playlists: [{ ...playlist, title: "Not mine" }], total: 1 },

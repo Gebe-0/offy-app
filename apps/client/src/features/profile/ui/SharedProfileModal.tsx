@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { LinerBadges } from "@/entities/badge";
+import { OffyBadges } from "@/entities/badge";
 import { useTranslation } from "@/languages";
 import { api, ApiError } from "@/shared/api";
 import { showToast } from "@/shared/ui";
@@ -38,7 +38,7 @@ function cardFromView(view: ProfileViewAnswer): ProfileCard {
     username: user.username ?? "",
     avatarUrl: user.avatarUrl,
     bio: user.bio,
-    ...(badges.length > 0 ? { badge: <LinerBadges badges={badges} /> } : {}),
+    ...(badges.length > 0 ? { badge: <OffyBadges badges={badges} /> } : {}),
     ...(user.discord
       ? { links: { discord: `@${user.discord.username}` } }
       : {}),
@@ -54,7 +54,7 @@ const EMPTY_PROFILE: ProfileCard = {
 };
 
 /**
- * Someone else's profile opened from a share link (`liner://profile?id=<username>`): the same
+ * Someone else's profile opened from a share link (`offy://profile?id=<username>`): the same
  * modal as the owner's, read only. A username nobody has, or a read that fails, says so in a toast
  * and closes.
  */

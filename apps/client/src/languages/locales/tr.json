@@ -1280,7 +1280,7 @@
         "title": "Kitaplığı eşitle",
         "description": "YouTube hesabındaki çalma listelerini kitaplıkta OFFY çalma listelerinin yanında göster."
       },
-      "sign_out_with_liner": {
+      "sign_out_with_offy": {
         "title": "OFFY ile çıkış yap",
         "description": "OFFY hesabından çıkış yaptığında YouTube'dan da çıkış yap."
       },

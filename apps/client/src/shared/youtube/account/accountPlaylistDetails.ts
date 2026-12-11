@@ -1,8 +1,8 @@
 import type { CatalogPlaylistDetails } from "@/shared/contracts";
 import { findFirst } from "@/shared/utils/json";
-import { getText } from "@liner/ytmusic";
-import { videoThumbnailCover } from "@liner/ytmusic";
-import { parseDurationMs } from "@liner/ytmusic";
+import { getText } from "@offy/ytmusic";
+import { videoThumbnailCover } from "@offy/ytmusic";
+import { parseDurationMs } from "@offy/ytmusic";
 import { browseTvTiles } from "./tvBrowse";
 import { parsePlaylistAuthor } from "./playlistAuthor";
 import { lineBrowseId, lineText, type TvTile } from "./tvTiles";

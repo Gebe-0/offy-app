@@ -11,7 +11,7 @@ Owns native desktop integration, security boundaries, local storage protocols, u
 | `ipc-guard.ts`                                  | Centralized `handleTrusted` / `onTrusted` sender, frame, and app-origin checks                            |
 | `auth-session-store.ts` & `auth-session-ipc.ts` | OS keyring-encrypted auth session persistence (memory-only when unavailable) and main-owned token refresh |
 | `audio-cache/`                                  | Main-process disk audio cache (`userData/audio-cache/`, up to 3 GB LRU)                                   |
-| `local-tracks/`                                 | Local file import, metadata extraction, and `liner-local://` custom protocol (local, saved, cached audio) |
+| `local-tracks/`                                 | Local file import, metadata extraction, and `offy-local://` custom protocol (local, saved, cached audio)  |
 | `saved-tracks/`                                 | Offline downloaded tracks persisted on disk                                                               |
 | `storage-ipc.ts`                                | Storage stats and safe Chromium session / disk cache cleanup                                              |
 | `updater-ipc.ts` & `release-verify.ts`          | Signed `electron-updater` flow with Ed25519 + SHA-256 verification                                        |

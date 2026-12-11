@@ -3,11 +3,11 @@ import {
   type SearchResult,
   type SearchType,
   type SoundCloudRequestOptions,
-} from "@liner/soundcloud";
+} from "@offy/soundcloud";
 import type { JsonRecord } from "@/shared/utils/json";
 import { downloadHlsAudio } from "./soundcloudHls";
 
-// the app's one soundcloud client (@liner/soundcloud): one client id for every request, hls
+// the app's one soundcloud client (@offy/soundcloud): one client id for every request, hls
 // streams downloaded on the app's workers
 export const soundcloud = createSoundCloud({ downloadHls: downloadHlsAudio });
 
@@ -32,7 +32,7 @@ export {
   type SoundCloudSearchTrack,
   type SoundCloudUnavailableReason,
   type SoundCloudUrlStream,
-} from "@liner/soundcloud";
+} from "@offy/soundcloud";
 
 export function fetchSoundCloudApi(
   pathOrUrl: string,

@@ -57,7 +57,7 @@ import {
 } from "@/features/lyrics";
 import { preloadCoverArt } from "@/features/covers";
 import { preloadArtistAvatars } from "@/features/artist/lib/artistAvatar";
-import { linerDb, type CachedLyricsRecord } from "@/shared/storage";
+import { offyDb, type CachedLyricsRecord } from "@/shared/storage";
 import { debouncedStorage } from "@/shared/utils/storage";
 import { showToast } from "@/shared/ui";
 import { createTranslatorSync, getStoredLocale } from "@/languages";
@@ -164,7 +164,7 @@ function lyricsHint(track: Track): LyricsHint {
 }
 
 function radioSourceLabel(source: RadioSource): string {
-  return source === "liner"
+  return source === "offy"
     ? "OFFY radio"
     : `${source.toUpperCase()} radio (fallback)`;
 }
@@ -939,7 +939,7 @@ class PlayerEngine {
     const store = usePlayerStore.getState();
     const wasLoading = store.status === "loading";
     const audioEl = document.getElementById(
-      "liner-audio",
+      "offy-audio",
     ) as HTMLAudioElement | null;
     if (!wasLoading && audioEl && !Number.isNaN(audioEl.currentTime)) {
       store.setPosition(Math.round(audioEl.currentTime * 1000));
@@ -1752,7 +1752,7 @@ class PlayerEngine {
             k: batch,
           })
         ).items;
-        source = "liner";
+        source = "offy";
       } else {
         const response = await api.getRadio(seedTrackId, {
           history: historyIds.slice(-20),
@@ -1842,7 +1842,7 @@ class PlayerEngine {
       void this.prefetchLyrics(nextTrack.id, lyricsHint(nextTrack));
     }
 
-    void linerDb.putTrack(nextTrack);
+    void offyDb.putTrack(nextTrack);
 
     if (playerRuntime) {
       void playerRuntime.preloadTrack(nextTrack);
@@ -1862,7 +1862,7 @@ class PlayerEngine {
 
     const prefetchPromise = (async () => {
       try {
-        const existing = await linerDb.getLyrics(trackId);
+        const existing = await offyDb.getLyrics(trackId);
         if (existing) {
           const lastChecked = existing.lastCheckedAt || 0;
           if (Date.now() - lastChecked < lyricsTtlMs(existing.syncLevel)) {
@@ -1890,7 +1890,7 @@ class PlayerEngine {
             if (event.type === "validator") {
               etag = event.etag;
             } else if (event.type === "unchanged") {
-              void linerDb.updateLyricsChecked(trackId);
+              void offyDb.updateLyricsChecked(trackId);
               return;
             } else if (event.type === "provider" && event.status === "found") {
               const candidate = event.candidate;
@@ -1920,7 +1920,7 @@ class PlayerEngine {
 
         if (bestCandidate && shouldCacheLyricsCandidate(bestCandidate)) {
           lyricsCache.set(trackId, bestCandidate, providers);
-          void linerDb.putLyrics({
+          void offyDb.putLyrics({
             trackId,
             syncLevel: bestCandidate.syncLevel,
             quality: bestCandidate.quality.total,
@@ -2021,7 +2021,7 @@ class PlayerEngine {
       memoryCached || null;
     if (!cached) {
       try {
-        cached = await linerDb.getLyrics(trackId);
+        cached = await offyDb.getLyrics(trackId);
       } catch {
         cached = null;
       }
@@ -2085,7 +2085,7 @@ class PlayerEngine {
         return;
       }
 
-      void linerDb.updateLyricsChecked(trackId);
+      void offyDb.updateLyricsChecked(trackId);
     } else {
       lyricsStore.setLyricsState({
         lyricsLoading: true,
@@ -2107,7 +2107,7 @@ class PlayerEngine {
         await this.inFlightLyricsPrefetches.get(trackId);
         if (token !== this.lyricsLoadToken || controller.signal.aborted) return;
         const freshCached =
-          lyricsCache.get(trackId) || (await linerDb.getLyrics(trackId));
+          lyricsCache.get(trackId) || (await offyDb.getLyrics(trackId));
         if (freshCached && freshCached.candidate) {
           const parsed = parseRawLyrics(
             freshCached.candidate.lyrics.content,
@@ -2136,7 +2136,7 @@ class PlayerEngine {
     try {
       // a text we already show is asked about with its ETag: 304 keeps it, anything else replaces it
       const heldEtag = cached
-        ? (await linerDb.getLyrics(trackId))?.etag
+        ? (await offyDb.getLyrics(trackId))?.etag
         : undefined;
       if (token !== this.lyricsLoadToken || controller.signal.aborted) return;
       let etag: string | undefined;
@@ -2200,7 +2200,7 @@ class PlayerEngine {
             });
             if (shouldCacheLyricsCandidate(candidate)) {
               lyricsCache.set(trackId, candidate, updatedProviders);
-              void linerDb.putLyrics({
+              void offyDb.putLyrics({
                 trackId,
                 syncLevel: candidate.syncLevel,
                 quality: candidate.quality.total,
@@ -2240,7 +2240,7 @@ class PlayerEngine {
             const currentProviders =
               useLyricsStore.getState().availableProviders;
             lyricsCache.set(trackId, bestCandidate, currentProviders);
-            void linerDb.putLyrics({
+            void offyDb.putLyrics({
               trackId,
               syncLevel: bestCandidate.syncLevel,
               quality: bestCandidate.quality.total,

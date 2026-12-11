@@ -579,5 +579,4 @@ const isAllowedAppOrigin = (() => {
 
 if (isAllowedAppOrigin) {
   contextBridge.exposeInMainWorld("offyElectron", api);
-  contextBridge.exposeInMainWorld("linerElectron", api);
 }

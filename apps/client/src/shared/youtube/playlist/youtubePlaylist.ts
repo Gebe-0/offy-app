@@ -1,7 +1,7 @@
 import {
   extractInnertubeContinuationToken,
   fetchInnertubeContinuation,
-} from "@liner/ytmusic";
+} from "@offy/ytmusic";
 import { postInnertube } from "../innertube/innertubeClient";
 import {
   parseYoutubePlaylistHeader,

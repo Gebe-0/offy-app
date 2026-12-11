@@ -2,7 +2,7 @@ import {
   createInnertubeRequest,
   userContext,
   type InnertubeRequestOptions,
-} from "@liner/ytmusic";
+} from "@offy/ytmusic";
 import {
   getClientVisitorData,
   resetClientVisitorData,
@@ -19,7 +19,7 @@ export {
   WEB_REMIX_PROFILE,
   type InnertubeProfile,
   type InnertubeRequestOptions,
-} from "@liner/ytmusic";
+} from "@offy/ytmusic";
 export { USER_AGENT_HEADER_OVERRIDE };
 
 export type InnertubeEndpoint =
@@ -32,7 +32,7 @@ export function buildUserContext(
   return userContext(authorization ? getYoutubePageId() : null);
 }
 
-// every InnerTube request of the app (@liner/ytmusic): visitor data of this ip, the signed-in
+// every InnerTube request of the app (@offy/ytmusic): visitor data of this ip, the signed-in
 // account's OAuth header for profiles that accept it, the user agent through electron's header
 const request = createInnertubeRequest({
   visitorData: getClientVisitorData,

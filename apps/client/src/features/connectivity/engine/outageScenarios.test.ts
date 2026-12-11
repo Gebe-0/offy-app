@@ -12,7 +12,7 @@ vi.mock("@/languages", () => ({
 
 function installProbe(result: NetProbeResult) {
   const probeNetwork = vi.fn(async () => result);
-  Object.assign(window, { linerElectron: { probeNetwork } });
+  Object.assign(window, { offyElectron: { probeNetwork } });
   return probeNetwork;
 }
 
@@ -38,7 +38,7 @@ describe("connectivity scenarios", () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    delete (window as { linerElectron?: unknown }).linerElectron;
+    delete (window as { offyElectron?: unknown }).offyElectron;
   });
 
   it("Scenario 1: opens ISP-blocked modal once when Cloudflare/API and YouTube are reset", async () => {

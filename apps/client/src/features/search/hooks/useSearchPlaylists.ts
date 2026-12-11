@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type ApiPlaylist } from "@/shared/api";
 import {
-  toLinerPlaylistItem,
-  type LinerPlaylistSearchResultItem,
+  toOffyPlaylistItem,
+  type OffyPlaylistSearchResultItem,
 } from "./useSearchAll";
 
 export type MixedPlaylistSearchItem =
-  ApiPlaylist | LinerPlaylistSearchResultItem;
+  ApiPlaylist | OffyPlaylistSearchResultItem;
 
 export interface UseSearchPlaylistsOptions {
   enabled?: boolean;
@@ -25,15 +25,15 @@ export interface UseSearchPlaylistsResult {
 
 function mixPlaylists(
   ytPlaylists: ApiPlaylist[],
-  linerPlaylists: LinerPlaylistSearchResultItem[],
+  offyPlaylists: OffyPlaylistSearchResultItem[],
 ): MixedPlaylistSearchItem[] {
-  if (linerPlaylists.length === 0) return ytPlaylists;
-  if (ytPlaylists.length === 0) return linerPlaylists;
-  // Interleave Liner public playlists with YouTube playlists
+  if (offyPlaylists.length === 0) return ytPlaylists;
+  if (ytPlaylists.length === 0) return offyPlaylists;
+  // Interleave OFFY public playlists with YouTube playlists
   const out: MixedPlaylistSearchItem[] = [];
-  const max = Math.max(ytPlaylists.length, linerPlaylists.length);
+  const max = Math.max(ytPlaylists.length, offyPlaylists.length);
   for (let i = 0; i < max; i += 1) {
-    if (i < linerPlaylists.length) out.push(linerPlaylists[i]);
+    if (i < offyPlaylists.length) out.push(offyPlaylists[i]);
     if (i < ytPlaylists.length) out.push(ytPlaylists[i]);
   }
   return out;
@@ -60,7 +60,7 @@ export function useSearchPlaylists(
     if (requestId !== latestRequestIdRef.current) return;
     setLoading(true);
     try {
-      const [ytRes, linerRes] = await Promise.allSettled([
+      const [ytRes, offyRes] = await Promise.allSettled([
         api.search(q, "playlist"),
         api.searchPublicPlaylists(q, 10),
       ]);
@@ -72,14 +72,14 @@ export function useSearchPlaylists(
               (it): it is ApiPlaylist => it.type === "playlist",
             )
           : [];
-      const linerPlaylists =
-        linerRes.status === "fulfilled"
-          ? (linerRes.value.items ?? []).map(toLinerPlaylistItem)
+      const offyPlaylists =
+        offyRes.status === "fulfilled"
+          ? (offyRes.value.items ?? []).map(toOffyPlaylistItem)
           : [];
 
       const bothFailed =
-        ytRes.status === "rejected" && linerRes.status === "rejected";
-      setPlaylists(mixPlaylists(ytPlaylists, linerPlaylists));
+        ytRes.status === "rejected" && offyRes.status === "rejected";
+      setPlaylists(mixPlaylists(ytPlaylists, offyPlaylists));
       setError(bothFailed ? new Error(String(ytRes.reason)) : null);
       setPartialWarning(undefined);
       lastFetchedQueryRef.current = bothFailed ? "" : q;

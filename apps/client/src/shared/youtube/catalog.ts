@@ -6,7 +6,7 @@ import {
   type InnertubeSearchFilter,
   type SearchResult,
   type SearchType,
-} from "@liner/ytmusic";
+} from "@offy/ytmusic";
 import { fetchYoutubeAccountPlaylist } from "./account/accountPlaylistDetails";
 import { isAccountPlaylistId } from "./account/accountPlaylists";
 import { isYoutubeSignedIn } from "./auth/youtubeAuthSession";
@@ -19,7 +19,7 @@ const request: InnertubeRequest = (endpoint, body, options) =>
   postInnertube(endpoint as InnertubeEndpoint, body, options);
 
 /**
- * The app's YouTube Music catalog (@liner/ytmusic) on its InnerTube transport; the signed-in
+ * The app's YouTube Music catalog (@offy/ytmusic) on its InnerTube transport; the signed-in
  * account's own playlists are read through its tv session.
  */
 export const innertubeCatalog = createYouTubeMusic({

@@ -44,14 +44,14 @@ const BADGE_ICONS: Record<BadgeKind | "role", { dark: string; light: string }> =
     role: { dark: role, light: roleLight },
   };
 
-interface LinerBadgeProps {
+interface OffyBadgeProps {
   badge: ProfileBadge;
   /** px; leave it out inside a fitted strip to follow the text's cap height */
   size?: number;
   className?: string;
 }
 
-export function LinerBadge({ badge, size, className }: LinerBadgeProps) {
+export function OffyBadge({ badge, size, className }: OffyBadgeProps) {
   const kind = badgeKindOf(badge.id);
   const icon = BADGE_ICONS[kind ?? "role"];
 
@@ -61,8 +61,8 @@ export function LinerBadge({ badge, size, className }: LinerBadgeProps) {
       aria-label={badge.name}
       role="img"
       className={cn(
-        "liner-badge",
-        kind ? `liner-badge--${kind}` : "liner-badge--role",
+        "offy-badge",
+        kind ? `offy-badge--${kind}` : "offy-badge--role",
         className,
       )}
       style={
@@ -72,13 +72,13 @@ export function LinerBadge({ badge, size, className }: LinerBadgeProps) {
       }
     >
       <img
-        className="liner-badge__light"
+        className="offy-badge__light"
         src={icon.light}
         alt=""
         draggable={false}
       />
       <img
-        className="liner-badge__dark"
+        className="offy-badge__dark"
         src={icon.dark}
         alt=""
         draggable={false}
@@ -87,7 +87,7 @@ export function LinerBadge({ badge, size, className }: LinerBadgeProps) {
   );
 }
 
-interface LinerBadgesProps {
+interface OffyBadgesProps {
   badges: ProfileBadge[];
   /**
    * px per badge. Leave it out to make the strip exactly as tall as the
@@ -98,15 +98,13 @@ interface LinerBadgesProps {
   className?: string;
 }
 
-export function LinerBadges({ badges, size, className }: LinerBadgesProps) {
+export function OffyBadges({ badges, size, className }: OffyBadgesProps) {
   if (badges.length === 0) return null;
 
   return (
-    <span
-      className={cn("liner-badges", !size && "liner-badges--fit", className)}
-    >
+    <span className={cn("offy-badges", !size && "offy-badges--fit", className)}>
       {badges.map((badge) => (
-        <LinerBadge key={badge.id} badge={badge} size={size} />
+        <OffyBadge key={badge.id} badge={badge} size={size} />
       ))}
     </span>
   );

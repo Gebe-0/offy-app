@@ -1,10 +1,10 @@
 export {
-  linerDb,
+  offyDb,
   type CachedTrackRecord,
   type CachedAudioRecord,
   type CachedLyricsRecord,
   type CachedArtistRecord,
-} from "./linerDb";
+} from "./offyDb";
 export {
   audioCache,
   AUDIO_CACHE_LIMIT_STORAGE_KEY,

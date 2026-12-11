@@ -6,7 +6,7 @@ import {
   type PublicProfileSearchItem,
 } from "@/shared/api";
 
-export interface LinerProfileSearchResultItem {
+export interface OffyProfileSearchResultItem {
   type: "profile";
   id: string;
   username: string | null;
@@ -16,9 +16,9 @@ export interface LinerProfileSearchResultItem {
   bio: string | null;
 }
 
-export interface LinerPlaylistSearchResultItem {
+export interface OffyPlaylistSearchResultItem {
   type: "playlist";
-  isLinerPlaylist: true;
+  isOffyPlaylist: true;
   id: string;
   title: string;
   coverUrl: string;
@@ -29,7 +29,7 @@ export interface LinerPlaylistSearchResultItem {
 }
 
 export type MixedSearchAllItem =
-  ApiSearchItem | LinerProfileSearchResultItem | LinerPlaylistSearchResultItem;
+  ApiSearchItem | OffyProfileSearchResultItem | OffyPlaylistSearchResultItem;
 
 export interface UseSearchAllOptions {
   enabled: boolean;
@@ -47,7 +47,7 @@ export interface UseSearchAllResult {
 
 function toProfileItem(
   profile: PublicProfileSearchItem,
-): LinerProfileSearchResultItem {
+): OffyProfileSearchResultItem {
   return {
     type: "profile",
     id: profile.id,
@@ -60,15 +60,15 @@ function toProfileItem(
   };
 }
 
-export function toLinerPlaylistItem(
+export function toOffyPlaylistItem(
   entry: PublicPlaylistSearchItem,
-): LinerPlaylistSearchResultItem {
+): OffyPlaylistSearchResultItem {
   const owner =
     entry.owner.displayName ||
     (entry.owner.username ? `@${entry.owner.username}` : "");
   return {
     type: "playlist",
-    isLinerPlaylist: true,
+    isOffyPlaylist: true,
     id: entry.playlist.id,
     title: entry.playlist.title,
     coverUrl: entry.playlist.coverUrls[0] ?? "",
@@ -82,8 +82,8 @@ export function toLinerPlaylistItem(
 function mixAllResults(
   q: string,
   catalogItems: ApiSearchItem[],
-  profiles: LinerProfileSearchResultItem[],
-  linerPlaylists: LinerPlaylistSearchResultItem[],
+  profiles: OffyProfileSearchResultItem[],
+  offyPlaylists: OffyPlaylistSearchResultItem[],
 ): MixedSearchAllItem[] {
   const cleanQuery = q.trim().replace(/^@+/, "").toLowerCase();
   const isHandleQuery = q.trim().startsWith("@");
@@ -96,21 +96,21 @@ function mixAllResults(
     return [
       ...profiles.slice(0, 3),
       ...catalogItems.slice(0, 4),
-      ...linerPlaylists.slice(0, 2),
+      ...offyPlaylists.slice(0, 2),
       ...catalogItems.slice(4),
       ...profiles.slice(3),
-      ...linerPlaylists.slice(2),
+      ...offyPlaylists.slice(2),
     ];
   }
 
-  // Otherwise interleave top Liner users & public playlists naturally after top catalog hits
+  // Otherwise interleave top OFFY users & public playlists naturally after top catalog hits
   return [
     ...catalogItems.slice(0, 3),
     ...profiles.slice(0, 2),
-    ...linerPlaylists.slice(0, 2),
+    ...offyPlaylists.slice(0, 2),
     ...catalogItems.slice(3),
     ...profiles.slice(2),
-    ...linerPlaylists.slice(2),
+    ...offyPlaylists.slice(2),
   ];
 }
 
@@ -146,12 +146,12 @@ export function useSearchAll(
         profilesRes.status === "fulfilled"
           ? (profilesRes.value.items ?? []).map(toProfileItem)
           : [];
-      const linerPlaylists =
+      const offyPlaylists =
         playlistsRes.status === "fulfilled"
-          ? (playlistsRes.value.items ?? []).map(toLinerPlaylistItem)
+          ? (playlistsRes.value.items ?? []).map(toOffyPlaylistItem)
           : [];
 
-      setItems(mixAllResults(q, catalogItems, profiles, linerPlaylists));
+      setItems(mixAllResults(q, catalogItems, profiles, offyPlaylists));
       setPartialWarning(undefined);
       lastFetchedQueryRef.current = q;
       setHasLoaded(true);

@@ -900,7 +900,7 @@
       "sign_in": "Iniciar sesión",
       "signed_out_title": "Sin sesión iniciada",
       "signed_out_description": "Inicia sesión para mantener activa la reproducción de YouTube",
-      "sign_out_with_liner": {
+      "sign_out_with_offy": {
         "title": "Cerrar sesión con OFFY",
         "description": "Cerrar también la sesión de YouTube cuando cierres sesión en tu cuenta de OFFY."
       }

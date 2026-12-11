@@ -1,7 +1,7 @@
-# @liner/ytmusic
+# @offy/ytmusic
 
 A YouTube Music catalog client over InnerTube (the `WEB_REMIX` web client of music.youtube.com):
-search, artists, albums, playlists, tracks and radio, in the shapes of the Liner api's `Track`
+search, artists, albums, playlists, tracks and radio, in the shapes of the OFFY api's `Track`
 (unknown values are `null` or left out). Rows that show a play count carry it as `plays`.
 
 No playback and no sign-in live here: the app passes them in.
@@ -11,7 +11,7 @@ import {
   createInnertubeRequest,
   createVisitorDataStore,
   createYouTubeMusic,
-} from "@liner/ytmusic";
+} from "@offy/ytmusic";
 
 const visitor = createVisitorDataStore();
 const request = createInnertubeRequest({

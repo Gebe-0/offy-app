@@ -18,7 +18,7 @@ describe("SavedTrackLibrary", () => {
 
   beforeEach(async () => {
     root = path.join(
-      await fs.mkdtemp(path.join(os.tmpdir(), "liner-saved-")),
+      await fs.mkdtemp(path.join(os.tmpdir(), "offy-saved-")),
       "saved",
     );
   });

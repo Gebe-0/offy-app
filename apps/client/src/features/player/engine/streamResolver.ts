@@ -10,7 +10,7 @@ import {
   resolveSoundCloudStream,
   toSoundCloudTrackId,
 } from "@/shared/media/soundcloud";
-import { resolveLinerStream } from "@/shared/media/liner/linerPlayback";
+import { resolveOffyStream } from "@/shared/media/offy/offyPlayback";
 import { isLocalTrackId, localTrackAudioUrl } from "@/shared/media/local";
 import { savedAudioUrl, savedTrackRecord } from "@/shared/media/saved";
 import { isAbortError } from "@/shared/utils/abort";
@@ -18,7 +18,7 @@ import { log } from "@/shared/utils/logger";
 import { rememberStreamOrigin } from "./nowPlayingLog";
 import {
   fromInnertubeStream,
-  fromLinerStream,
+  fromOffyStream,
   fromSoundCloudStream,
   fromTvProgressiveStream,
   fromTvStream,
@@ -146,10 +146,10 @@ async function resolveYoutubeTrack(
       `album row ${rowVideoId} is a ${track.audioVariant}, playing the song ${songId}`,
     );
   const videoId = songId ?? rowVideoId;
-  const liner = await resolveLinerStream(videoId, signal);
-  if (liner) {
-    log("cyan", "playback", `resolved liner audio (r2) for "${track.title}"`);
-    const stream = fromLinerStream(liner, track);
+  const offy = await resolveOffyStream(videoId, signal);
+  if (offy) {
+    log("cyan", "playback", `resolved offy audio (r2) for "${track.title}"`);
+    const stream = fromOffyStream(offy, track);
     stream.resolvedVideoId = videoId;
     return stream;
   }

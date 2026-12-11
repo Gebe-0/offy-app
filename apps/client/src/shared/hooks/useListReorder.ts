@@ -27,7 +27,7 @@ export interface UseListReorderReturn<T> {
 
 declare global {
   interface Window {
-    __linerWasDragging?: boolean;
+    __offyWasDragging?: boolean;
   }
 }
 
@@ -183,7 +183,7 @@ export function useListReorder<T>({
           draggedItemRef.current = item;
 
           if (typeof window !== "undefined") {
-            window.__linerWasDragging = true;
+            window.__offyWasDragging = true;
           }
 
           setIsDragging(true);
@@ -250,7 +250,7 @@ export function useListReorder<T>({
           setTimeout(() => {
             window.removeEventListener("click", suppressClick, true);
             if (typeof window !== "undefined") {
-              window.__linerWasDragging = false;
+              window.__offyWasDragging = false;
             }
           }, 400);
         }
@@ -282,7 +282,7 @@ export function useListReorder<T>({
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       if (typeof window !== "undefined") {
-        window.__linerWasDragging = false;
+        window.__offyWasDragging = false;
       }
     };
   }, [stopAutoScroll]);

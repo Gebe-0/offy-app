@@ -6,7 +6,7 @@ const PLAYER_VARIANTS = [
   "tv-player-ias.vflset/tv-player-ias.js",
 ];
 const SKIPPED_METHODS = new Set(["constructor", "set", "get", "clone"]);
-const PROBE_URL = "https://youtube.com/watch?v=liner";
+const PROBE_URL = "https://youtube.com/watch?v=offy";
 
 interface PlayerUrl {
   set: (key: string, value: string) => void;
@@ -60,7 +60,7 @@ async function loadPlayer(playerId: string): Promise<LoadedPlayer> {
   const body = wrapperBody(parseScript(source, { ranges: true }));
   const factory = findUrlFactory(body.body);
   if (!factory) throw new Error("YouTube TV player url factory not found");
-  const exportName = `__linerUrlFactory_${playerId.replace(/\W/g, "_")}`;
+  const exportName = `__offyUrlFactory_${playerId.replace(/\W/g, "_")}`;
   const end = (body.range?.[1] ?? source.length) - 1;
   const instrumented = `${source.slice(0, end)};globalThis.${exportName}=${factory.name};${source.slice(end)}`;
   new Function(instrumented).call(globalThis);

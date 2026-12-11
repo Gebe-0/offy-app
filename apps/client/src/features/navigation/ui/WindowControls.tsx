@@ -60,7 +60,7 @@ export default function WindowControls({
     usesNativeControls,
   } = useWindowState();
 
-  const isHyprland = window.linerElectron?.isHyprland ?? false;
+  const isHyprland = window.offyElectron?.isHyprland ?? false;
   const isMinimizeDisabled = isWindowFullScreen || isHyprland;
 
   const handleMinimize = () => {
@@ -71,7 +71,7 @@ export default function WindowControls({
   };
 
   const handleMaximize = () => {
-    window.linerElectron?.toggleMaximize();
+    window.offyElectron?.toggleMaximize();
   };
 
   const handleClose = () => {

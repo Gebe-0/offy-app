@@ -1,14 +1,14 @@
 import { MenuSelect } from "@/shared/ui";
 import { useTranslation, LOCALE_OPTIONS } from "@/languages";
 import logo from "@/assets/logo.svg";
-import { DitheredLinerArt } from "./DitheredLinerArt";
+import { DitheredOffyArt } from "./DitheredOffyArt";
 
 export function LoginBrandPanel() {
   const { locale, setLocale, t } = useTranslation();
 
   return (
     <aside className="relative hidden h-full flex-col justify-between overflow-hidden p-[28px] md:flex">
-      <DitheredLinerArt />
+      <DitheredOffyArt />
 
       <div className="relative z-10 flex items-center">
         <img

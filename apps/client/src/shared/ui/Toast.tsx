@@ -105,7 +105,7 @@ export function showToast(
     maybeOptions,
   );
   window.dispatchEvent(
-    new CustomEvent("liner:toast", {
+    new CustomEvent("offy:toast", {
       detail: { message, variant, options },
     }),
   );
@@ -114,7 +114,7 @@ export function showToast(
 export function dismissToast(id: string | number) {
   if (typeof window === "undefined") return;
   window.dispatchEvent(
-    new CustomEvent("liner:toast-dismiss", {
+    new CustomEvent("offy:toast-dismiss", {
       detail: { id },
     }),
   );
@@ -562,8 +562,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         toastCore(detail.message, detail.variant, detail.options);
       }
     };
-    window.addEventListener("liner:toast", handleCustomToast);
-    return () => window.removeEventListener("liner:toast", handleCustomToast);
+    window.addEventListener("offy:toast", handleCustomToast);
+    return () => window.removeEventListener("offy:toast", handleCustomToast);
   }, [toastCore]);
 
   useEffect(() => {
@@ -573,9 +573,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         remove(detail.id);
       }
     };
-    window.addEventListener("liner:toast-dismiss", handleDismissToast);
+    window.addEventListener("offy:toast-dismiss", handleDismissToast);
     return () =>
-      window.removeEventListener("liner:toast-dismiss", handleDismissToast);
+      window.removeEventListener("offy:toast-dismiss", handleDismissToast);
   }, [remove]);
 
   const visibleToasts = toasts.slice(0, 3);

@@ -31,7 +31,7 @@ export const useWavePrefsStore = create<WavePrefsState>()(
         set({ userId, styleId, discovery }),
     }),
     {
-      name: "liner_wave_prefs_v2",
+      name: "offy_wave_prefs_v2",
       storage: createJSONStorage(() => debouncedStorage),
       partialize: (state): WavePrefsSnapshot => ({
         userId: state.userId,

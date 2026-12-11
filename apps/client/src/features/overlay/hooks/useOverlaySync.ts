@@ -60,16 +60,16 @@ export function useOverlaySync() {
 
   // Sync auth status to Electron overlay manager
   useEffect(() => {
-    window.linerElectron?.setOverlayAuthenticated?.(isAuthenticated);
+    window.offyElectron?.setOverlayAuthenticated?.(isAuthenticated);
     if (!isAuthenticated) {
-      window.linerElectron?.closeOverlay?.();
+      window.offyElectron?.closeOverlay?.();
     }
   }, [isAuthenticated]);
 
   // Sync settings on mount
   useEffect(() => {
     const s = useOverlaySettingsStore.getState();
-    window.linerElectron?.updateOverlaySettings?.({
+    window.offyElectron?.updateOverlaySettings?.({
       enabled: s.enabled,
       position: s.position,
       shortcut: s.shortcut,
@@ -83,10 +83,10 @@ export function useOverlaySync() {
     const handleAuthChange = () => {
       const session = getAuthSession();
       const authed = Boolean(session);
-      window.linerElectron?.setOverlayAuthenticated?.(authed);
+      window.offyElectron?.setOverlayAuthenticated?.(authed);
       if (!authed) {
-        window.linerElectron?.closeOverlay?.();
-        window.linerElectron?.sendOverlayAction?.({ type: "closeOverlay" });
+        window.offyElectron?.closeOverlay?.();
+        window.offyElectron?.sendOverlayAction?.({ type: "closeOverlay" });
       }
     };
     window.addEventListener("auth:changed", handleAuthChange);
@@ -97,9 +97,9 @@ export function useOverlaySync() {
 
   // Listen for actions from overlay
   useEffect(() => {
-    if (!window.linerElectron?.onOverlayAction) return;
+    if (!window.offyElectron?.onOverlayAction) return;
 
-    const cleanup = window.linerElectron.onOverlayAction(
+    const cleanup = window.offyElectron.onOverlayAction(
       (action: OverlayAction) => {
         switch (action.type) {
           case "togglePlay":
@@ -220,7 +220,7 @@ export function useOverlaySync() {
   }, []);
 
   useEffect(() => {
-    if (!window.linerElectron?.overlayUpdateState) return;
+    if (!window.offyElectron?.overlayUpdateState) return;
     if (!isAuthenticated) return;
 
     const artistName =
@@ -277,7 +277,7 @@ export function useOverlaySync() {
       rate,
       playing: status === "playing",
     };
-    window.linerElectron.overlayUpdateState(payload);
+    window.offyElectron.overlayUpdateState(payload);
   }, [
     isAuthenticated,
     status,

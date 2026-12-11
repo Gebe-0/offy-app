@@ -64,7 +64,7 @@ describe("downloadAudioBytes", () => {
     const fetchSpy = rangeServer();
     await expect(downloadAudioBytes(STREAM_URL)).resolves.toEqual(source);
     await expect(
-      downloadAudioBytes("https://api.tryliner.fun/v1/playback/pb/media", {
+      downloadAudioBytes("https://api.offy.app/v1/playback/pb/media", {
         contentLength: 2500,
       }),
     ).resolves.toEqual(source);
@@ -79,7 +79,7 @@ describe("downloadAudioBytes", () => {
       }),
     );
     await expect(
-      downloadAudioBytes("https://api.tryliner.fun/v1/playback/pb/media"),
+      downloadAudioBytes("https://api.offy.app/v1/playback/pb/media"),
     ).resolves.toBeNull();
   });
 });

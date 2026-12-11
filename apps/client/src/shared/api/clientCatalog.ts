@@ -37,8 +37,8 @@ export function withoutRepeatedRecordings(
   });
 }
 
-// the catalog lives only on the client: youtube music (@liner/ytmusic) and soundcloud
-// (@liner/soundcloud) from the user's own connection; the api reads nothing but liked, added
+// the catalog lives only on the client: youtube music (@offy/ytmusic) and soundcloud
+// (@offy/soundcloud) from the user's own connection; the api reads nothing but liked, added
 // and played tracks by id. Soundcloud ids (`sc:`, `sc_user_`, `sc_playlist_`) go to soundcloud,
 // everything else goes to youtube music.
 export const clientCatalog = {

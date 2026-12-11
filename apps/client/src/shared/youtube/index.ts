@@ -1,5 +1,5 @@
 export { innertubeCatalog, searchCatalog, searchRaw } from "./catalog";
-export type { RadioOptions, InnertubeSearchFilter } from "@liner/ytmusic";
+export type { RadioOptions, InnertubeSearchFilter } from "@offy/ytmusic";
 export {
   resolveDirectAudioStream,
   toVideoId,
@@ -17,8 +17,8 @@ export {
   isJunkVideo,
   matchesQueryWell,
   normalizeSearchText,
-} from "@liner/ytmusic";
-export { videoThumbnailCover } from "@liner/ytmusic";
+} from "@offy/ytmusic";
+export { videoThumbnailCover } from "@offy/ytmusic";
 export {
   downloadAudioBytes,
   isGoogleVideoUrl,
@@ -36,7 +36,7 @@ export {
   parseDurationMs,
   parsePlayCount,
   toSquareArtworkUrl,
-} from "@liner/ytmusic";
+} from "@offy/ytmusic";
 export { initClientVisitorSession } from "./session/visitorSession";
 export {
   fetchYoutubePlaylist,
@@ -75,7 +75,7 @@ export {
 export {
   prefersAccountPlayback,
   prefersSignInPrompt,
-  prefersSignOutWithLiner,
+  prefersSignOutWithOffy,
   useYoutubePreferences,
 } from "./auth/youtubePreferences";
 export {
@@ -96,4 +96,4 @@ export {
   fetchYoutubeAccountPlaylists,
   type YoutubeAccountPlaylist,
 } from "./account/accountPlaylists";
-export { isAlbumPlaylistId } from "@liner/ytmusic";
+export { isAlbumPlaylistId } from "@offy/ytmusic";

@@ -52,7 +52,7 @@ type ThemeMode = "system" | "light" | "dark";
 export function AppearanceTab({ searchQuery }: { searchQuery?: string }) {
   const { t, locale, setLocale } = useTranslation();
   const { theme, setTheme } = useTheme();
-  const electron = typeof window !== "undefined" ? window.linerElectron : null;
+  const electron = typeof window !== "undefined" ? window.offyElectron : null;
   const [rememberWindowBounds, setRememberWindowBounds] = useState(false);
   const accent = useAccentStore((state) => state.accent);
   const setAccent = useAccentStore((state) => state.setAccent);

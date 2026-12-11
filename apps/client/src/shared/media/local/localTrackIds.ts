@@ -13,9 +13,9 @@ export function localFileId(trackId: string): string {
 }
 
 export function localTrackAudioUrl(trackId: string): string {
-  return `liner-local://audio/${localFileId(trackId)}`;
+  return `offy-local://audio/${localFileId(trackId)}`;
 }
 
 export function localTrackCoverUrl(fileId: string): string {
-  return `liner-local://cover/${fileId}`;
+  return `offy-local://cover/${fileId}`;
 }

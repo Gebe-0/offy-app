@@ -1,5 +1,5 @@
 /**
- * @liner/ytmusic — a YouTube Music catalog client over InnerTube (the WEB_REMIX web client):
+ * @offy/ytmusic — a YouTube Music catalog client over InnerTube (the WEB_REMIX web client):
  * search, artists, albums, playlists, tracks, radio, with play counts on the rows that show them.
  * No playback, no sign-in: the app passes those in through `createInnertubeRequest` and
  * `createYouTubeMusic`. See README.md for how to keep it working when youtube changes.

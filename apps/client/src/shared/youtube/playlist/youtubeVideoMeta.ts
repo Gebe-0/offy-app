@@ -1,7 +1,7 @@
 import { asArray, asRecord, recordAt, stringValue } from "@/shared/utils/json";
 import { rethrowIfAborted } from "@/shared/utils/abort";
 import { tryFetchJson } from "@/shared/api/tryFetch";
-import { getRuns } from "@liner/ytmusic";
+import { getRuns } from "@offy/ytmusic";
 import { postInnertube } from "../innertube/innertubeClient";
 
 export interface YoutubeVideoMeta {

@@ -17,10 +17,10 @@ export function FriendMark({ since }: { since?: string }) {
         date ? t("profile.friend_since", { date }) : t("profile.friend_status")
       }
       className={cn(
-        "liner-badges liner-badges--fit !bg-emerald-400/12 text-emerald-400",
+        "offy-badges offy-badges--fit !bg-emerald-400/12 text-emerald-400",
       )}
     >
-      <span className="liner-badge">
+      <span className="offy-badge">
         <UserCheckIcon width="100%" height="100%" />
       </span>
     </span>

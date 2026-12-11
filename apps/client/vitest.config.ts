@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [icons({ compiler: "jsx", jsx: "react" })],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
-    __LINER_CHANNEL__: JSON.stringify("production"),
+    __OFFY_CHANNEL__: JSON.stringify("production"),
   },
   test: {
     environment: "jsdom",

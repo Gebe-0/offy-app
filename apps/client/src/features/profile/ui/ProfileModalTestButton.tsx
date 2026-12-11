@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuthStore } from "@/features/auth";
 import { useMyBadges } from "@/features/discord";
-import { LinerBadges } from "@/entities/badge";
+import { OffyBadges } from "@/entities/badge";
 import type { ProfileBadge } from "@/shared/contracts";
 import type { PublicUser } from "@/entities/user";
 import { useTranslation } from "@/languages";
@@ -28,7 +28,7 @@ function ownProfile(
 ): ProfileCard {
   const username = user.username ?? "";
   return {
-    ...(badges.length > 0 ? { badge: <LinerBadges badges={badges} /> } : {}),
+    ...(badges.length > 0 ? { badge: <OffyBadges badges={badges} /> } : {}),
     // a few old accounts have neither a name nor a username: the email's name stands in
     displayName: user.displayName || username || emailName(user.email),
     username,

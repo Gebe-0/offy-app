@@ -1235,7 +1235,7 @@
       "signed_out_title": "Non connecté",
       "signed_out_description": "Connecte-toi pour maintenir le bon fonctionnement de la lecture YouTube",
       "section_account": "Compte",
-      "sign_out_with_liner": {
+      "sign_out_with_offy": {
         "title": "Se déconnecter avec OFFY",
         "description": "Se déconnecter aussi de YouTube lorsque tu te déconnectes de ton compte OFFY."
       }

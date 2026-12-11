@@ -38,7 +38,7 @@ export const useSidebarPrefsStore = create<SidebarPrefsState>()(
       setPinnedOnly: (pinnedOnly) => set({ pinnedOnly }),
     }),
     {
-      name: "liner_sidebar_prefs_v1",
+      name: "offy_sidebar_prefs_v1",
       storage: createJSONStorage(() => debouncedStorage),
       partialize: (state): SidebarPrefs => ({
         pinnedPlaylistIds: state.pinnedPlaylistIds,

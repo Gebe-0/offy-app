@@ -18,8 +18,8 @@ const handlePreventF11 = (e: KeyboardEvent) => {
   // behavior wired back through the same IPC the window controls use.
   e.preventDefault();
   if (e.repeat) return;
-  if (window.linerElectron?.platform === "linux") {
-    void window.linerElectron.toggleFullScreen?.();
+  if (window.offyElectron?.platform === "linux") {
+    void window.offyElectron.toggleFullScreen?.();
   }
 };
 
@@ -78,7 +78,7 @@ export function useWindowState(): WindowStateHookResult {
       }
     };
 
-    if (!window.linerElectron) {
+    if (!window.offyElectron) {
       checkBrowserFullscreen();
       const handleFullscreenChange = () => checkBrowserFullscreen();
       document.addEventListener("fullscreenchange", handleFullscreenChange);
@@ -102,7 +102,7 @@ export function useWindowState(): WindowStateHookResult {
 
     // Hydrate initial os window state from electron
     const initialQuerySeq = pushSeq;
-    window.linerElectron
+    window.offyElectron
       .isFullScreen?.()
       .then((fs) => {
         if (mounted && pushSeq === initialQuerySeq && typeof fs === "boolean") {
@@ -111,7 +111,7 @@ export function useWindowState(): WindowStateHookResult {
       })
       .catch(() => {});
 
-    window.linerElectron
+    window.offyElectron
       .isMaximized?.()
       .then((max) => {
         if (
@@ -125,7 +125,7 @@ export function useWindowState(): WindowStateHookResult {
       .catch(() => {});
 
     // Live sync across os fullscreen transitions & maximize toggles
-    const unsubscribe = window.linerElectron.onWindowStateChange?.(
+    const unsubscribe = window.offyElectron.onWindowStateChange?.(
       (state: WindowState) => {
         if (mounted && state) {
           pushSeq++;
@@ -143,7 +143,7 @@ export function useWindowState(): WindowStateHookResult {
         setIsFullScreen(true);
       }
       const resizeSeq = pushSeq;
-      window.linerElectron
+      window.offyElectron
         ?.isMaximized?.()
         .then((max) => {
           if (mounted && pushSeq === resizeSeq && typeof max === "boolean") {
@@ -151,7 +151,7 @@ export function useWindowState(): WindowStateHookResult {
           }
         })
         .catch(() => {});
-      window.linerElectron
+      window.offyElectron
         ?.isFullScreen?.()
         .then((fs) => {
           if (mounted && pushSeq === resizeSeq && typeof fs === "boolean") {
@@ -168,7 +168,7 @@ export function useWindowState(): WindowStateHookResult {
         setIsFullScreen(true);
       } else {
         const querySeq = pushSeq;
-        window.linerElectron
+        window.offyElectron
           ?.isFullScreen?.()
           .then((fs) => {
             if (mounted && pushSeq === querySeq && typeof fs === "boolean") {
@@ -199,7 +199,7 @@ export function useWindowState(): WindowStateHookResult {
     isFullScreen,
     isEdgeToEdge,
     usesNativeControls:
-      isFullScreen && window.linerElectron?.platform === "darwin",
+      isFullScreen && window.offyElectron?.platform === "darwin",
   };
 }
 

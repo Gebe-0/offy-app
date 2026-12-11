@@ -4,7 +4,7 @@ import type {
   TvProgressiveAudioStream,
 } from "@/shared/youtube";
 import type { ResolvedSoundCloudStream } from "@/shared/media/soundcloud";
-import type { LinerAudioStream } from "@/shared/media/liner/linerPlayback";
+import type { OffyAudioStream } from "@/shared/media/offy/offyPlayback";
 import type { Track } from "@/shared/types";
 
 export type PlaybackSource =
@@ -30,7 +30,7 @@ export interface UrlPlaybackStream extends PlaybackStreamFormat {
   completed?: Promise<Blob>;
   needsFullSource?: () => boolean;
   release?: () => void;
-  fromLiner?: boolean;
+  fromOffy?: boolean;
 }
 
 export interface BufferedPlaybackStream extends PlaybackStreamFormat {
@@ -40,7 +40,7 @@ export interface BufferedPlaybackStream extends PlaybackStreamFormat {
   completed?: undefined;
   needsFullSource?: undefined;
   release?: undefined;
-  fromLiner?: undefined;
+  fromOffy?: undefined;
 }
 
 export type PlaybackStream = UrlPlaybackStream | BufferedPlaybackStream;
@@ -131,8 +131,8 @@ export function fromSoundCloudStream(
   };
 }
 
-export function fromLinerStream(
-  stream: LinerAudioStream,
+export function fromOffyStream(
+  stream: OffyAudioStream,
   track: PlayableTrack,
 ): PlaybackStream {
   const seconds = track.durationMs ? track.durationMs / 1000 : 0;
@@ -141,7 +141,7 @@ export function fromLinerStream(
     source: "r2",
     mimeType: stream.mimeType,
     codec: stream.codec ?? "opus",
-    fromLiner: true,
+    fromOffy: true,
     bitrate: seconds > 0 ? Math.round((stream.size * 8) / seconds) : 0,
     expiresAtMs: toTimestamp(stream.expiresAt),
     ...(stream.size ? { contentLength: stream.size } : {}),

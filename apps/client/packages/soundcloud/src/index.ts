@@ -1,5 +1,5 @@
 /**
- * @liner/soundcloud — a SoundCloud client over the public api-v2 with the web player's client
+ * @offy/soundcloud — a SoundCloud client over the public api-v2 with the web player's client
  * id: search, tracks (with `playback_count` as `plays`), artists, sets, related-track radio,
  * soundcloud.com links and playable streams. See README.md for what breaks and where.
  */

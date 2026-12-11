@@ -19,7 +19,7 @@ import {
 import { useSearchHistoryStore } from "@/features/search/store/searchHistoryStore";
 import { useDiscordLinkStore } from "@/features/discord/store/discordLinkStore";
 import { useImportStore } from "@/features/library/store/importStore";
-import { prefersSignOutWithLiner, signOutYoutube } from "@/shared/youtube";
+import { prefersSignOutWithOffy, signOutYoutube } from "@/shared/youtube";
 import { ensureSpotifyOwnerMatches, signOutSpotify } from "@/shared/spotify";
 
 let logoutInFlight: Promise<void> | null = null;
@@ -179,8 +179,8 @@ export const useAuthStore = create<AuthState>((set) => ({
       void useJamStore.getState().leaveJam();
       await clearPlayback();
       try {
-        window.linerElectron?.closeOverlay?.();
-        window.linerElectron?.sendOverlayAction?.({ type: "closeOverlay" });
+        window.offyElectron?.closeOverlay?.();
+        window.offyElectron?.sendOverlayAction?.({ type: "closeOverlay" });
       } catch {}
       if (
         typeof window !== "undefined" &&
@@ -188,7 +188,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       ) {
         window.location.hash = "#/";
       }
-      if (prefersSignOutWithLiner()) void signOutYoutube().catch(() => {});
+      if (prefersSignOutWithOffy()) void signOutYoutube().catch(() => {});
       await signOutSpotify().catch(() => {});
       queryCache.clear();
       clearScreenCache();

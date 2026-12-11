@@ -1,4 +1,5 @@
 import type { Track, TrackArtist } from "@/shared/types";
+
 import type {
   LyricsCandidate,
   LyricsProviderOption,
@@ -7,17 +8,23 @@ import type {
 
 export interface LyricsStoragePolicy {
   shouldCache: (candidate?: LyricsCandidate | null) => boolean;
+
   compare: (a: LyricsCandidate, b: LyricsCandidate) => number;
+
   merge: (
     providers: Record<string, LyricsCandidate>,
+
     candidate: LyricsCandidate,
   ) => void;
 }
 
 const DEFAULT_SYNC_RANK: Record<LyricsSyncLevel, number> = {
   plain: 0,
+
   line_level: 1,
+
   syllable_level: 2,
+
   word_level: 3,
 };
 
@@ -28,16 +35,24 @@ let lyricsStoragePolicy: LyricsStoragePolicy = {
       candidate.lyrics.content.trim().length > 0
     );
   },
+
   compare(a, b) {
     if (a.topPriority !== b.topPriority) return a.topPriority ? -1 : 1;
+
     const rankA = DEFAULT_SYNC_RANK[a.syncLevel] ?? 0;
+
     const rankB = DEFAULT_SYNC_RANK[b.syncLevel] ?? 0;
+
     if (rankA !== rankB) return rankB - rankA;
+
     return b.quality.total - a.quality.total;
   },
+
   merge(providers, candidate) {
     if (!lyricsStoragePolicy.shouldCache(candidate)) return;
+
     const key = (candidate.provider || "").trim().toLowerCase();
+
     providers[key] = candidate;
   },
 };
@@ -48,23 +63,37 @@ export function registerLyricsStoragePolicy(policy: LyricsStoragePolicy): void {
 
 export interface CachedTrackRecord {
   id: string;
+
   title: string;
+
   artists: string;
+
   artistId?: string;
+
   artistList?: TrackArtist[];
+
   albumTitle?: string;
+
   albumId?: string;
+
   coverUrl?: string;
+
   durationMs: number;
+
   savedAt: number;
 }
 
 export interface CachedAudioRecord {
   trackId: string;
+
   blob: Blob;
+
   mimeType: string;
+
   byteSize: number;
+
   savedAt: number;
+
   lastPlayedAt?: number;
 }
 
@@ -75,60 +104,93 @@ export type CachedAudioEntry = Pick<
 
 export interface CachedLyricsRecord {
   trackId: string;
+
   syncLevel: LyricsSyncLevel;
+
   quality: number;
+
   activeProvider: string;
+
   availableProviders: LyricsProviderOption[];
+
   rawLyrics: string;
+
   rawFormat: string;
+
   candidate: LyricsCandidate;
+
   providers?: Record<string, LyricsCandidate>;
+
   /** the server's ETag of the text, to revalidate it with If-None-Match */
+
   etag?: string;
+
   lastCheckedAt: number;
+
   updatedAt: number;
+
   userLocked?: boolean;
 }
 
 export interface CachedArtistRecord {
   id: string;
+
   data: any;
+
   savedAt: number;
+
   lastCheckedAt: number;
 }
 
-const DB_NAME = "liner_db_v1";
+const DB_NAME = "offy_db_v1";
+
 const DB_VERSION = 4;
 
 const MEM_AUDIO_LIMIT = 3;
+
 // the memory maps only sit in front of indexeddb: cap them so a long session doesn't keep every record it saw
+
 const MEM_TRACK_LIMIT = 500;
+
 const MEM_LYRICS_LIMIT = 100;
+
 const MEM_ARTIST_LIMIT = 100;
 
 // keeps the most recently written entries; maps iterate in insertion order, so the first key is the oldest
+
 function rememberLimited<T>(
   map: Map<string, T>,
+
   key: string,
+
   value: T,
+
   limit: number,
 ): void {
   map.delete(key);
+
   map.set(key, value);
+
   while (map.size > limit) {
     const oldest = map.keys().next().value;
+
     if (oldest === undefined) break;
+
     map.delete(oldest);
   }
 }
 
-class LinerDb {
+class OffyDb {
   private dbPromise: Promise<IDBDatabase> | null = null;
+
   private isSupported = typeof indexedDB !== "undefined";
 
   private memTracks = new Map<string, CachedTrackRecord>();
+
   private memAudio = new Map<string, CachedAudioRecord>();
+
   private memLyrics = new Map<string, CachedLyricsRecord>();
+
   private memArtists = new Map<string, CachedArtistRecord>();
 
   private handleDbError() {
@@ -144,11 +206,14 @@ class LinerDb {
 
     this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
       let request: IDBOpenDBRequest;
+
       try {
         request = indexedDB.open(DB_NAME, DB_VERSION);
       } catch (err) {
         this.dbPromise = null;
+
         reject(err);
+
         return;
       }
 
@@ -157,6 +222,7 @@ class LinerDb {
 
         if (!db.objectStoreNames.contains("tracks")) {
           const trackStore = db.createObjectStore("tracks", { keyPath: "id" });
+
           trackStore.createIndex("savedAt", "savedAt", { unique: false });
         }
 
@@ -164,13 +230,17 @@ class LinerDb {
           const audioStore = db.createObjectStore("audio", {
             keyPath: "trackId",
           });
+
           audioStore.createIndex("savedAt", "savedAt", { unique: false });
+
           audioStore.createIndex("byteSize", "byteSize", { unique: false });
+
           audioStore.createIndex("lastPlayedAt", "lastPlayedAt", {
             unique: false,
           });
         } else {
           const audioStore = request.transaction?.objectStore("audio");
+
           if (audioStore && !audioStore.indexNames.contains("lastPlayedAt")) {
             audioStore.createIndex("lastPlayedAt", "lastPlayedAt", {
               unique: false,
@@ -182,12 +252,15 @@ class LinerDb {
           const lyricsStore = db.createObjectStore("lyrics", {
             keyPath: "trackId",
           });
+
           lyricsStore.createIndex("lastCheckedAt", "lastCheckedAt", {
             unique: false,
           });
+
           lyricsStore.createIndex("syncLevel", "syncLevel", { unique: false });
         } else if (event.oldVersion < 4) {
           // clear legacy lyrics store on v4 migration
+
           try {
             request.transaction?.objectStore("lyrics").clear();
           } catch {}
@@ -197,6 +270,7 @@ class LinerDb {
           const artistStore = db.createObjectStore("artists", {
             keyPath: "id",
           });
+
           artistStore.createIndex("lastCheckedAt", "lastCheckedAt", {
             unique: false,
           });
@@ -205,23 +279,29 @@ class LinerDb {
 
       request.onsuccess = () => {
         const db = request.result;
+
         db.onclose = () => {
           this.dbPromise = null;
         };
+
         db.onversionchange = () => {
           try {
             db.close();
           } catch {}
+
           this.dbPromise = null;
         };
+
         db.onerror = () => {
           this.dbPromise = null;
         };
+
         resolve(db);
       };
 
       request.onerror = () => {
         this.dbPromise = null;
+
         reject(request.error);
       };
 
@@ -234,9 +314,12 @@ class LinerDb {
   }
 
   // executes indexeddb transaction with one auto-reconnect retry and zero unhandled rejections
+
   private async runTransaction<T>(
     storeName: "tracks" | "audio" | "lyrics" | "artists",
+
     mode: IDBTransactionMode,
+
     operation: (store: IDBObjectStore) => Promise<T>,
   ): Promise<T | null> {
     if (!this.isSupported) return null;
@@ -244,12 +327,17 @@ class LinerDb {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const db = await this.open();
+
         return await new Promise<T>((resolve, reject) => {
           try {
             const tx = db.transaction(storeName, mode);
+
             const store = tx.objectStore(storeName);
+
             tx.onerror = () => reject(tx.error);
+
             tx.onabort = () => reject(new Error("tx aborted"));
+
             operation(store).then(resolve, reject);
           } catch (err) {
             reject(err);
@@ -257,53 +345,73 @@ class LinerDb {
         });
       } catch {
         this.handleDbError();
+
         if (attempt === 0) {
           // retry once on fresh connection
+
           continue;
         }
       }
     }
+
     return null;
   }
 
   async getTrack(id: string): Promise<CachedTrackRecord | null> {
     const mem = this.memTracks.get(id);
+
     if (mem) return mem;
 
     const result = await this.runTransaction("tracks", "readonly", (store) => {
       return new Promise<CachedTrackRecord | null>((resolve) => {
         const req = store.get(id);
+
         req.onsuccess = () => resolve(req.result || null);
+
         req.onerror = () => resolve(null);
       });
     });
 
     if (result) {
       rememberLimited(this.memTracks, id, result, MEM_TRACK_LIMIT);
+
       return result;
     }
+
     return this.memTracks.get(id) || null;
   }
 
   async putTrack(track: Track): Promise<void> {
     const record: CachedTrackRecord = {
       id: track.id,
+
       title: track.title,
+
       artists: track.artists,
+
       artistId: track.artistId,
+
       artistList: track.artistList?.map(({ id, name }) => ({ id, name })),
+
       albumTitle: track.album?.title,
+
       albumId: track.album?.id,
+
       coverUrl: track.coverUrl,
+
       durationMs: track.durationMs,
+
       savedAt: Date.now(),
     };
+
     rememberLimited(this.memTracks, track.id, record, MEM_TRACK_LIMIT);
 
     await this.runTransaction("tracks", "readwrite", (store) => {
       return new Promise<void>((resolve, reject) => {
         const req = store.put(record);
+
         req.onsuccess = () => resolve();
+
         req.onerror = () => reject(req.error);
       });
     });
@@ -313,17 +421,23 @@ class LinerDb {
     const result = await this.runTransaction("tracks", "readonly", (store) => {
       return new Promise<number>((resolve) => {
         let total = 0;
+
         const req = store.openCursor();
+
         req.onsuccess = () => {
           const cursor = req.result;
+
           if (cursor) {
             const val = cursor.value as CachedTrackRecord;
+
             total += JSON.stringify(val || {}).length * 2;
+
             cursor.continue();
           } else {
             resolve(total);
           }
         };
+
         req.onerror = () => resolve(0);
       });
     });
@@ -333,9 +447,11 @@ class LinerDb {
     }
 
     let total = 0;
+
     for (const item of this.memTracks.values()) {
       total += JSON.stringify(item || {}).length * 2;
     }
+
     return total;
   }
 
@@ -345,48 +461,67 @@ class LinerDb {
 
   async getAudio(trackId: string): Promise<CachedAudioRecord | null> {
     const mem = this.memAudio.get(trackId);
+
     if (mem) {
       this.rememberAudio(trackId, mem);
+
       return mem;
     }
 
     const result = await this.runTransaction("audio", "readonly", (store) => {
       return new Promise<CachedAudioRecord | null>((resolve) => {
         const req = store.get(trackId);
+
         req.onsuccess = () => resolve(req.result || null);
+
         req.onerror = () => resolve(null);
       });
     });
 
     if (result) {
       this.rememberAudio(trackId, result);
+
       return result;
     }
+
     return this.memAudio.get(trackId) || null;
   }
 
   async putAudio(
     trackId: string,
+
     blob: Blob,
+
     mimeType: string,
+
     lastPlayedAt?: number,
   ): Promise<void> {
     const existing = this.memAudio.get(trackId);
+
     const now = Date.now();
+
     const record: CachedAudioRecord = {
       trackId,
+
       blob,
+
       mimeType,
+
       byteSize: blob.size,
+
       savedAt: existing?.savedAt ?? now,
+
       lastPlayedAt: lastPlayedAt ?? now,
     };
+
     this.rememberAudio(trackId, record);
 
     await this.runTransaction("audio", "readwrite", (store) => {
       return new Promise<void>((resolve, reject) => {
         const req = store.put(record);
+
         req.onsuccess = () => resolve();
+
         req.onerror = () => reject(req.error);
       });
     });
@@ -394,14 +529,19 @@ class LinerDb {
 
   async touchAudio(trackId: string): Promise<void> {
     const record = await this.getAudio(trackId);
+
     if (!record) return;
+
     record.lastPlayedAt = Date.now();
+
     this.rememberAudio(trackId, record);
 
     await this.runTransaction("audio", "readwrite", (store) => {
       return new Promise<void>((resolve) => {
         const req = store.put(record);
+
         req.onsuccess = () => resolve();
+
         req.onerror = () => resolve();
       });
     });
@@ -411,20 +551,26 @@ class LinerDb {
     const result = await this.runTransaction("audio", "readonly", (store) => {
       return new Promise<CachedAudioRecord[]>((resolve) => {
         const records: CachedAudioRecord[] = [];
+
         const req = store.openCursor();
+
         req.onsuccess = () => {
           const cursor = req.result;
+
           if (cursor) {
             records.push(cursor.value as CachedAudioRecord);
+
             cursor.continue();
           } else {
             records.sort(
               (a, b) =>
                 (a.lastPlayedAt ?? a.savedAt) - (b.lastPlayedAt ?? b.savedAt),
             );
+
             resolve(records);
           }
         };
+
         req.onerror = () => resolve([]);
       });
     });
@@ -434,9 +580,11 @@ class LinerDb {
     }
 
     const memList = Array.from(this.memAudio.values());
+
     memList.sort(
       (a, b) => (a.lastPlayedAt ?? a.savedAt) - (b.lastPlayedAt ?? b.savedAt),
     );
+
     return memList;
   }
 
@@ -444,22 +592,31 @@ class LinerDb {
     const result = await this.runTransaction("audio", "readonly", (store) => {
       return new Promise<CachedAudioEntry[]>((resolve) => {
         const entries: CachedAudioEntry[] = [];
+
         const req = store.openCursor();
+
         req.onsuccess = () => {
           const cursor = req.result;
+
           if (cursor) {
             const record = cursor.value as CachedAudioRecord;
+
             entries.push({
               trackId: record.trackId,
+
               byteSize: record.byteSize,
+
               savedAt: record.savedAt,
+
               lastPlayedAt: record.lastPlayedAt,
             });
+
             cursor.continue();
           } else {
             resolve(entries);
           }
         };
+
         req.onerror = () => resolve([]);
       });
     });
@@ -473,7 +630,9 @@ class LinerDb {
     const result = await this.runTransaction("audio", "readonly", (store) => {
       return new Promise<boolean>((resolve) => {
         const req = store.count(IDBKeyRange.only(trackId));
+
         req.onsuccess = () => resolve(req.result > 0);
+
         req.onerror = () => resolve(false);
       });
     });
@@ -487,7 +646,9 @@ class LinerDb {
     await this.runTransaction("audio", "readwrite", (store) => {
       return new Promise<void>((resolve) => {
         const req = store.delete(trackId);
+
         req.onsuccess = () => resolve();
+
         req.onerror = () => resolve();
       });
     });
@@ -497,7 +658,9 @@ class LinerDb {
     const result = await this.runTransaction("audio", "readonly", (store) => {
       return new Promise<string[]>((resolve) => {
         const req = store.getAllKeys();
+
         req.onsuccess = () => resolve(req.result.map((key) => String(key)));
+
         req.onerror = () => resolve([]);
       });
     });
@@ -511,7 +674,9 @@ class LinerDb {
     await this.runTransaction("lyrics", "readwrite", (store) => {
       return new Promise<void>((resolve) => {
         const req = store.delete(trackId);
+
         req.onsuccess = () => resolve();
+
         req.onerror = () => resolve();
       });
     });
@@ -521,17 +686,23 @@ class LinerDb {
     const result = await this.runTransaction("audio", "readonly", (store) => {
       return new Promise<number>((resolve) => {
         let total = 0;
+
         const req = store.openCursor();
+
         req.onsuccess = () => {
           const cursor = req.result;
+
           if (cursor) {
             const val = cursor.value as CachedAudioRecord;
+
             total += val.byteSize || val.blob?.size || 0;
+
             cursor.continue();
           } else {
             resolve(total);
           }
         };
+
         req.onerror = () => resolve(0);
       });
     });
@@ -541,20 +712,25 @@ class LinerDb {
     }
 
     let total = 0;
+
     for (const item of this.memAudio.values()) {
       total += item.byteSize || 0;
     }
+
     return total;
   }
 
   async getLyrics(trackId: string): Promise<CachedLyricsRecord | null> {
     const mem = this.memLyrics.get(trackId);
+
     if (mem) return mem;
 
     const result = await this.runTransaction("lyrics", "readonly", (store) => {
       return new Promise<CachedLyricsRecord | null>((resolve) => {
         const req = store.get(trackId);
+
         req.onsuccess = () => resolve(req.result || null);
+
         req.onerror = () => resolve(null);
       });
     });
@@ -562,10 +738,12 @@ class LinerDb {
     if (result) {
       if (!result.providers) {
         result.providers = {};
+
         if (result.candidate) {
           result.providers[result.candidate.provider.toLowerCase().trim()] =
             result.candidate;
         }
+
         if (result.availableProviders) {
           for (const opt of result.availableProviders) {
             if (opt.candidate) {
@@ -575,9 +753,12 @@ class LinerDb {
           }
         }
       }
+
       rememberLimited(this.memLyrics, trackId, result, MEM_LYRICS_LIMIT);
+
       return result;
     }
+
     return this.memLyrics.get(trackId) || null;
   }
 
@@ -598,17 +779,23 @@ class LinerDb {
     const validCandidates = Object.values(providers).filter((c) =>
       lyricsStoragePolicy.shouldCache(c),
     );
+
     if (validCandidates.length === 0) {
       return;
     }
 
     const validOptions: LyricsProviderOption[] = validCandidates
+
       .map((c) => ({
         provider: c.provider,
+
         syncLevel: c.syncLevel,
+
         quality: c.quality.total,
+
         candidate: c,
       }))
+
       .sort((a, b) => lyricsStoragePolicy.compare(a.candidate, b.candidate));
 
     const primaryCandidate =
@@ -618,27 +805,40 @@ class LinerDb {
 
     const sanitizedRecord: CachedLyricsRecord = {
       ...record,
+
       syncLevel: primaryCandidate.syncLevel,
+
       quality: primaryCandidate.quality.total,
+
       activeProvider: primaryCandidate.provider,
+
       rawLyrics: primaryCandidate.lyrics.content,
+
       rawFormat: primaryCandidate.lyrics.format,
+
       candidate: primaryCandidate,
+
       providers,
+
       availableProviders: validOptions,
     };
 
     rememberLimited(
       this.memLyrics,
+
       record.trackId,
+
       sanitizedRecord,
+
       MEM_LYRICS_LIMIT,
     );
 
     await this.runTransaction("lyrics", "readwrite", (store) => {
       return new Promise<void>((resolve, reject) => {
         const req = store.put(sanitizedRecord);
+
         req.onsuccess = () => resolve();
+
         req.onerror = () => reject(req.error);
       });
     });
@@ -646,8 +846,11 @@ class LinerDb {
 
   async updateLyricsChecked(trackId: string): Promise<void> {
     const existing = await this.getLyrics(trackId);
+
     if (!existing) return;
+
     existing.lastCheckedAt = Date.now();
+
     await this.putLyrics(existing);
   }
 
@@ -655,12 +858,17 @@ class LinerDb {
     const result = await this.runTransaction("lyrics", "readonly", (store) => {
       return new Promise<number>((resolve) => {
         let total = 0;
+
         const req = store.openCursor();
+
         req.onsuccess = () => {
           const cursor = req.result;
+
           if (cursor) {
             const val = cursor.value as CachedLyricsRecord;
+
             let recordBytes = 0;
+
             if (val.providers) {
               for (const cand of Object.values(val.providers)) {
                 recordBytes += (cand.lyrics?.content?.length || 0) * 2;
@@ -668,12 +876,15 @@ class LinerDb {
             } else {
               recordBytes = (val.rawLyrics?.length || 0) * 2;
             }
+
             total += recordBytes;
+
             cursor.continue();
           } else {
             resolve(total);
           }
         };
+
         req.onerror = () => resolve(0);
       });
     });
@@ -683,8 +894,10 @@ class LinerDb {
     }
 
     let total = 0;
+
     for (const item of this.memLyrics.values()) {
       let recordBytes = 0;
+
       if (item.providers) {
         for (const cand of Object.values(item.providers)) {
           recordBytes += (cand.lyrics?.content?.length || 0) * 2;
@@ -692,27 +905,34 @@ class LinerDb {
       } else {
         recordBytes = (item.rawLyrics?.length || 0) * 2;
       }
+
       total += recordBytes;
     }
+
     return total;
   }
 
   async getArtist(id: string): Promise<CachedArtistRecord | null> {
     const mem = this.memArtists.get(id);
+
     if (mem) return mem;
 
     const result = await this.runTransaction("artists", "readonly", (store) => {
       return new Promise<CachedArtistRecord | null>((resolve) => {
         const req = store.get(id);
+
         req.onsuccess = () => resolve(req.result || null);
+
         req.onerror = () => resolve(null);
       });
     });
 
     if (result) {
       rememberLimited(this.memArtists, id, result, MEM_ARTIST_LIMIT);
+
       return result;
     }
+
     return this.memArtists.get(id) || null;
   }
 
@@ -722,7 +942,9 @@ class LinerDb {
     await this.runTransaction("artists", "readwrite", (store) => {
       return new Promise<void>((resolve, reject) => {
         const req = store.put(record);
+
         req.onsuccess = () => resolve();
+
         req.onerror = () => reject(req.error);
       });
     });
@@ -730,8 +952,11 @@ class LinerDb {
 
   async updateArtistChecked(id: string): Promise<void> {
     const existing = await this.getArtist(id);
+
     if (!existing) return;
+
     existing.lastCheckedAt = Date.now();
+
     await this.putArtist(existing);
   }
 
@@ -739,17 +964,23 @@ class LinerDb {
     const result = await this.runTransaction("artists", "readonly", (store) => {
       return new Promise<number>((resolve) => {
         let total = 0;
+
         const req = store.openCursor();
+
         req.onsuccess = () => {
           const cursor = req.result;
+
           if (cursor) {
             const val = cursor.value as CachedArtistRecord;
+
             total += JSON.stringify(val.data || {}).length * 2;
+
             cursor.continue();
           } else {
             resolve(total);
           }
         };
+
         req.onerror = () => resolve(0);
       });
     });
@@ -759,9 +990,11 @@ class LinerDb {
     }
 
     let total = 0;
+
     for (const item of this.memArtists.values()) {
       total += JSON.stringify(item.data || {}).length * 2;
     }
+
     return total;
   }
 
@@ -769,14 +1002,19 @@ class LinerDb {
     storeName: "tracks" | "audio" | "lyrics" | "artists",
   ): Promise<void> {
     if (storeName === "tracks") this.memTracks.clear();
+
     if (storeName === "audio") this.memAudio.clear();
+
     if (storeName === "lyrics") this.memLyrics.clear();
+
     if (storeName === "artists") this.memArtists.clear();
 
     await this.runTransaction(storeName, "readwrite", (store) => {
       return new Promise<void>((resolve) => {
         const req = store.clear();
+
         req.onsuccess = () => resolve();
+
         req.onerror = () => resolve();
       });
     });
@@ -786,22 +1024,31 @@ class LinerDb {
     if (this.dbPromise) {
       try {
         const db = await this.dbPromise;
+
         db.close();
       } catch {}
+
       this.dbPromise = null;
     }
   }
 
   async clearAll(): Promise<void> {
     this.memTracks.clear();
+
     this.memAudio.clear();
+
     this.memLyrics.clear();
+
     this.memArtists.clear();
+
     await this.clearStore("audio");
+
     await this.clearStore("tracks");
+
     await this.clearStore("lyrics");
+
     await this.clearStore("artists");
   }
 }
 
-export const linerDb = new LinerDb();
+export const offyDb = new OffyDb();

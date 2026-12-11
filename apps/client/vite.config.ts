@@ -10,8 +10,8 @@ import { contentSecurityPolicyPlugin } from "./vite.csp.ts";
 export default defineConfig(({ command, mode }) => {
   const rootDir = import.meta.dirname;
   const channel =
-    process.env.LINER_CHANNEL ??
-    loadEnv(mode, rootDir, ["LINER_CHANNEL"]).LINER_CHANNEL ??
+    process.env.OFFY_CHANNEL ??
+    loadEnv(mode, rootDir, ["OFFY_CHANNEL"]).OFFY_CHANNEL ??
     "production";
   if (command === "serve") {
     const devEnv = loadEnv(mode, rootDir, ["OFFY_", "VITE_API_URL"]);
@@ -28,7 +28,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     define: {
       __APP_VERSION__: JSON.stringify(pkg.version),
-      __LINER_CHANNEL__: JSON.stringify(channel),
+      __OFFY_CHANNEL__: JSON.stringify(channel),
     },
     plugins: [
       react(),
@@ -41,7 +41,7 @@ export default defineConfig(({ command, mode }) => {
           vite: {
             define: {
               __APP_VERSION__: JSON.stringify(pkg.version),
-              __LINER_CHANNEL__: JSON.stringify(channel),
+              __OFFY_CHANNEL__: JSON.stringify(channel),
             },
           },
         },

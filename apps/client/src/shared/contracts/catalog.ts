@@ -6,10 +6,10 @@ import type {
   CatalogPlaylistDetails as CatalogPlaylist,
   SearchResult as CatalogSearchResult,
   SearchType as CatalogSearchType,
-} from "@liner/ytmusic";
+} from "@offy/ytmusic";
 import type { Track } from "./track";
 
-// the catalog is read on the client only (@liner/ytmusic, @liner/soundcloud; the api has no
+// the catalog is read on the client only (@offy/ytmusic, @offy/soundcloud; the api has no
 // catalog routes), so these are the packages' shapes; both packages answer the same ones
 
 export type SearchType = CatalogSearchType;

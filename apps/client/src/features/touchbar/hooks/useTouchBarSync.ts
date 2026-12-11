@@ -45,7 +45,7 @@ function findActiveLineIndex(lines: LyricLine[], positionMs: number): number {
 function currentAudioPositionMs(): number {
   const audioEl =
     typeof document !== "undefined"
-      ? (document.getElementById("liner-audio") as HTMLAudioElement | null)
+      ? (document.getElementById("offy-audio") as HTMLAudioElement | null)
       : null;
   return audioEl && !Number.isNaN(audioEl.currentTime) && !audioEl.seeking
     ? Math.round(audioEl.currentTime * 1000)
@@ -131,7 +131,7 @@ function toTrackInfo(track: Track | null): TouchBarTrackInfo | null {
 export function useTouchBarSync() {
   const navigate = useNavigate();
   const location = useLocation();
-  const isMac = window.linerElectron?.platform === "darwin";
+  const isMac = window.offyElectron?.platform === "darwin";
   const status = usePlayerStore((s) => s.status);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const durationMs = usePlayerStore((s) => s.durationMs);
@@ -148,9 +148,9 @@ export function useTouchBarSync() {
   const [activeIndex, setActiveIndex] = useState(-1);
 
   useEffect(() => {
-    if (!window.linerElectron?.onTouchBarAction) return;
+    if (!window.offyElectron?.onTouchBarAction) return;
 
-    const cleanup = window.linerElectron.onTouchBarAction(
+    const cleanup = window.offyElectron.onTouchBarAction(
       (action: TouchBarAction) => {
         switch (action.type) {
           case "togglePlay":
@@ -250,8 +250,8 @@ export function useTouchBarSync() {
 
   useEffect(() => {
     const sendPlayback =
-      window.linerElectron?.playbackUpdateState ??
-      window.linerElectron?.touchbarUpdateState;
+      window.offyElectron?.playbackUpdateState ??
+      window.offyElectron?.touchbarUpdateState;
     if (isMac || !sendPlayback) return;
     const track = toTrackInfo(currentTrack);
     const key = JSON.stringify([status, track]);
@@ -261,7 +261,7 @@ export function useTouchBarSync() {
   }, [isMac, status, currentTrack]);
 
   useEffect(() => {
-    if (!isMac || !window.linerElectron?.touchbarUpdateState) return;
+    if (!isMac || !window.offyElectron?.touchbarUpdateState) return;
 
     let activeLine: TouchBarActiveLine | null = null;
     let nextLyricText = "";
@@ -373,7 +373,7 @@ export function useTouchBarSync() {
         : [];
     }
 
-    window.linerElectron.touchbarUpdateState(payload);
+    window.offyElectron.touchbarUpdateState(payload);
   }, [
     isMac,
     status,

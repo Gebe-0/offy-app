@@ -10,10 +10,10 @@ describe("radio origin", () => {
   beforeEach(() => forgetRadioOrigins());
 
   it("tags a radio play with the station that served the track", () => {
-    rememberRadioOrigin(["a", "b"], "liner:station-1");
+    rememberRadioOrigin(["a", "b"], "offy:station-1");
     expect(radioPlayContext({ type: "radio", id: "seed" }, "a")).toEqual({
       type: "radio",
-      id: "liner:station-1",
+      id: "offy:station-1",
     });
   });
 
@@ -25,7 +25,7 @@ describe("radio origin", () => {
   });
 
   it("leaves plays outside radio untouched", () => {
-    rememberRadioOrigin(["a"], "liner:station-1");
+    rememberRadioOrigin(["a"], "offy:station-1");
     expect(radioPlayContext({ type: "playlist", id: "p1" }, "a")).toEqual({
       type: "playlist",
       id: "p1",
@@ -42,7 +42,7 @@ describe("radio origin", () => {
   });
 
   it("keeps the wave context for tracks no batch served", () => {
-    rememberRadioOrigin(["a"], "liner:station-1");
+    rememberRadioOrigin(["a"], "offy:station-1");
     expect(radioPlayContext({ type: "wave", id: "client-uuid" }, "a")).toEqual({
       type: "wave",
       id: "client-uuid",
@@ -55,7 +55,7 @@ describe("radio origin", () => {
 
   it("names the wave batch of a served track and nothing else", () => {
     rememberRadioOrigin(["a"], "wave:batch-1");
-    rememberRadioOrigin(["b"], "liner:station-1");
+    rememberRadioOrigin(["b"], "offy:station-1");
     expect(waveBatchOf("a")).toBe("batch-1");
     expect(waveBatchOf("b")).toBeUndefined();
     expect(waveBatchOf("z")).toBeUndefined();
@@ -63,9 +63,7 @@ describe("radio origin", () => {
 
   it("uses the latest station when a track is served again", () => {
     rememberRadioOrigin(["a"], "youtube:seed");
-    rememberRadioOrigin(["a"], "liner:station-2");
-    expect(radioPlayContext({ type: "radio" }, "a")?.id).toBe(
-      "liner:station-2",
-    );
+    rememberRadioOrigin(["a"], "offy:station-2");
+    expect(radioPlayContext({ type: "radio" }, "a")?.id).toBe("offy:station-2");
   });
 });

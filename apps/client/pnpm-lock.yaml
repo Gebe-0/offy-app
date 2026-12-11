@@ -155,10 +155,10 @@ importers:
       '@iconify-json/streamline-pixel':
         specifier: ^1.2.0
         version: 1.2.0
-      '@liner/soundcloud':
+      '@offy/soundcloud':
         specifier: workspace:*
         version: link:packages/soundcloud
-      '@liner/ytmusic':
+      '@offy/ytmusic':
         specifier: workspace:*
         version: link:packages/ytmusic
       '@svgr/core':

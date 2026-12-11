@@ -5,7 +5,7 @@ import {
   numberValue,
   stringValue,
 } from "@/shared/utils/json";
-import { getText } from "@liner/ytmusic";
+import { getText } from "@offy/ytmusic";
 import { postInnertube } from "../innertube/innertubeClient";
 import { TV_ACCOUNT_PROFILE } from "../innertube/playbackProfiles";
 import { getYoutubePageId, selectYoutubePageId } from "./youtubeAuthSession";

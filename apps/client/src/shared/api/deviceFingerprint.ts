@@ -2,7 +2,7 @@ let cachedFingerprint: Promise<string | null> | null = null;
 
 export function getDeviceFingerprint(): Promise<string | null> {
   if (typeof window === "undefined") return Promise.resolve(null);
-  const bridge = window.offyElectron ?? window.linerElectron;
+  const bridge = window.offyElectron;
   if (!bridge?.getDeviceFingerprint) {
     return Promise.resolve(null);
   }

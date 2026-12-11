@@ -46,7 +46,7 @@ describe("catalogApi.getRadio", () => {
     );
     expect(radioPlayContext({ type: "radio", id: "seed" }, "t1")).toEqual({
       type: "radio",
-      id: "liner:s1",
+      id: "offy:s1",
     });
     expect(clientRadio).not.toHaveBeenCalled();
   });

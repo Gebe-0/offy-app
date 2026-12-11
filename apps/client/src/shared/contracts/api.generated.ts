@@ -1,4 +1,4 @@
-// generated from the api's route schemas, do not edit. Run: pnpm contract:export <desktop>/src/shared/contracts/api.generated.ts (in tryliner/api)
+// generated from the api's route schemas, do not edit. Run: pnpm contract:export <desktop>/src/shared/contracts/api.generated.ts (in offy/api)
 /* eslint-disable */
 
 export type AccountSession = {

@@ -59,12 +59,12 @@ export function getAdjustedTimestamp(): number {
 }
 
 interface WasmSignerExports {
-  liner_alloc: (len: number) => number;
-  liner_dealloc: (ptr: number, len: number) => void;
-  liner_get_result_ptr: () => number;
-  liner_get_result_len: () => number;
-  liner_sign_cover_url: (ptr: number, len: number) => number;
-  liner_sign_request: (
+  offy_alloc: (len: number) => number;
+  offy_dealloc: (ptr: number, len: number) => void;
+  offy_get_result_ptr: () => number;
+  offy_get_result_len: () => number;
+  offy_sign_cover_url: (ptr: number, len: number) => number;
+  offy_sign_request: (
     method_ptr: number,
     method_len: number,
     path_ptr: number,
@@ -75,7 +75,7 @@ interface WasmSignerExports {
     nonce_ptr: number,
     nonce_len: number,
   ) => number;
-  liner_sign_monitor_request: (
+  offy_sign_monitor_request: (
     method_ptr: number,
     method_len: number,
     path_ptr: number,
@@ -86,7 +86,7 @@ interface WasmSignerExports {
     nonce_ptr: number,
     nonce_len: number,
   ) => number;
-  liner_sign_raw_payload: (ptr: number, len: number) => number;
+  offy_sign_raw_payload: (ptr: number, len: number) => number;
   memory: WebAssembly.Memory;
 }
 
@@ -134,9 +134,9 @@ function passStringToWasm(
       `wasm signing payload exceeds limit (${bytes.length} > ${maxBytes})`,
     );
   }
-  const ptr = exports.liner_alloc(bytes.length);
+  const ptr = exports.offy_alloc(bytes.length);
   if (bytes.length > 0 && ptr === 0) {
-    throw new Error("wasm liner_alloc returned null pointer");
+    throw new Error("wasm offy_alloc returned null pointer");
   }
   if (bytes.length > 0) {
     const memoryView = new Uint8Array(exports.memory.buffer, ptr, bytes.length);
@@ -146,14 +146,14 @@ function passStringToWasm(
     ptr,
     len: bytes.length,
     free: () => {
-      if (ptr !== 0) exports.liner_dealloc(ptr, bytes.length);
+      if (ptr !== 0) exports.offy_dealloc(ptr, bytes.length);
     },
   };
 }
 
 function readResultFromWasm(exports: WasmSignerExports): string {
-  const ptr = exports.liner_get_result_ptr();
-  const len = exports.liner_get_result_len();
+  const ptr = exports.offy_get_result_ptr();
+  const len = exports.offy_get_result_len();
   if (!ptr || len === 0) return "";
   const memoryView = new Uint8Array(exports.memory.buffer, ptr, len);
   return Buffer.from(memoryView).toString("utf8");
@@ -164,7 +164,7 @@ export function signCoverUrl(payload: string): string {
   const wasm = getWasmExports();
   const payloadBuf = passStringToWasm(wasm, payload, MAX_COVER_PAYLOAD_BYTES);
   try {
-    const code = wasm.liner_sign_cover_url(payloadBuf.ptr, payloadBuf.len);
+    const code = wasm.offy_sign_cover_url(payloadBuf.ptr, payloadBuf.len);
     if (code !== 0) {
       throw new Error(`wasm sign_cover_url failed with code ${code}`);
     }
@@ -202,7 +202,7 @@ export function signRequest(input: SignRequestInput): SignedRequestHeaders {
   const nonceBuf = passStringToWasm(wasm, nonce);
 
   try {
-    const code = wasm.liner_sign_request(
+    const code = wasm.offy_sign_request(
       methodBuf.ptr,
       methodBuf.len,
       pathBuf.ptr,
@@ -246,7 +246,7 @@ export function signMonitorRequest(
   const nonceBuf = passStringToWasm(wasm, nonce);
 
   try {
-    const code = wasm.liner_sign_monitor_request(
+    const code = wasm.offy_sign_monitor_request(
       methodBuf.ptr,
       methodBuf.len,
       pathBuf.ptr,
@@ -285,21 +285,21 @@ export function signRawPayload(payload: Buffer | Uint8Array): string {
       `wasm raw signing payload exceeds limit (${bytes.length} > ${MAX_RAW_SIGN_BYTES})`,
     );
   }
-  const ptr = wasm.liner_alloc(bytes.length);
+  const ptr = wasm.offy_alloc(bytes.length);
   if (bytes.length > 0 && ptr === 0) {
-    throw new Error("wasm liner_alloc returned null pointer");
+    throw new Error("wasm offy_alloc returned null pointer");
   }
   if (bytes.length > 0) {
     const memoryView = new Uint8Array(wasm.memory.buffer, ptr, bytes.length);
     memoryView.set(bytes);
   }
   try {
-    const code = wasm.liner_sign_raw_payload(ptr, bytes.length);
+    const code = wasm.offy_sign_raw_payload(ptr, bytes.length);
     if (code !== 0) {
       throw new Error(`wasm sign_raw_payload failed with code ${code}`);
     }
     return readResultFromWasm(wasm);
   } finally {
-    if (ptr !== 0) wasm.liner_dealloc(ptr, bytes.length);
+    if (ptr !== 0) wasm.offy_dealloc(ptr, bytes.length);
   }
 }

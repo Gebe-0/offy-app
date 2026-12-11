@@ -22,14 +22,14 @@ function answer(status: number, body: unknown) {
   return vi.fn(async () => new Response(JSON.stringify(body), { status }));
 }
 
-describe("resolveLinerStream", () => {
-  let resolveLinerStream: typeof import("./linerPlayback").resolveLinerStream;
+describe("resolveOffyStream", () => {
+  let resolveOffyStream: typeof import("./offyPlayback").resolveOffyStream;
   const originalFetch = globalThis.fetch;
 
   beforeEach(async () => {
     // a fresh module: the pause is module state
     vi.resetModules();
-    ({ resolveLinerStream } = await import("./linerPlayback"));
+    ({ resolveOffyStream } = await import("./offyPlayback"));
   });
 
   afterEach(() => {
@@ -39,7 +39,7 @@ describe("resolveLinerStream", () => {
 
   it("returns the r2 plan", async () => {
     globalThis.fetch = answer(200, r2);
-    await expect(resolveLinerStream("dQw4w9WgXcQ")).resolves.toEqual(r2);
+    await expect(resolveOffyStream("dQw4w9WgXcQ")).resolves.toEqual(r2);
   });
 
   it("plays from the source on a client plan and asks again next time", async () => {
@@ -49,8 +49,8 @@ describe("resolveLinerStream", () => {
       ingest: "queued",
       retryAfterSeconds: null,
     });
-    await expect(resolveLinerStream("dQw4w9WgXcQ")).resolves.toBeNull();
-    await expect(resolveLinerStream("dQw4w9WgXcQ")).resolves.toBeNull();
+    await expect(resolveOffyStream("dQw4w9WgXcQ")).resolves.toBeNull();
+    await expect(resolveOffyStream("dQw4w9WgXcQ")).resolves.toBeNull();
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -62,13 +62,13 @@ describe("resolveLinerStream", () => {
       ingest: null,
       retryAfterSeconds: 120,
     });
-    await expect(resolveLinerStream("dQw4w9WgXcQ")).resolves.toBeNull();
-    await expect(resolveLinerStream("dQw4w9WgXcQ")).resolves.toBeNull();
+    await expect(resolveOffyStream("dQw4w9WgXcQ")).resolves.toBeNull();
+    await expect(resolveOffyStream("dQw4w9WgXcQ")).resolves.toBeNull();
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
 
     vi.setSystemTime(Date.parse("2026-10-31T12:02:01.000Z"));
     globalThis.fetch = answer(200, r2);
-    await expect(resolveLinerStream("dQw4w9WgXcQ")).resolves.toEqual(r2);
+    await expect(resolveOffyStream("dQw4w9WgXcQ")).resolves.toEqual(r2);
   });
 
   it("plays from the source on an error answer without pausing", async () => {
@@ -78,8 +78,8 @@ describe("resolveLinerStream", () => {
       code: "VALIDATION_ERROR",
       message: "bad id",
     });
-    await expect(resolveLinerStream("bad")).resolves.toBeNull();
+    await expect(resolveOffyStream("bad")).resolves.toBeNull();
     globalThis.fetch = answer(200, r2);
-    await expect(resolveLinerStream("dQw4w9WgXcQ")).resolves.toEqual(r2);
+    await expect(resolveOffyStream("dQw4w9WgXcQ")).resolves.toEqual(r2);
   });
 });

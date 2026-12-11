@@ -40,7 +40,7 @@ export async function probeConnection(
   const deviceOnline =
     typeof navigator === "undefined" ? true : navigator.onLine;
   const bridge =
-    typeof window !== "undefined" ? window.linerElectron?.probeNetwork : null;
+    typeof window !== "undefined" ? window.offyElectron?.probeNetwork : null;
 
   if (bridge) {
     const net = await bridge({

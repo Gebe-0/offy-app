@@ -106,7 +106,7 @@ const TrackItem = memo(function TrackItem({
   highlight,
 }: TrackItemProps) {
   const handlePlay = useCallback(() => {
-    if (typeof window !== "undefined" && window.__linerWasDragging) return;
+    if (typeof window !== "undefined" && window.__offyWasDragging) return;
     void playerEngine.playTrack(
       track,
       allTracks,

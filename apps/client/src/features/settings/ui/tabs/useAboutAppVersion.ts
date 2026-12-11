@@ -13,7 +13,7 @@ export function useAboutAppVersion() {
   const [lastCheckedTime, setLastCheckedTime] = useState<string | null>(null);
 
   useEffect(() => {
-    const bridge = window.offyElectron ?? window.linerElectron;
+    const bridge = window.offyElectron;
     if (bridge) {
       bridge
         .getAppVersion?.()

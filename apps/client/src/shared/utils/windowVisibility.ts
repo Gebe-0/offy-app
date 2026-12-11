@@ -25,7 +25,7 @@ function ensureSubscribed(): void {
     document.addEventListener("visibilitychange", recomputeVisibility);
     recomputeVisibility();
   }
-  window.linerElectron?.onWindowStateChange?.((state) => {
+  window.offyElectron?.onWindowStateChange?.((state) => {
     applyWindowVisibility(state.isVisible !== false);
   });
 }

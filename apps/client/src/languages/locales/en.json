@@ -937,7 +937,7 @@
         "title": "Sync library",
         "description": "Show playlists from your YouTube account in the library next to OFFY playlists."
       },
-      "sign_out_with_liner": {
+      "sign_out_with_offy": {
         "title": "Sign out with OFFY",
         "description": "Also sign out of YouTube when you sign out of your OFFY account."
       },

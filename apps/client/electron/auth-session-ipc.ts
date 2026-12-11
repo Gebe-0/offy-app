@@ -24,9 +24,9 @@ function signedRequestHeaders(
   try {
     const signed = signRequest({ method, path, body });
     return {
-      "x-liner-signature": signed.signature,
-      "x-liner-timestamp": String(signed.timestamp),
-      "x-liner-nonce": signed.nonce,
+      "x-offy-signature": signed.signature,
+      "x-offy-timestamp": String(signed.timestamp),
+      "x-offy-nonce": signed.nonce,
     };
   } catch (err) {
     console.error(

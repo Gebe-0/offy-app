@@ -33,7 +33,7 @@ Every HTTP request to `https://api.cloudfy.shop` carries:
 
 - `Authorization: Bearer <accessToken>` when signed in;
 - `X-Client-Version` (the desktop app version, e.g. `3.5.3`);
-- `x-liner-signature`, `x-liner-timestamp`, and `x-liner-nonce` (HMAC-SHA256 request
+- `x-offy-signature`, `x-offy-timestamp`, and `x-offy-nonce` (HMAC-SHA256 request
   signature computed in-memory over method, path, timestamp, nonce, and body hash);
 - `X-Device-Fingerprint` **only** on `/v1/auth/*`, `/v1/billing/*`, `/v1/subscriptions*`,
   `/v1/trial*`, and `/v1/keys*` requests (computed in `electron/device-fingerprint.ts` as
@@ -103,7 +103,7 @@ When you sign in to Spotify for playlist/liked-track import (`electron/spotify-i
 ## Your Own Audio Files
 
 Files imported under "On this device" are copied into `userData/local-tracks/` and served
-locally via `liner-local://`. Their ID is derived from file content. The app never uploads
+locally via `offy-local://`. Their ID is derived from file content. The app never uploads
 these files or sends their metadata to the OFFY server, YouTube, or Jam rooms. Only title
 and artist are shared locally with Discord Rich Presence when enabled.
 

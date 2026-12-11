@@ -31,7 +31,7 @@ function catalogTracksInTime(ids: string[]): Promise<Map<string, Track>> {
 }
 
 /**
- * Recommendations (my wave, liner radio, daily mixes) are trusted for which tracks to play, not
+ * Recommendations (my wave, offy radio, daily mixes) are trusted for which tracks to play, not
  * for what those tracks are: title, artists, artwork and the rest are read from the catalogs by
  * id, in batches. A track the catalogs do not answer for, or not in time, keeps what the api sent;
  * what only the api knows (`audioVariant`) stays.

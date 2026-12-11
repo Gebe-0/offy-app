@@ -63,7 +63,7 @@ let request: Promise<void> | null = null;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryDelayMs = 0;
 
-const SAVED_LIST_KEY = "liner_playlists_list_v1";
+const SAVED_LIST_KEY = "offy_playlists_list_v1";
 const RECHECK_AFTER_MS = 60_000;
 let hydrated = false;
 let lastCheckedAt = 0;

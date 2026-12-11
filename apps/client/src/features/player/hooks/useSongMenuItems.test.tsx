@@ -88,7 +88,7 @@ describe("useSongMenuItems", () => {
       id: "track-123",
       title: "Tarde o temprano",
       artists: "Nsqk",
-      coverUrl: "https://covers.tryliner.fun/test.jpg",
+      coverUrl: "https://covers.offy.app/test.jpg",
     });
 
     const items = getResult();
@@ -113,7 +113,7 @@ describe("useSongMenuItems", () => {
       id: "track-456",
       title: "SANGRE !",
       artists: "Nsqk",
-      coverUrl: "https://covers.tryliner.fun/test2.jpg",
+      coverUrl: "https://covers.offy.app/test2.jpg",
       playlistId: "playlist-1",
       playlistItemId: "item-1",
     });
@@ -138,7 +138,7 @@ describe("useSongMenuItems", () => {
       id: "album-789",
       title: "ROY",
       artists: "Nsqk",
-      coverUrl: "https://covers.tryliner.fun/album.jpg",
+      coverUrl: "https://covers.offy.app/album.jpg",
       searchType: "album",
     });
 
@@ -186,7 +186,7 @@ describe("useSongMenuItems", () => {
       id: "track-123",
       title: "Tarde o temprano",
       artists: "Nsqk",
-      coverUrl: "https://covers.tryliner.fun/test.jpg",
+      coverUrl: "https://covers.offy.app/test.jpg",
     });
 
     const ids = getResult().map((item) => item.id);

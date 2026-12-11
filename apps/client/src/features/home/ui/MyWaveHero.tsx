@@ -27,8 +27,8 @@ import WaveSettingsModal, {
 const BACKDROP_MASK =
   "linear-gradient(to bottom, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.68) 38%, rgba(0,0,0,0.2) 70%, transparent 100%)";
 
-const HINT_CLICKED_KEY = "liner_wave_glyph_hint_clicked";
-const HINT_HIDDEN_KEY = "liner_wave_glyph_hint_hidden";
+const HINT_CLICKED_KEY = "offy_wave_glyph_hint_clicked";
+const HINT_HIDDEN_KEY = "offy_wave_glyph_hint_hidden";
 
 function readFlag(key: string): boolean {
   try {
