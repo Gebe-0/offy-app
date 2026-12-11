@@ -25,7 +25,11 @@ class OverlayErrorBoundary extends Component<
 }
 
 export default function OverlayApp() {
-  const hasSession = Boolean(getAuthSession());
+  // In Electron, OverlayManager in the main process is the authoritative auth gate
+  // (via bindAuthSource) and auth:get-session stays restricted to the main window.
+  const isElectron =
+    typeof window !== "undefined" && Boolean(window.offyElectron);
+  const hasSession = isElectron || Boolean(getAuthSession());
 
   useEffect(() => {
     if (!hasSession) {
